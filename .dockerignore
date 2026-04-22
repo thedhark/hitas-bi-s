@@ -1,0 +1,15 @@
+.git
+.tmp
+dist
+node_modules
+playwright-report
+test-results
+
+.env
+.env.*
+!.env.example
+
+npm-debug.log*
+Dockerfile
+render.yaml
+tsconfig*.tsbuildinfo

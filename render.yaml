@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: hitas-bi
+    runtime: node
+    buildCommand: npm ci && npm run build
+    startCommand: npm run server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HITAS_DATA_DIR
+        value: /var/data
+    disks:
+      - name: hitas-data
+        mountPath: /var/data
+        sizeGB: 1

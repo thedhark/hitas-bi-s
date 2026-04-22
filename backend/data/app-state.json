@@ -1,0 +1,2872 @@
+{
+  "currentUser": null,
+  "sessions": [
+    {
+      "id": "sess_mo8x8zy0_al6z8ys7",
+      "token": "sess_mo8x8zy0_al6z8ys7",
+      "user": {
+        "id": "HRBMO8X8Y1LHR-ADM-9J3LEJ",
+        "name": "HR Beta Admin",
+        "role": "Super Admin",
+        "email": "hrbmo8x8y1lhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:42.403Z",
+        "updatedAt": "2026-04-21T17:52:42.403Z",
+        "tenantId": "HRBMO8X8Y1LHR-TNT-1FBLQ1",
+        "tenantName": "HR Beta",
+        "tenantCode": "HRBMO8X8Y1LHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:42.744Z",
+      "updatedAt": "2026-04-21T17:52:42.744Z"
+    },
+    {
+      "id": "sess_mo8x8yoi_e2y2wxro",
+      "token": "sess_mo8x8yoi_e2y2wxro",
+      "user": {
+        "id": "HRAMO8X8Y1LHR-ADM-FV9H0K",
+        "name": "HR Alpha Admin",
+        "role": "Super Admin",
+        "email": "hramo8x8y1lhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:40.873Z",
+        "updatedAt": "2026-04-21T17:52:40.873Z",
+        "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081",
+        "tenantName": "HR Alpha",
+        "tenantCode": "HRAMO8X8Y1LHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:41.106Z",
+      "updatedAt": "2026-04-21T17:52:41.106Z"
+    },
+    {
+      "id": "sess_mo8x8y4z_49ktcv2i",
+      "token": "sess_mo8x8y4z_49ktcv2i",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:52:40.403Z",
+      "updatedAt": "2026-04-21T17:52:40.403Z"
+    },
+    {
+      "id": "sess_mo8x8vks_wrgbvr3m",
+      "token": "sess_mo8x8vks_wrgbvr3m",
+      "user": {
+        "id": "HRBMO8X8TXDHR-ADM-RVO6JE",
+        "name": "HR Beta Admin",
+        "role": "Super Admin",
+        "email": "hrbmo8x8txdhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:36.939Z",
+        "updatedAt": "2026-04-21T17:52:36.939Z",
+        "tenantId": "HRBMO8X8TXDHR-TNT-O9M6AN",
+        "tenantName": "HR Beta",
+        "tenantCode": "HRBMO8X8TXDHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:37.084Z",
+      "updatedAt": "2026-04-21T17:52:37.084Z"
+    },
+    {
+      "id": "sess_mo8x8ugb_mvj170l6",
+      "token": "sess_mo8x8ugb_mvj170l6",
+      "user": {
+        "id": "HRAMO8X8TXDHR-ADM-JFYT1T",
+        "name": "HR Alpha Admin",
+        "role": "Super Admin",
+        "email": "hramo8x8txdhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:35.388Z",
+        "updatedAt": "2026-04-21T17:52:35.388Z",
+        "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH",
+        "tenantName": "HR Alpha",
+        "tenantCode": "HRAMO8X8TXDHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:35.627Z",
+      "updatedAt": "2026-04-21T17:52:35.627Z"
+    },
+    {
+      "id": "sess_mo8x8tyw_z3cksnzc",
+      "token": "sess_mo8x8tyw_z3cksnzc",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:52:35.000Z",
+      "updatedAt": "2026-04-21T17:52:35.000Z"
+    },
+    {
+      "id": "sess_mo8x8qiq_oc2il8mz",
+      "token": "sess_mo8x8qiq_oc2il8mz",
+      "user": {
+        "id": "BEMO8X8OK0-ADM-AVDONR",
+        "name": "Beta Hospital Admin",
+        "role": "Super Admin",
+        "email": "bemo8x8ok0@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:30.244Z",
+        "updatedAt": "2026-04-21T17:52:30.244Z",
+        "tenantId": "BEMO8X8OK0-TNT-FEPTY6",
+        "tenantName": "Beta Hospital",
+        "tenantCode": "BEMO8X8OK0",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:30.530Z",
+      "updatedAt": "2026-04-21T17:52:30.530Z"
+    },
+    {
+      "id": "sess_mo8x8pas_o4m3q1ks",
+      "token": "sess_mo8x8pas_o4m3q1ks",
+      "user": {
+        "id": "ALMO8X8OK0-ADM-S6BNWY",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x8ok0@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:28.752Z",
+        "updatedAt": "2026-04-21T17:52:28.752Z",
+        "tenantId": "ALMO8X8OK0-TNT-U6AN1Y",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X8OK0",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:28.948Z",
+      "updatedAt": "2026-04-21T17:52:28.948Z"
+    },
+    {
+      "id": "sess_mo8x8onm_dtfsc86f",
+      "token": "sess_mo8x8onm_dtfsc86f",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:52:28.114Z",
+      "updatedAt": "2026-04-21T17:52:28.114Z"
+    },
+    {
+      "id": "sess_mo8x8lwz_y2eog81t",
+      "token": "sess_mo8x8lwz_y2eog81t",
+      "user": {
+        "id": "BEMO8X8KC5-ADM-T3N91Y",
+        "name": "Beta Hospital Admin",
+        "role": "Super Admin",
+        "email": "bemo8x8kc5@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:24.287Z",
+        "updatedAt": "2026-04-21T17:52:24.287Z",
+        "tenantId": "BEMO8X8KC5-TNT-NMR19U",
+        "tenantName": "Beta Hospital",
+        "tenantCode": "BEMO8X8KC5",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:24.563Z",
+      "updatedAt": "2026-04-21T17:52:24.563Z"
+    },
+    {
+      "id": "sess_mo8x8koc_p3bxp6uy",
+      "token": "sess_mo8x8koc_p3bxp6uy",
+      "user": {
+        "id": "ALMO8X8KC5-ADM-ER1IF2",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x8kc5@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:52:22.804Z",
+        "updatedAt": "2026-04-21T17:52:22.804Z",
+        "tenantId": "ALMO8X8KC5-TNT-HK2DT9",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X8KC5",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:52:22.956Z",
+      "updatedAt": "2026-04-21T17:52:22.956Z"
+    },
+    {
+      "id": "sess_mo8x8kdd_kox9fz3b",
+      "token": "sess_mo8x8kdd_kox9fz3b",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:52:22.561Z",
+      "updatedAt": "2026-04-21T17:52:22.561Z"
+    },
+    {
+      "id": "sess_mo8x72a6_vudifa88",
+      "token": "sess_mo8x72a6_vudifa88",
+      "user": {
+        "id": "HRBMO8X6V09HR-ADM-LPHZDG",
+        "name": "HR Beta Admin",
+        "role": "Super Admin",
+        "email": "hrbmo8x6v09hr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:51:05.425Z",
+        "updatedAt": "2026-04-21T17:51:05.425Z",
+        "tenantId": "HRBMO8X6V09HR-TNT-G4DKXQ",
+        "tenantName": "HR Beta",
+        "tenantCode": "HRBMO8X6V09HR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:51:12.462Z",
+      "updatedAt": "2026-04-21T17:51:12.462Z"
+    },
+    {
+      "id": "sess_mo8x6vqk_qit1uz37",
+      "token": "sess_mo8x6vqk_qit1uz37",
+      "user": {
+        "id": "HRAMO8X6V09HR-ADM-OT874Q",
+        "name": "HR Alpha Admin",
+        "role": "Super Admin",
+        "email": "hramo8x6v09hr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:51:03.812Z",
+        "updatedAt": "2026-04-21T17:51:03.812Z",
+        "tenantId": "HRAMO8X6V09HR-TNT-DH3713",
+        "tenantName": "HR Alpha",
+        "tenantCode": "HRAMO8X6V09HR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:51:03.980Z",
+      "updatedAt": "2026-04-21T17:51:03.980Z"
+    },
+    {
+      "id": "sess_mo8x6v5p_tkppxqgr",
+      "token": "sess_mo8x6v5p_tkppxqgr",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:51:03.229Z",
+      "updatedAt": "2026-04-21T17:51:03.229Z"
+    },
+    {
+      "id": "sess_mo8x6ru7_tps2kgt6",
+      "token": "sess_mo8x6ru7_tps2kgt6",
+      "user": {
+        "id": "HRBMO8X6JFXHR-ADM-9UZZSA",
+        "name": "HR Beta Admin",
+        "role": "Super Admin",
+        "email": "hrbmo8x6jfxhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:50:58.580Z",
+        "updatedAt": "2026-04-21T17:50:58.580Z",
+        "tenantId": "HRBMO8X6JFXHR-TNT-MZ75PG",
+        "tenantName": "HR Beta",
+        "tenantCode": "HRBMO8X6JFXHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:50:58.927Z",
+      "updatedAt": "2026-04-21T17:50:58.927Z"
+    },
+    {
+      "id": "sess_mo8x6mhu_byoedhsf",
+      "token": "sess_mo8x6mhu_byoedhsf",
+      "user": {
+        "id": "HRAMO8X6JFXHR-ADM-RPV8WE",
+        "name": "HR Alpha Admin",
+        "role": "Super Admin",
+        "email": "hramo8x6jfxhr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:50:50.056Z",
+        "updatedAt": "2026-04-21T17:50:50.056Z",
+        "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO",
+        "tenantName": "HR Alpha",
+        "tenantCode": "HRAMO8X6JFXHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:50:52.002Z",
+      "updatedAt": "2026-04-21T17:50:52.002Z"
+    },
+    {
+      "id": "sess_mo8x6jh4_8v1jyk48",
+      "token": "sess_mo8x6jh4_8v1jyk48",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:50:48.088Z",
+      "updatedAt": "2026-04-21T17:50:48.088Z"
+    },
+    {
+      "id": "sess_mo8x6dwl_ye22i9r6",
+      "token": "sess_mo8x6dwl_ye22i9r6",
+      "user": {
+        "id": "ALMO8X6B3T-ADM-H4QL7Q",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x6b3t@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:50:39.762Z",
+        "updatedAt": "2026-04-21T17:50:39.762Z",
+        "tenantId": "ALMO8X6B3T-TNT-9B8A1Q",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X6B3T",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:50:40.869Z",
+      "updatedAt": "2026-04-21T17:50:40.869Z"
+    },
+    {
+      "id": "sess_mo8x6b4z_qckn79h5",
+      "token": "sess_mo8x6b4z_qckn79h5",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:50:37.283Z",
+      "updatedAt": "2026-04-21T17:50:37.283Z"
+    },
+    {
+      "id": "sess_mo8x6888_ppostsa2",
+      "token": "sess_mo8x6888_ppostsa2",
+      "user": {
+        "id": "BEMO8X62QV-ADM-XVE64V",
+        "name": "Beta Hospital Admin",
+        "role": "Super Admin",
+        "email": "bemo8x62qv@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:50:33.008Z",
+        "updatedAt": "2026-04-21T17:50:33.008Z",
+        "tenantId": "BEMO8X62QV-TNT-PWOSSC",
+        "tenantName": "Beta Hospital",
+        "tenantCode": "BEMO8X62QV",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:50:33.512Z",
+      "updatedAt": "2026-04-21T17:50:33.512Z"
+    },
+    {
+      "id": "sess_mo8x6687_4faekxxd",
+      "token": "sess_mo8x6687_4faekxxd",
+      "user": {
+        "id": "ALMO8X62QV-ADM-QCTVZG",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x62qv@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:50:29.156Z",
+        "updatedAt": "2026-04-21T17:50:29.156Z",
+        "tenantId": "ALMO8X62QV-TNT-SNI58B",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X62QV",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:50:30.919Z",
+      "updatedAt": "2026-04-21T17:50:30.919Z"
+    },
+    {
+      "id": "sess_mo8x632q_8c7qgkju",
+      "token": "sess_mo8x632q_8c7qgkju",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:50:26.834Z",
+      "updatedAt": "2026-04-21T17:50:26.834Z"
+    },
+    {
+      "id": "sess_mo8x52v2_tgr9lob8",
+      "token": "sess_mo8x52v2_tgr9lob8",
+      "user": {
+        "id": "HRBMO8X4VJTHR-ADM-IKAZ5G",
+        "name": "HR Beta Admin",
+        "role": "Super Admin",
+        "email": "hrbmo8x4vjthr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:38.122Z",
+        "updatedAt": "2026-04-21T17:49:38.122Z",
+        "tenantId": "HRBMO8X4VJTHR-TNT-OJ42CN",
+        "tenantName": "HR Beta",
+        "tenantCode": "HRBMO8X4VJTHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:39.902Z",
+      "updatedAt": "2026-04-21T17:49:39.902Z"
+    },
+    {
+      "id": "sess_mo8x4yus_4thl381q",
+      "token": "sess_mo8x4yus_4thl381q",
+      "user": {
+        "id": "HRAMO8X4VJTHR-ADM-B1QIRV",
+        "name": "HR Alpha Admin",
+        "role": "Super Admin",
+        "email": "hramo8x4vjthr@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:33.547Z",
+        "updatedAt": "2026-04-21T17:49:33.547Z",
+        "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK",
+        "tenantName": "HR Alpha",
+        "tenantCode": "HRAMO8X4VJTHR",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:34.708Z",
+      "updatedAt": "2026-04-21T17:49:34.708Z"
+    },
+    {
+      "id": "sess_mo8x4vkl_4usb0eoi",
+      "token": "sess_mo8x4vkl_4usb0eoi",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:49:30.453Z",
+      "updatedAt": "2026-04-21T17:49:30.453Z"
+    },
+    {
+      "id": "sess_mo8x4sum_fj3nc27b",
+      "token": "sess_mo8x4sum_fj3nc27b",
+      "user": {
+        "id": "BEMO8X4OJX-ADM-U2564B",
+        "name": "Beta Hospital Admin",
+        "role": "Super Admin",
+        "email": "bemo8x4ojx@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:26.502Z",
+        "updatedAt": "2026-04-21T17:49:26.502Z",
+        "tenantId": "BEMO8X4OJX-TNT-RKSGUN",
+        "tenantName": "Beta Hospital",
+        "tenantCode": "BEMO8X4OJX",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:26.926Z",
+      "updatedAt": "2026-04-21T17:49:26.926Z"
+    },
+    {
+      "id": "sess_mo8x4qul_m07e2w3z",
+      "token": "sess_mo8x4qul_m07e2w3z",
+      "user": {
+        "id": "ALMO8X4OJX-ADM-WGHIIB",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x4ojx@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:23.508Z",
+        "updatedAt": "2026-04-21T17:49:23.508Z",
+        "tenantId": "ALMO8X4OJX-TNT-UYN8UE",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X4OJX",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:24.333Z",
+      "updatedAt": "2026-04-21T17:49:24.333Z"
+    },
+    {
+      "id": "sess_mo8x4ong_r06p7znx",
+      "token": "sess_mo8x4ong_r06p7znx",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:49:21.484Z",
+      "updatedAt": "2026-04-21T17:49:21.484Z"
+    },
+    {
+      "id": "sess_mo8x4m2a_jztcolat",
+      "token": "sess_mo8x4m2a_jztcolat",
+      "user": {
+        "id": "BEMO8X4F6K-ADM-2B1HAI",
+        "name": "Beta Hospital Admin",
+        "role": "Super Admin",
+        "email": "bemo8x4f6k@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:17.639Z",
+        "updatedAt": "2026-04-21T17:49:17.639Z",
+        "tenantId": "BEMO8X4F6K-TNT-CWIA0T",
+        "tenantName": "Beta Hospital",
+        "tenantCode": "BEMO8X4F6K",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:18.130Z",
+      "updatedAt": "2026-04-21T17:49:18.130Z"
+    },
+    {
+      "id": "sess_mo8x4l2n_ra44wc6i",
+      "token": "sess_mo8x4l2n_ra44wc6i",
+      "user": {
+        "id": "ALMO8X4F6K-ADM-5121W1",
+        "name": "Alpha Hospital Admin",
+        "role": "Super Admin",
+        "email": "almo8x4f6k@tenant.test",
+        "status": "active",
+        "joinDate": "2026-04-21",
+        "username": "",
+        "createdAt": "2026-04-21T17:49:16.204Z",
+        "updatedAt": "2026-04-21T17:49:16.204Z",
+        "tenantId": "ALMO8X4F6K-TNT-LOP4WH",
+        "tenantName": "Alpha Hospital",
+        "tenantCode": "ALMO8X4F6K",
+        "tenantStatus": "active"
+      },
+      "createdAt": "2026-04-21T17:49:16.847Z",
+      "updatedAt": "2026-04-21T17:49:16.847Z"
+    },
+    {
+      "id": "sess_mo8x4jjj_t6kzciwn",
+      "token": "sess_mo8x4jjj_t6kzciwn",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.local",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-21T17:49:14.863Z",
+      "updatedAt": "2026-04-21T17:49:14.863Z"
+    },
+    {
+      "id": "sess_mo8x2qab_3jm9mlpb",
+      "token": "sess_mo8x2qab_3jm9mlpb",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.local",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-21T17:47:50.292Z",
+      "updatedAt": "2026-04-21T17:47:50.293Z"
+    }
+  ],
+  "tenantState": {},
+  "subscription": {
+    "plan": "explore",
+    "status": "inactive",
+    "businessLine": "healthcare",
+    "healthcareProducts": [
+      "hospital"
+    ],
+    "seatCount": 5,
+    "paymentLink": "",
+    "createdAt": "2026-04-18T23:58:48.758Z"
+  },
+  "platformTenants": [
+    {
+      "id": "HRBMO8X8Y1LHR-TNT-1FBLQ1",
+      "name": "HR Beta",
+      "code": "HRBMO8X8Y1LHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRBMO8X8Y1LHR-ADM-9J3LEJ",
+          "name": "HR Beta Admin",
+          "username": "",
+          "email": "hrbmo8x8y1lhr@tenant.test",
+          "password": "hrbmo8x8y1lhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:42.403Z",
+          "updatedAt": "2026-04-21T17:52:42.403Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:41.982Z",
+      "updatedAt": "2026-04-21T17:52:42.403Z"
+    },
+    {
+      "id": "HRAMO8X8Y1LHR-TNT-K7P081",
+      "name": "HR Alpha",
+      "code": "HRAMO8X8Y1LHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMO8X8Y1LHR-ADM-FV9H0K",
+          "name": "HR Alpha Admin",
+          "username": "",
+          "email": "hramo8x8y1lhr@tenant.test",
+          "password": "hramo8x8y1lhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:40.873Z",
+          "updatedAt": "2026-04-21T17:52:40.873Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:40.640Z",
+      "updatedAt": "2026-04-21T17:52:40.873Z"
+    },
+    {
+      "id": "HRBMO8X8TXDHR-TNT-O9M6AN",
+      "name": "HR Beta",
+      "code": "HRBMO8X8TXDHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRBMO8X8TXDHR-ADM-RVO6JE",
+          "name": "HR Beta Admin",
+          "username": "",
+          "email": "hrbmo8x8txdhr@tenant.test",
+          "password": "hrbmo8x8txdhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:36.939Z",
+          "updatedAt": "2026-04-21T17:52:36.939Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:36.499Z",
+      "updatedAt": "2026-04-21T17:52:36.939Z"
+    },
+    {
+      "id": "HRAMO8X8TXDHR-TNT-UTS5YH",
+      "name": "HR Alpha",
+      "code": "HRAMO8X8TXDHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMO8X8TXDHR-ADM-JFYT1T",
+          "name": "HR Alpha Admin",
+          "username": "",
+          "email": "hramo8x8txdhr@tenant.test",
+          "password": "hramo8x8txdhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:35.388Z",
+          "updatedAt": "2026-04-21T17:52:35.388Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:35.245Z",
+      "updatedAt": "2026-04-21T17:52:35.388Z"
+    },
+    {
+      "id": "BEMO8X8OK0-TNT-FEPTY6",
+      "name": "Beta Hospital",
+      "code": "BEMO8X8OK0",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X8OK0-ADM-AVDONR",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x8ok0@tenant.test",
+          "password": "bemo8x8ok0-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:30.244Z",
+          "updatedAt": "2026-04-21T17:52:30.244Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:29.632Z",
+      "updatedAt": "2026-04-21T17:52:30.244Z"
+    },
+    {
+      "id": "ALMO8X8OK0-TNT-U6AN1Y",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X8OK0",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X8OK0-ADM-S6BNWY",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x8ok0@tenant.test",
+          "password": "almo8x8ok0-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:28.752Z",
+          "updatedAt": "2026-04-21T17:52:28.752Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:28.476Z",
+      "updatedAt": "2026-04-21T17:52:28.752Z"
+    },
+    {
+      "id": "BEMO8X8KC5-TNT-NMR19U",
+      "name": "Beta Hospital",
+      "code": "BEMO8X8KC5",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X8KC5-ADM-T3N91Y",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x8kc5@tenant.test",
+          "password": "bemo8x8kc5-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:24.287Z",
+          "updatedAt": "2026-04-21T17:52:24.287Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:23.261Z",
+      "updatedAt": "2026-04-21T17:52:24.288Z"
+    },
+    {
+      "id": "ALMO8X8KC5-TNT-HK2DT9",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X8KC5",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X8KC5-ADM-ER1IF2",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x8kc5@tenant.test",
+          "password": "almo8x8kc5-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:52:22.804Z",
+          "updatedAt": "2026-04-21T17:52:22.804Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:52:22.702Z",
+      "updatedAt": "2026-04-21T17:52:22.804Z"
+    },
+    {
+      "id": "HRBMO8X6V09HR-TNT-G4DKXQ",
+      "name": "HR Beta",
+      "code": "HRBMO8X6V09HR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRBMO8X6V09HR-ADM-LPHZDG",
+          "name": "HR Beta Admin",
+          "username": "",
+          "email": "hrbmo8x6v09hr@tenant.test",
+          "password": "hrbmo8x6v09hr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:51:05.425Z",
+          "updatedAt": "2026-04-21T17:51:05.425Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:51:04.746Z",
+      "updatedAt": "2026-04-21T17:51:05.425Z"
+    },
+    {
+      "id": "HRAMO8X6V09HR-TNT-DH3713",
+      "name": "HR Alpha",
+      "code": "HRAMO8X6V09HR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMO8X6V09HR-ADM-OT874Q",
+          "name": "HR Alpha Admin",
+          "username": "",
+          "email": "hramo8x6v09hr@tenant.test",
+          "password": "hramo8x6v09hr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:51:03.812Z",
+          "updatedAt": "2026-04-21T17:51:03.812Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:51:03.709Z",
+      "updatedAt": "2026-04-21T17:51:03.812Z"
+    },
+    {
+      "id": "HRBMO8X6JFXHR-TNT-MZ75PG",
+      "name": "HR Beta",
+      "code": "HRBMO8X6JFXHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRBMO8X6JFXHR-ADM-9UZZSA",
+          "name": "HR Beta Admin",
+          "username": "",
+          "email": "hrbmo8x6jfxhr@tenant.test",
+          "password": "hrbmo8x6jfxhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:58.580Z",
+          "updatedAt": "2026-04-21T17:50:58.580Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:56.669Z",
+      "updatedAt": "2026-04-21T17:50:58.580Z"
+    },
+    {
+      "id": "HRAMO8X6JFXHR-TNT-DDSISO",
+      "name": "HR Alpha",
+      "code": "HRAMO8X6JFXHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMO8X6JFXHR-ADM-RPV8WE",
+          "name": "HR Alpha Admin",
+          "username": "",
+          "email": "hramo8x6jfxhr@tenant.test",
+          "password": "hramo8x6jfxhr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:50.056Z",
+          "updatedAt": "2026-04-21T17:50:50.056Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:48.468Z",
+      "updatedAt": "2026-04-21T17:50:50.056Z"
+    },
+    {
+      "id": "BEMO8X6B3T-TNT-KEZCN1",
+      "name": "Beta Hospital",
+      "code": "BEMO8X6B3T",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X6B3T-ADM-R8FHEG",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x6b3t@tenant.test",
+          "password": "bemo8x6b3t-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:43.222Z",
+          "updatedAt": "2026-04-21T17:50:43.222Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:42.097Z",
+      "updatedAt": "2026-04-21T17:50:43.222Z"
+    },
+    {
+      "id": "ALMO8X6B3T-TNT-9B8A1Q",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X6B3T",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X6B3T-ADM-H4QL7Q",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x6b3t@tenant.test",
+          "password": "almo8x6b3t-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:39.762Z",
+          "updatedAt": "2026-04-21T17:50:39.762Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:38.649Z",
+      "updatedAt": "2026-04-21T17:50:39.762Z"
+    },
+    {
+      "id": "BEMO8X62QV-TNT-PWOSSC",
+      "name": "Beta Hospital",
+      "code": "BEMO8X62QV",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X62QV-ADM-XVE64V",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x62qv@tenant.test",
+          "password": "bemo8x62qv-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:33.008Z",
+          "updatedAt": "2026-04-21T17:50:33.008Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:31.753Z",
+      "updatedAt": "2026-04-21T17:50:33.008Z"
+    },
+    {
+      "id": "ALMO8X62QV-TNT-SNI58B",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X62QV",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X62QV-ADM-QCTVZG",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x62qv@tenant.test",
+          "password": "almo8x62qv-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:50:29.156Z",
+          "updatedAt": "2026-04-21T17:50:29.156Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:50:27.541Z",
+      "updatedAt": "2026-04-21T17:50:29.156Z"
+    },
+    {
+      "id": "HRBMO8X4VJTHR-TNT-OJ42CN",
+      "name": "HR Beta",
+      "code": "HRBMO8X4VJTHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRBMO8X4VJTHR-ADM-IKAZ5G",
+          "name": "HR Beta Admin",
+          "username": "",
+          "email": "hrbmo8x4vjthr@tenant.test",
+          "password": "hrbmo8x4vjthr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:38.122Z",
+          "updatedAt": "2026-04-21T17:49:38.122Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:36.589Z",
+      "updatedAt": "2026-04-21T17:49:38.123Z"
+    },
+    {
+      "id": "HRAMO8X4VJTHR-TNT-S4WTEK",
+      "name": "HR Alpha",
+      "code": "HRAMO8X4VJTHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMO8X4VJTHR-ADM-B1QIRV",
+          "name": "HR Alpha Admin",
+          "username": "",
+          "email": "hramo8x4vjthr@tenant.test",
+          "password": "hramo8x4vjthr-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:33.547Z",
+          "updatedAt": "2026-04-21T17:49:33.547Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:32.158Z",
+      "updatedAt": "2026-04-21T17:49:33.548Z"
+    },
+    {
+      "id": "BEMO8X4OJX-TNT-RKSGUN",
+      "name": "Beta Hospital",
+      "code": "BEMO8X4OJX",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X4OJX-ADM-U2564B",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x4ojx@tenant.test",
+          "password": "bemo8x4ojx-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:26.502Z",
+          "updatedAt": "2026-04-21T17:49:26.502Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:24.754Z",
+      "updatedAt": "2026-04-21T17:49:26.502Z"
+    },
+    {
+      "id": "ALMO8X4OJX-TNT-UYN8UE",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X4OJX",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X4OJX-ADM-WGHIIB",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x4ojx@tenant.test",
+          "password": "almo8x4ojx-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:23.508Z",
+          "updatedAt": "2026-04-21T17:49:23.508Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:22.063Z",
+      "updatedAt": "2026-04-21T17:49:23.508Z"
+    },
+    {
+      "id": "BEMO8X4F6K-TNT-CWIA0T",
+      "name": "Beta Hospital",
+      "code": "BEMO8X4F6K",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "BEMO8X4F6K-ADM-2B1HAI",
+          "name": "Beta Hospital Admin",
+          "username": "",
+          "email": "bemo8x4f6k@tenant.test",
+          "password": "bemo8x4f6k-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:17.639Z",
+          "updatedAt": "2026-04-21T17:49:17.639Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:17.126Z",
+      "updatedAt": "2026-04-21T17:49:17.639Z"
+    },
+    {
+      "id": "ALMO8X4F6K-TNT-LOP4WH",
+      "name": "Alpha Hospital",
+      "code": "ALMO8X4F6K",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMO8X4F6K-ADM-5121W1",
+          "name": "Alpha Hospital Admin",
+          "username": "",
+          "email": "almo8x4f6k@tenant.test",
+          "password": "almo8x4f6k-pass",
+          "role": "Super Admin",
+          "status": "active",
+          "joinDate": "2026-04-21",
+          "createdAt": "2026-04-21T17:49:16.204Z",
+          "updatedAt": "2026-04-21T17:49:16.204Z"
+        }
+      ],
+      "usage": {
+        "users": 1,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-21T17:49:15.179Z",
+      "updatedAt": "2026-04-21T17:49:16.204Z"
+    },
+    {
+      "id": "TNT-DEFAULT",
+      "name": "Hitas BI",
+      "code": "HBI",
+      "contactName": "",
+      "contactPhone": "0",
+      "contactEmail": "test@test.com",
+      "gstin": "TEST",
+      "logo": "",
+      "status": "active",
+      "seatLimit": 7,
+      "modules": {
+        "hospital": true,
+        "pharmacy": true,
+        "labs": true,
+        "hr": true,
+        "billing": true,
+        "finance": true,
+        "beds": true,
+        "surgeries": true,
+        "assets": true
+      },
+      "adminUsers": [],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-19T05:20:59.443Z",
+      "updatedAt": "2026-04-21T07:39:08.433Z"
+    }
+  ],
+  "staff": [],
+  "wards": [
+    {
+      "id": "W-1",
+      "name": "General Ward",
+      "icon": "hotel",
+      "floor": "1",
+      "beds": [
+        {
+          "id": "B-101",
+          "number": "101",
+          "status": "available"
+        },
+        {
+          "id": "B-102",
+          "number": "102",
+          "status": "available"
+        },
+        {
+          "id": "B-103",
+          "number": "103",
+          "status": "available"
+        }
+      ]
+    }
+  ],
+  "operationTheatres": [
+    {
+      "id": "OT-1",
+      "name": "Main OT",
+      "status": "active"
+    }
+  ],
+  "patients": [],
+  "drugs": [],
+  "appointments": [],
+  "admins": [
+    {
+      "id": "SR-ADMIN-001",
+      "name": "System Administrator",
+      "email": "admin@hitas.local",
+      "password": "admin123",
+      "role": "Super Admin",
+      "status": "active",
+      "joinDate": "2026-04-19",
+      "avatar": ""
+    }
+  ],
+  "accessRequests": [],
+  "userInvites": [],
+  "departments": [
+    {
+      "id": "D-1",
+      "name": "Laboratory",
+      "type": "Support",
+      "status": "Active"
+    },
+    {
+      "id": "D-2",
+      "name": "Surgery",
+      "type": "Clinical",
+      "status": "Active"
+    },
+    {
+      "id": "D-3",
+      "name": "Pharmacy",
+      "type": "Support",
+      "status": "Active"
+    }
+  ],
+  "hospitalConfig": {
+    "name": "Hitas BI",
+    "hospitalCode": "HBI",
+    "subtitle": "Test Mode",
+    "address": "Test Address",
+    "phone": "0",
+    "email": "test@test.com",
+    "gstin": "TEST",
+    "logo": null,
+    "primaryColor": "#10B981",
+    "accentColor": "#3B82F6",
+    "gradientStartColor": "#10B981",
+    "gradientEndColor": "#3B82F6",
+    "gradientUseSecondColor": true,
+    "gradientSyncWithBrand": false,
+    "contact": "Test Contact"
+  },
+  "leaveRequests": [
+    {
+      "id": "HBI-LVR-7N4OUX",
+      "staffId": "STAFF-ALPHA-1",
+      "type": "Sick Leave",
+      "startDate": "2026-04-20",
+      "endDate": "2026-04-21",
+      "reason": "",
+      "status": "Pending",
+      "appliedOn": "2026-04-21",
+      "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081"
+    },
+    {
+      "id": "HBI-LVR-XQW8YD",
+      "staffId": "STAFF-ALPHA-1",
+      "type": "Sick Leave",
+      "startDate": "2026-04-20",
+      "endDate": "2026-04-21",
+      "reason": "",
+      "status": "Pending",
+      "appliedOn": "2026-04-21",
+      "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH"
+    },
+    {
+      "id": "HBI-LVR-HQV7RS",
+      "staffId": "STAFF-ALPHA-1",
+      "type": "Sick Leave",
+      "startDate": "2026-04-20",
+      "endDate": "2026-04-21",
+      "reason": "",
+      "status": "Pending",
+      "appliedOn": "2026-04-21",
+      "tenantId": "HRAMO8X6V09HR-TNT-DH3713"
+    },
+    {
+      "id": "HBI-LVR-7RRA74",
+      "staffId": "STAFF-ALPHA-1",
+      "type": "Sick Leave",
+      "startDate": "2026-04-20",
+      "endDate": "2026-04-21",
+      "reason": "",
+      "status": "Pending",
+      "appliedOn": "2026-04-21",
+      "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO"
+    },
+    {
+      "id": "HBI-LVR-HT64T0",
+      "staffId": "STAFF-ALPHA-1",
+      "type": "Sick Leave",
+      "startDate": "2026-04-20",
+      "endDate": "2026-04-21",
+      "reason": "",
+      "status": "Pending",
+      "appliedOn": "2026-04-21",
+      "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK"
+    }
+  ],
+  "labResults": [],
+  "labOrders": [],
+  "pharmacyOrders": [],
+  "pharmacyReturns": [],
+  "purchaseOrders": [],
+  "consultations": [],
+  "invoices": [],
+  "surgeries": [],
+  "unbilledCharges": [],
+  "internalExpenses": [],
+  "ledgerTransactions": [],
+  "hospitalAssets": [],
+  "tasks": [],
+  "globalPermissions": {
+    "Super Admin": {
+      "dashboard": "full",
+      "patients": "full",
+      "appointments": "full",
+      "billing": "full",
+      "pharmacy": "full",
+      "services": "full",
+      "labs": "full",
+      "beds": "full",
+      "surgeries": "full",
+      "hr": "full",
+      "settings": "full",
+      "reports": "full"
+    }
+  },
+  "auditLogs": [
+    {
+      "id": "HBI-LOG-798HFJ",
+      "timestamp": "2026-04-21T17:52:43.146Z",
+      "userId": "HRAMO8X8Y1LHR-ADM-FV9H0K",
+      "userName": "HR Alpha Admin",
+      "action": "CREATE_LEAVE_REQUEST",
+      "module": "HR",
+      "details": "Created leave request HBI-LVR-7N4OUX",
+      "severity": "info",
+      "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081"
+    },
+    {
+      "id": "HBI-LOG-W5N55D",
+      "timestamp": "2026-04-21T17:52:43.056Z",
+      "userId": "HRAMO8X8Y1LHR-ADM-FV9H0K",
+      "userName": "HR Alpha Admin",
+      "action": "MARK_ATTENDANCE",
+      "module": "HR",
+      "details": "Marked attendance for STAFF-ALPHA-1 as Present",
+      "severity": "info",
+      "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081"
+    },
+    {
+      "id": "HBI-LOG-PAN31S",
+      "timestamp": "2026-04-21T17:52:42.771Z",
+      "userId": "HRBMO8X8Y1LHR-ADM-9J3LEJ",
+      "userName": "HR Beta Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hrbmo8x8y1lhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRBMO8X8Y1LHR-TNT-1FBLQ1"
+    },
+    {
+      "id": "HBI-LOG-7FHW9U",
+      "timestamp": "2026-04-21T17:52:42.519Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hrbmo8x8y1lhr@tenant.test for HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-550M3V",
+      "timestamp": "2026-04-21T17:52:42.006Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-XU5DB4",
+      "timestamp": "2026-04-21T17:52:41.130Z",
+      "userId": "HRAMO8X8Y1LHR-ADM-FV9H0K",
+      "userName": "HR Alpha Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hramo8x8y1lhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081"
+    },
+    {
+      "id": "HBI-LOG-FO4W81",
+      "timestamp": "2026-04-21T17:52:40.945Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hramo8x8y1lhr@tenant.test for HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-2QB1YP",
+      "timestamp": "2026-04-21T17:52:40.684Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-S6TH14",
+      "timestamp": "2026-04-21T17:52:40.418Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-NHPD9P",
+      "timestamp": "2026-04-21T17:52:37.376Z",
+      "userId": "HRAMO8X8TXDHR-ADM-JFYT1T",
+      "userName": "HR Alpha Admin",
+      "action": "CREATE_LEAVE_REQUEST",
+      "module": "HR",
+      "details": "Created leave request HBI-LVR-XQW8YD",
+      "severity": "info",
+      "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH"
+    },
+    {
+      "id": "HBI-LOG-6EHIZX",
+      "timestamp": "2026-04-21T17:52:37.262Z",
+      "userId": "HRAMO8X8TXDHR-ADM-JFYT1T",
+      "userName": "HR Alpha Admin",
+      "action": "MARK_ATTENDANCE",
+      "module": "HR",
+      "details": "Marked attendance for STAFF-ALPHA-1 as Present",
+      "severity": "info",
+      "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH"
+    },
+    {
+      "id": "HBI-LOG-3BXVC5",
+      "timestamp": "2026-04-21T17:52:37.095Z",
+      "userId": "HRBMO8X8TXDHR-ADM-RVO6JE",
+      "userName": "HR Beta Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hrbmo8x8txdhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRBMO8X8TXDHR-TNT-O9M6AN"
+    },
+    {
+      "id": "HBI-LOG-3NV8UT",
+      "timestamp": "2026-04-21T17:52:36.965Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hrbmo8x8txdhr@tenant.test for HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-D4W43Y",
+      "timestamp": "2026-04-21T17:52:36.592Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-K5YMTK",
+      "timestamp": "2026-04-21T17:52:35.646Z",
+      "userId": "HRAMO8X8TXDHR-ADM-JFYT1T",
+      "userName": "HR Alpha Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hramo8x8txdhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH"
+    },
+    {
+      "id": "HBI-LOG-70WY7Q",
+      "timestamp": "2026-04-21T17:52:35.452Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hramo8x8txdhr@tenant.test for HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-4M0TAF",
+      "timestamp": "2026-04-21T17:52:35.275Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-YS1PXR",
+      "timestamp": "2026-04-21T17:52:35.082Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-ZHVW5Z",
+      "timestamp": "2026-04-21T17:52:30.544Z",
+      "userId": "BEMO8X8OK0-ADM-AVDONR",
+      "userName": "Beta Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User bemo8x8ok0@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "BEMO8X8OK0-TNT-FEPTY6"
+    },
+    {
+      "id": "HBI-LOG-Y0EREW",
+      "timestamp": "2026-04-21T17:52:30.290Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x8ok0@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-YU5EGZ",
+      "timestamp": "2026-04-21T17:52:29.742Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-AFV9D7",
+      "timestamp": "2026-04-21T17:52:28.986Z",
+      "userId": "ALMO8X8OK0-ADM-S6BNWY",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x8ok0@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X8OK0-TNT-U6AN1Y"
+    },
+    {
+      "id": "HBI-LOG-CK2JJJ",
+      "timestamp": "2026-04-21T17:52:28.806Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x8ok0@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-4IHPY0",
+      "timestamp": "2026-04-21T17:52:28.532Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-U4CB2Z",
+      "timestamp": "2026-04-21T17:52:28.137Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-CXSO8T",
+      "timestamp": "2026-04-21T17:52:24.581Z",
+      "userId": "BEMO8X8KC5-ADM-T3N91Y",
+      "userName": "Beta Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User bemo8x8kc5@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "BEMO8X8KC5-TNT-NMR19U"
+    },
+    {
+      "id": "HBI-LOG-V06XL2",
+      "timestamp": "2026-04-21T17:52:24.479Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x8kc5@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-07XSX7",
+      "timestamp": "2026-04-21T17:52:23.537Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-48GG59",
+      "timestamp": "2026-04-21T17:52:22.967Z",
+      "userId": "ALMO8X8KC5-ADM-ER1IF2",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x8kc5@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X8KC5-TNT-HK2DT9"
+    },
+    {
+      "id": "HBI-LOG-ISHQVG",
+      "timestamp": "2026-04-21T17:52:22.830Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x8kc5@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-Y1WHWL",
+      "timestamp": "2026-04-21T17:52:22.721Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-C6V3L0",
+      "timestamp": "2026-04-21T17:52:22.572Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-8AQZ17",
+      "timestamp": "2026-04-21T17:51:14.438Z",
+      "userId": "HRAMO8X6V09HR-ADM-OT874Q",
+      "userName": "HR Alpha Admin",
+      "action": "CREATE_LEAVE_REQUEST",
+      "module": "HR",
+      "details": "Created leave request HBI-LVR-HQV7RS",
+      "severity": "info",
+      "tenantId": "HRAMO8X6V09HR-TNT-DH3713"
+    },
+    {
+      "id": "HBI-LOG-Y4KAC6",
+      "timestamp": "2026-04-21T17:51:13.260Z",
+      "userId": "HRAMO8X6V09HR-ADM-OT874Q",
+      "userName": "HR Alpha Admin",
+      "action": "MARK_ATTENDANCE",
+      "module": "HR",
+      "details": "Marked attendance for STAFF-ALPHA-1 as Present",
+      "severity": "info",
+      "tenantId": "HRAMO8X6V09HR-TNT-DH3713"
+    },
+    {
+      "id": "HBI-LOG-EZCCAB",
+      "timestamp": "2026-04-21T17:51:12.637Z",
+      "userId": "HRBMO8X6V09HR-ADM-LPHZDG",
+      "userName": "HR Beta Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hrbmo8x6v09hr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRBMO8X6V09HR-TNT-G4DKXQ"
+    },
+    {
+      "id": "HBI-LOG-TZ1DYY",
+      "timestamp": "2026-04-21T17:51:05.701Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hrbmo8x6v09hr@tenant.test for HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-RJD7KC",
+      "timestamp": "2026-04-21T17:51:04.895Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-FH0GFK",
+      "timestamp": "2026-04-21T17:51:04.001Z",
+      "userId": "HRAMO8X6V09HR-ADM-OT874Q",
+      "userName": "HR Alpha Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hramo8x6v09hr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRAMO8X6V09HR-TNT-DH3713"
+    },
+    {
+      "id": "HBI-LOG-Z23FSN",
+      "timestamp": "2026-04-21T17:51:03.850Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hramo8x6v09hr@tenant.test for HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-K7NPRX",
+      "timestamp": "2026-04-21T17:51:03.753Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-HQ3WLC",
+      "timestamp": "2026-04-21T17:51:03.312Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-YDSWCT",
+      "timestamp": "2026-04-21T17:50:59.434Z",
+      "userId": "HRAMO8X6JFXHR-ADM-RPV8WE",
+      "userName": "HR Alpha Admin",
+      "action": "CREATE_LEAVE_REQUEST",
+      "module": "HR",
+      "details": "Created leave request HBI-LVR-7RRA74",
+      "severity": "info",
+      "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO"
+    },
+    {
+      "id": "HBI-LOG-UYUOVK",
+      "timestamp": "2026-04-21T17:50:59.150Z",
+      "userId": "HRAMO8X6JFXHR-ADM-RPV8WE",
+      "userName": "HR Alpha Admin",
+      "action": "MARK_ATTENDANCE",
+      "module": "HR",
+      "details": "Marked attendance for STAFF-ALPHA-1 as Present",
+      "severity": "info",
+      "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO"
+    },
+    {
+      "id": "HBI-LOG-1Q3E76",
+      "timestamp": "2026-04-21T17:50:58.934Z",
+      "userId": "HRBMO8X6JFXHR-ADM-9UZZSA",
+      "userName": "HR Beta Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hrbmo8x6jfxhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRBMO8X6JFXHR-TNT-MZ75PG"
+    },
+    {
+      "id": "HBI-LOG-MRFH22",
+      "timestamp": "2026-04-21T17:50:58.660Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hrbmo8x6jfxhr@tenant.test for HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-Q4CA9Z",
+      "timestamp": "2026-04-21T17:50:57.638Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-NQNESW",
+      "timestamp": "2026-04-21T17:50:52.365Z",
+      "userId": "HRAMO8X6JFXHR-ADM-RPV8WE",
+      "userName": "HR Alpha Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hramo8x6jfxhr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO"
+    },
+    {
+      "id": "HBI-LOG-N4F19Z",
+      "timestamp": "2026-04-21T17:50:50.102Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hramo8x6jfxhr@tenant.test for HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-X05JYA",
+      "timestamp": "2026-04-21T17:50:49.348Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-AXWB55",
+      "timestamp": "2026-04-21T17:50:48.097Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-Z3V6N1",
+      "timestamp": "2026-04-21T17:50:43.635Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x6b3t@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-7L0AB9",
+      "timestamp": "2026-04-21T17:50:42.611Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-G03NT3",
+      "timestamp": "2026-04-21T17:50:40.877Z",
+      "userId": "ALMO8X6B3T-ADM-H4QL7Q",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x6b3t@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X6B3T-TNT-9B8A1Q"
+    },
+    {
+      "id": "HBI-LOG-JCK81E",
+      "timestamp": "2026-04-21T17:50:39.789Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x6b3t@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-PQ5F4H",
+      "timestamp": "2026-04-21T17:50:38.685Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-AQQ291",
+      "timestamp": "2026-04-21T17:50:37.291Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-EBBQ39",
+      "timestamp": "2026-04-21T17:50:33.542Z",
+      "userId": "BEMO8X62QV-ADM-XVE64V",
+      "userName": "Beta Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User bemo8x62qv@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "BEMO8X62QV-TNT-PWOSSC"
+    },
+    {
+      "id": "HBI-LOG-V68WEU",
+      "timestamp": "2026-04-21T17:50:33.041Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x62qv@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-UEWE7Y",
+      "timestamp": "2026-04-21T17:50:31.778Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-7WKK0N",
+      "timestamp": "2026-04-21T17:50:30.941Z",
+      "userId": "ALMO8X62QV-ADM-QCTVZG",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x62qv@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X62QV-TNT-SNI58B"
+    },
+    {
+      "id": "HBI-LOG-42QD75",
+      "timestamp": "2026-04-21T17:50:29.412Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x62qv@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-76QVAB",
+      "timestamp": "2026-04-21T17:50:27.566Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-MOSPVK",
+      "timestamp": "2026-04-21T17:50:26.971Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-EFA32H",
+      "timestamp": "2026-04-21T17:49:41.085Z",
+      "userId": "HRAMO8X4VJTHR-ADM-B1QIRV",
+      "userName": "HR Alpha Admin",
+      "action": "CREATE_LEAVE_REQUEST",
+      "module": "HR",
+      "details": "Created leave request HBI-LVR-HT64T0",
+      "severity": "info",
+      "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK"
+    },
+    {
+      "id": "HBI-LOG-0Q7TTZ",
+      "timestamp": "2026-04-21T17:49:40.467Z",
+      "userId": "HRAMO8X4VJTHR-ADM-B1QIRV",
+      "userName": "HR Alpha Admin",
+      "action": "MARK_ATTENDANCE",
+      "module": "HR",
+      "details": "Marked attendance for STAFF-ALPHA-1 as Present",
+      "severity": "info",
+      "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK"
+    },
+    {
+      "id": "HBI-LOG-WYKP0E",
+      "timestamp": "2026-04-21T17:49:39.905Z",
+      "userId": "HRBMO8X4VJTHR-ADM-IKAZ5G",
+      "userName": "HR Beta Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hrbmo8x4vjthr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRBMO8X4VJTHR-TNT-OJ42CN"
+    },
+    {
+      "id": "HBI-LOG-0U3ZSU",
+      "timestamp": "2026-04-21T17:49:38.541Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hrbmo8x4vjthr@tenant.test for HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-G0TQ2V",
+      "timestamp": "2026-04-21T17:49:36.636Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Beta",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-I5D3XB",
+      "timestamp": "2026-04-21T17:49:34.710Z",
+      "userId": "HRAMO8X4VJTHR-ADM-B1QIRV",
+      "userName": "HR Alpha Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hramo8x4vjthr@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK"
+    },
+    {
+      "id": "HBI-LOG-3BTV6W",
+      "timestamp": "2026-04-21T17:49:33.569Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hramo8x4vjthr@tenant.test for HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-G1F3N7",
+      "timestamp": "2026-04-21T17:49:32.207Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-NOUO0P",
+      "timestamp": "2026-04-21T17:49:30.456Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-H192KZ",
+      "timestamp": "2026-04-21T17:49:26.929Z",
+      "userId": "BEMO8X4OJX-ADM-U2564B",
+      "userName": "Beta Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User bemo8x4ojx@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "BEMO8X4OJX-TNT-RKSGUN"
+    },
+    {
+      "id": "HBI-LOG-V29ZIO",
+      "timestamp": "2026-04-21T17:49:26.540Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x4ojx@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-J7WOX7",
+      "timestamp": "2026-04-21T17:49:24.799Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-FX948R",
+      "timestamp": "2026-04-21T17:49:24.337Z",
+      "userId": "ALMO8X4OJX-ADM-WGHIIB",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x4ojx@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X4OJX-TNT-UYN8UE"
+    },
+    {
+      "id": "HBI-LOG-20O4RB",
+      "timestamp": "2026-04-21T17:49:23.617Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x4ojx@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-9N3Y1S",
+      "timestamp": "2026-04-21T17:49:22.211Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-R93LN1",
+      "timestamp": "2026-04-21T17:49:21.489Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-I5519J",
+      "timestamp": "2026-04-21T17:49:18.136Z",
+      "userId": "BEMO8X4F6K-ADM-2B1HAI",
+      "userName": "Beta Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User bemo8x4f6k@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "BEMO8X4F6K-TNT-CWIA0T"
+    },
+    {
+      "id": "HBI-LOG-2WS2IG",
+      "timestamp": "2026-04-21T17:49:17.658Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin bemo8x4f6k@tenant.test for Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-R3RNI4",
+      "timestamp": "2026-04-21T17:49:17.250Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Beta Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-1CEJ4M",
+      "timestamp": "2026-04-21T17:49:16.854Z",
+      "userId": "ALMO8X4F6K-ADM-5121W1",
+      "userName": "Alpha Hospital Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User almo8x4f6k@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "ALMO8X4F6K-TNT-LOP4WH"
+    },
+    {
+      "id": "HBI-LOG-G3RT0T",
+      "timestamp": "2026-04-21T17:49:16.272Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin almo8x4f6k@tenant.test for Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-KKCW8V",
+      "timestamp": "2026-04-21T17:49:15.587Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-6U9HYX",
+      "timestamp": "2026-04-21T17:49:15.025Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.local logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-MCWQWB",
+      "timestamp": "2026-04-21T17:47:50.318Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.local logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-FR21LZ",
+      "timestamp": "2026-04-21T14:54:08.484Z",
+      "userId": "HBI-ADM-EQ7PRY",
+      "userName": "kandala sridhar",
+      "action": "LOGOUT",
+      "module": "Auth",
+      "details": "User logged out",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    }
+  ],
+  "attendance": [
+    {
+      "staffId": "STAFF-ALPHA-1",
+      "date": "2026-04-19",
+      "status": "Present",
+      "id": "STAFF-ALPHA-1-2026-04-19",
+      "checkIn": "-",
+      "checkOut": "-",
+      "hours": "-",
+      "tenantId": "HRAMO8X8Y1LHR-TNT-K7P081"
+    },
+    {
+      "staffId": "STAFF-ALPHA-1",
+      "date": "2026-04-19",
+      "status": "Present",
+      "id": "STAFF-ALPHA-1-2026-04-19",
+      "checkIn": "-",
+      "checkOut": "-",
+      "hours": "-",
+      "tenantId": "HRAMO8X8TXDHR-TNT-UTS5YH"
+    },
+    {
+      "staffId": "STAFF-ALPHA-1",
+      "date": "2026-04-19",
+      "status": "Present",
+      "id": "STAFF-ALPHA-1-2026-04-19",
+      "checkIn": "-",
+      "checkOut": "-",
+      "hours": "-",
+      "tenantId": "HRAMO8X6V09HR-TNT-DH3713"
+    },
+    {
+      "staffId": "STAFF-ALPHA-1",
+      "date": "2026-04-19",
+      "status": "Present",
+      "id": "STAFF-ALPHA-1-2026-04-19",
+      "checkIn": "-",
+      "checkOut": "-",
+      "hours": "-",
+      "tenantId": "HRAMO8X6JFXHR-TNT-DDSISO"
+    },
+    {
+      "staffId": "STAFF-ALPHA-1",
+      "date": "2026-04-19",
+      "status": "Present",
+      "id": "STAFF-ALPHA-1-2026-04-19",
+      "checkIn": "-",
+      "checkOut": "-",
+      "hours": "-",
+      "tenantId": "HRAMO8X4VJTHR-TNT-S4WTEK"
+    }
+  ],
+  "staffDocuments": {},
+  "salaryStructures": {},
+  "payrollHistory": [],
+  "systemAlerts": [],
+  "performanceTrendData": [],
+  "tariffMaster": [
+    {
+      "id": "TRF-001",
+      "name": "Complete Blood Count (CBC)",
+      "category": "lab",
+      "type": "fixed",
+      "billingLink": "lab",
+      "serviceScope": "All",
+      "chargeUnit": "per_service",
+      "resourceScope": "department",
+      "department": "Laboratory",
+      "code": "LAB-CBC",
+      "basePrice": 350,
+      "taxPercent": 0,
+      "status": "active"
+    },
+    {
+      "id": "TRF-002",
+      "name": "LSCS Surgery Package",
+      "category": "surgery",
+      "type": "fixed",
+      "billingLink": "surgery",
+      "serviceScope": "IPD",
+      "chargeUnit": "package",
+      "resourceScope": "department",
+      "department": "Surgery",
+      "code": "SURG-LSCS",
+      "basePrice": 45000,
+      "taxPercent": 0,
+      "status": "active"
+    },
+    {
+      "id": "TRF-003",
+      "name": "General Ward Bed",
+      "category": "room",
+      "type": "fixed",
+      "billingLink": "room",
+      "serviceScope": "IPD",
+      "chargeUnit": "per_day",
+      "resourceScope": "ward",
+      "department": "General Ward",
+      "code": "ROOM-GEN",
+      "basePrice": 1500,
+      "taxPercent": 0,
+      "status": "active",
+      "linkedWardId": "W-1"
+    }
+  ],
+  "surgeryTemplates": [],
+  "surgeryTemplateMeta": {
+    "favorites": [],
+    "recent": []
+  },
+  "labTemplates": [],
+  "labTemplateMeta": {
+    "favorites": [],
+    "recent": []
+  },
+  "doctorAvailability": [],
+  "payroll": [],
+  "stockMovements": [],
+  "billingRecords": [],
+  "insuranceClaims": [],
+  "messages": []
+}
