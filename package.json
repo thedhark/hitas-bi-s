@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "start": "node backend/server.js",
     "server": "node backend/server.js",
     "dev": "vite",
     "dev:test": "node scripts/start-test-servers.cjs",
@@ -46,6 +47,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "@vitest/coverage-v8": "^4.1.4",
+    "firebase-tools": "^15.15.0",
     "jsdom": "^29.0.2",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",
