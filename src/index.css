@@ -621,6 +621,12 @@ form input[type='datetime-local']::-webkit-calendar-picker-indicator {
     color: inherit;
 }
 
+.sidebar-link .ui-brand-icon-shell,
+.sidebar-link .ui-brand-icon-shell .material-icons-outlined,
+.sidebar-link .ui-brand-icon-shell .material-icons {
+    color: inherit !important;
+}
+
 .ui-brand-icon {
     color: var(--color-primary) !important;
 }
