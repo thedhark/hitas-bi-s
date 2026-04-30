@@ -20,8 +20,10 @@
     "test:unit:coverage": "vitest run --coverage",
     "test": "playwright test",
     "test:e2e": "playwright test",
+    "test:tenant-isolation": "playwright test tests/tenant-isolation.spec.ts",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report",
+    "release:check": "node node_modules\\typescript\\bin\\tsc -b && playwright test tests/tenant-isolation.spec.ts",
     "check:backup-files": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-no-backup-files.ps1",
     "check:theme-buttons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-theme-buttons.ps1"
   },
@@ -47,7 +49,6 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "@vitest/coverage-v8": "^4.1.4",
-    "firebase-tools": "^15.15.0",
     "jsdom": "^29.0.2",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",

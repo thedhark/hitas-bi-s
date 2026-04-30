@@ -1,17 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDataStore, genId, genUHID, genJourneyId, getPatientHistory, skipNextBackendStateSync, type Invoice, type LedgerTransaction, type Patient, type UnbilledCharge } from '../context/dataStore';
+import { useDataStore, genId, genJourneyId, getPatientHistory, skipNextBackendStateSync, type Invoice, type LedgerTransaction, type Patient, type UnbilledCharge } from '../context/dataStore';
 import { usePermissions } from '../context/permissions';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
 import Pagination from '../components/ui/Pagination';
+import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
 import PrintableDischargeSummary, { type DischargeData } from '../components/ui/PrintableDischargeSummary';
 import { FormField, FormInput, FormSelect, FormTextarea, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useFormValidation } from '../hooks/useFormValidation';
 import { useToast } from '../components/ui/Toast';
-import BillingFinanceWrapper from '../components/layout/BillingFinanceWrapper';
-import { createPatient, createPharmacyOrder, createUnbilledCharge, deletePatient as deletePatientRequest, updatePatient as updatePatientRequest } from '../utils/api';
+import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
+import { createPatient, createPharmacyOrder, createUnbilledCharge, deletePatient as deletePatientRequest, getNextGeneratedId, updatePatient as updatePatientRequest } from '../utils/api';
 
 const statusBadge: Record<string, string> = {
     admitted: 'bg-blue-100 text-blue-700',
@@ -368,14 +369,20 @@ export default function PatientsPage() {
     }, [search, patientType]);
     const patientTableTitle = patientType === 'ip' ? 'In-Patients' : patientType === 'op' ? 'Out-Patients' : 'All Patients';
 
-    const openAdd = () => {
+    const openAdd = async () => {
         setEditingPatient(null);
         const now = new Date();
-        setForm({ 
-            ...emptyPatient, 
-            uhid: genUHID(state.patients, state.hospitalConfig?.hospitalCode || 'SR'),
+        let generatedUhid = '';
+        try {
+            generatedUhid = await getNextGeneratedId('uhid');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to generate UHID.', 'error');
+        }
+        setForm({
+            ...emptyPatient,
+            uhid: generatedUhid,
             regDate: now.toISOString().split('T')[0],
-            regTime: now.toTimeString().split(' ')[0].slice(0, 5) 
+            regTime: now.toTimeString().split(' ')[0].slice(0, 5)
         });
         setIsManualUHID(false);
         setShowRegForm(true);
@@ -627,24 +634,19 @@ export default function PatientsPage() {
 
     if (printDischargeData) {
         return (
-            <div className="absolute inset-0 bg-white z-50 overflow-auto">
+            <PrintPreviewFrame
+                title="Discharge Summary Preview"
+                onClose={() => setPrintDischargeData(null)}
+            >
                 <PrintableDischargeSummary data={printDischargeData} autoClose={false} />
-                <div className="fixed top-4 right-4 print:hidden flex gap-2">
-                    <button onClick={() => window.print()} className="px-4 py-2 bg-primary text-white rounded-lg shadow-lg flex items-center gap-2 font-medium hover:bg-primary-dark transition-colors">
-                        <span className="material-icons-outlined">print</span> Print
-                    </button>
-                    <button onClick={() => setPrintDischargeData(null)} className="px-4 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg shadow-lg flex items-center gap-2 font-medium hover:bg-gray-50 transition-colors">
-                        <span className="material-icons-outlined">close</span> Close
-                    </button>
-                </div>
-            </div>
+            </PrintPreviewFrame>
         );
     }
 
     return (
         <>
             <div className="space-y-6 w-full">
-                <BillingFinanceWrapper radiusClassName="rounded-xl">
+            <BillingBrandWrapper radiusClassName="rounded-xl">
                     {/* Toolbar */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="overflow-x-auto no-scrollbar">
@@ -669,7 +671,7 @@ export default function PatientsPage() {
                         <div className="flex items-center gap-3" />
                     </div>
 
-                </BillingFinanceWrapper>
+            </BillingBrandWrapper>
 
                 <section className="mt-4 bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden">
                     {/* Patient Table */}

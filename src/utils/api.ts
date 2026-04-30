@@ -1,30 +1,15 @@
 import { API_BASE_URL } from '../config/env';
 
-const SESSION_STORAGE_KEY = 'hitas.session.token';
-
-function getSessionToken() {
-    return window.localStorage.getItem(SESSION_STORAGE_KEY) || '';
-}
-
-function setSessionToken(token?: string) {
-    if (token) {
-        window.localStorage.setItem(SESSION_STORAGE_KEY, token);
-        return;
-    }
-    window.localStorage.removeItem(SESSION_STORAGE_KEY);
-}
-
 function buildHeaders(headers?: HeadersInit) {
-    const token = getSessionToken();
     return {
-        ...(headers || {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+        ...(headers || {})
     };
 }
 
 function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
     return window.fetch(input, {
         ...(init || {}),
+        credentials: 'include',
         headers: buildHeaders(init?.headers)
     });
 }
@@ -64,7 +49,6 @@ export async function loginWithBackend(email: string, password: string) {
     if (!response.ok) {
         throw new Error(payload.message || 'Unable to log in.');
     }
-    setSessionToken(String(payload.token || ''));
     return payload.user;
 }
 
@@ -73,192 +57,33 @@ export async function logoutFromBackend() {
         method: 'POST',
         headers: buildHeaders()
     });
-    setSessionToken();
     if (!response.ok) {
         throw new Error('Unable to log out.');
     }
 }
 
-export async function resetBackendState() {
-    const response = await apiFetch(`${API_BASE_URL}/state/reset`, {
+export async function changeOwnPassword(currentPassword: string, newPassword: string) {
+    const response = await apiFetch(`${API_BASE_URL}/auth/change-password`, {
         method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ currentPassword, newPassword })
+    });
+    const payload = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(payload.message || 'Unable to change password.');
+    }
+    return payload.user;
+}
+
+export async function getBootstrapState() {
+    const response = await apiFetch(`${API_BASE_URL}/bootstrap`, {
         headers: buildHeaders()
     });
     const payload = await parseJsonSafe(response);
     if (!response.ok) {
-        throw new Error(payload.message || 'Unable to reset backend state.');
+        throw new Error(payload.message || 'Unable to load workspace state.');
     }
     return payload;
-}
-
-export async function importBackendState(payload: Record<string, unknown>) {
-    const response = await apiFetch(`${API_BASE_URL}/state/import`, {
-        method: 'POST',
-        headers: buildHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload)
-    });
-    const data = await parseJsonSafe(response);
-    if (!response.ok) {
-        throw new Error(data.message || 'Unable to import backend state.');
-    }
-    return data;
-}
-
-export async function getBootstrapState() {
-    const meData = await getJson<{ user?: any }>('/auth/me', {});
-    if (meData.user?.role === 'App Super Admin' || meData.user?.isPlatformAdmin) {
-        return {
-            currentUser: meData.user ?? null,
-            subscription: undefined,
-            admins: [],
-            staff: [],
-            wards: [],
-            operationTheatres: [],
-            patients: [],
-            drugs: [],
-            appointments: [],
-            departments: [],
-            hospitalConfig: undefined,
-            accessRequests: [],
-            userInvites: [],
-            leaveRequests: [],
-            labResults: [],
-            labOrders: [],
-            pharmacyOrders: [],
-            pharmacyReturns: [],
-            purchaseOrders: [],
-            consultations: [],
-            invoices: [],
-            surgeries: [],
-            unbilledCharges: [],
-            internalExpenses: [],
-            hospitalAssets: [],
-            globalPermissions: undefined,
-            auditLogs: [],
-            attendance: [],
-            staffDocuments: undefined,
-            salaryStructures: undefined,
-            systemAlerts: [],
-            performanceTrendData: [],
-            tariffMaster: [],
-            surgeryTemplates: [],
-            surgeryTemplateMeta: undefined,
-            labTemplates: [],
-            labTemplateMeta: undefined
-        };
-    }
-
-    const [
-        subscriptionData,
-        usersData,
-        staffData,
-        wardsData,
-        operationTheatresData,
-        patientsData,
-        drugsData,
-        appointmentsData,
-        departmentsData,
-        hospitalConfigData,
-        accessRequestsData,
-        userInvitesData,
-        leaveRequestsData,
-        labResultsData,
-        labOrdersData,
-        pharmacyOrdersData,
-        pharmacyReturnsData,
-        purchaseOrdersData,
-        consultationsData,
-        invoicesData,
-        surgeriesData,
-        unbilledChargesData,
-        internalExpensesData,
-        assetsData,
-        globalPermissionsData,
-        auditLogsData,
-        attendanceData,
-        staffDocumentsData,
-        salaryStructuresData,
-        systemAlertsData,
-        performanceTrendsData,
-        tariffMasterData,
-        surgeryTemplatesData,
-        labTemplatesData
-    ] = await Promise.all([
-        getJson<{ subscription?: unknown }>('/subscription', {}),
-        getJson<{ users?: unknown[] }>('/users', {}),
-        getJson<{ staff?: unknown[] }>('/staff', {}),
-        getJson<{ wards?: unknown[] }>('/wards', {}),
-        getJson<{ operationTheatres?: unknown[] }>('/operation-theatres', {}),
-        getJson<{ patients?: unknown[] }>('/patients', {}),
-        getJson<{ drugs?: unknown[] }>('/drugs', {}),
-        getJson<{ appointments?: unknown[] }>('/appointments', {}),
-        getJson<{ departments?: unknown[] }>('/departments', {}),
-        getJson<{ hospitalConfig?: unknown }>('/hospital-config', {}),
-        getJson<{ accessRequests?: unknown[] }>('/access-requests', {}),
-        getJson<{ userInvites?: unknown[] }>('/user-invites', {}),
-        getJson<{ leaveRequests?: unknown[] }>('/leave-requests', {}),
-        getJson<{ labResults?: unknown[] }>('/lab-results', {}),
-        getJson<{ labOrders?: unknown[] }>('/lab-orders', {}),
-        getJson<{ pharmacyOrders?: unknown[] }>('/pharmacy-orders', {}),
-        getJson<{ pharmacyReturns?: unknown[] }>('/pharmacy-returns', {}),
-        getJson<{ purchaseOrders?: unknown[] }>('/purchase-orders', {}),
-        getJson<{ consultations?: unknown[] }>('/consultations', {}),
-        getJson<{ invoices?: unknown[] }>('/invoices', {}),
-        getJson<{ surgeries?: unknown[] }>('/surgeries', {}),
-        getJson<{ unbilledCharges?: unknown[] }>('/unbilled-charges', {}),
-        getJson<{ internalExpenses?: unknown[] }>('/internal-expenses', {}),
-        getJson<{ assets?: unknown[] }>('/assets', {}),
-        getJson<{ globalPermissions?: unknown }>('/global-permissions', {}),
-        getJson<{ auditLogs?: unknown[] }>('/audit-logs', {}),
-        getJson<{ attendance?: unknown[] }>('/attendance', {}),
-        getJson<{ staffDocuments?: unknown }>('/staff-documents', {}),
-        getJson<{ salaryStructures?: unknown }>('/salary-structures', {}),
-        getJson<{ systemAlerts?: unknown[] }>('/system-alerts', {}),
-        getJson<{ performanceTrendData?: unknown[] }>('/performance-trends', {}),
-        getJson<{ tariffMaster?: unknown[] }>('/tariff-master', {}),
-        getJson<{ surgeryTemplates?: unknown[]; surgeryTemplateMeta?: unknown }>('/surgery-templates', {}),
-        getJson<{ labTemplates?: unknown[]; labTemplateMeta?: unknown }>('/lab-templates', {})
-    ]);
-
-    return {
-        currentUser: meData.user ?? null,
-        subscription: subscriptionData.subscription,
-        admins: usersData.users,
-        staff: staffData.staff,
-        wards: wardsData.wards,
-        operationTheatres: operationTheatresData.operationTheatres,
-        patients: patientsData.patients,
-        drugs: drugsData.drugs,
-        appointments: appointmentsData.appointments,
-        departments: departmentsData.departments,
-        hospitalConfig: hospitalConfigData.hospitalConfig,
-        accessRequests: accessRequestsData.accessRequests,
-        userInvites: userInvitesData.userInvites,
-        leaveRequests: leaveRequestsData.leaveRequests,
-        labResults: labResultsData.labResults,
-        labOrders: labOrdersData.labOrders,
-        pharmacyOrders: pharmacyOrdersData.pharmacyOrders,
-        pharmacyReturns: pharmacyReturnsData.pharmacyReturns,
-        purchaseOrders: purchaseOrdersData.purchaseOrders,
-        consultations: consultationsData.consultations,
-        invoices: invoicesData.invoices,
-        surgeries: surgeriesData.surgeries,
-        unbilledCharges: unbilledChargesData.unbilledCharges,
-        internalExpenses: internalExpensesData.internalExpenses,
-        hospitalAssets: assetsData.assets,
-        globalPermissions: globalPermissionsData.globalPermissions,
-        auditLogs: auditLogsData.auditLogs,
-        attendance: attendanceData.attendance,
-        staffDocuments: staffDocumentsData.staffDocuments,
-        salaryStructures: salaryStructuresData.salaryStructures,
-        systemAlerts: systemAlertsData.systemAlerts,
-        performanceTrendData: performanceTrendsData.performanceTrendData,
-        tariffMaster: tariffMasterData.tariffMaster,
-        surgeryTemplates: surgeryTemplatesData.surgeryTemplates,
-        surgeryTemplateMeta: surgeryTemplatesData.surgeryTemplateMeta,
-        labTemplates: labTemplatesData.labTemplates,
-        labTemplateMeta: labTemplatesData.labTemplateMeta
-    };
 }
 
 export interface PlatformTenantPayload {
@@ -370,6 +195,15 @@ export async function setBackendPreference<T>(key: string, value: T) {
     return payload.value as T;
 }
 
+export async function getNextGeneratedId(kind: 'uhid' | 'lab-order' | 'surgery') {
+    const response = await apiFetch(`${API_BASE_URL}/id-sequences/${encodeURIComponent(kind)}`);
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to generate the next id.');
+    }
+    return String(data.value || '').trim();
+}
+
 export async function createPatient(payload: Record<string, unknown>) {
     const response = await apiFetch(`${API_BASE_URL}/patients`, {
         method: 'POST',
@@ -394,6 +228,39 @@ export async function updatePatient(patientId: string, payload: Record<string, u
         throw new Error(data.message || 'Unable to update patient.');
     }
     return data.patient;
+}
+
+export async function getPatientDocuments(patientId: string) {
+    const response = await apiFetch(`${API_BASE_URL}/patients/${encodeURIComponent(patientId)}/documents`);
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to load patient documents.');
+    }
+    return (data.documents || []) as Array<Record<string, unknown>>;
+}
+
+export async function addPatientDocument(patientId: string, payload: Record<string, unknown>) {
+    const response = await apiFetch(`${API_BASE_URL}/patients/${encodeURIComponent(patientId)}/documents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to upload patient document.');
+    }
+    return data.document;
+}
+
+export async function deletePatientDocument(patientId: string, documentId: string) {
+    const response = await apiFetch(`${API_BASE_URL}/patients/${encodeURIComponent(patientId)}/documents/${encodeURIComponent(documentId)}`, {
+        method: 'DELETE'
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to delete patient document.');
+    }
+    return data;
 }
 
 export async function deletePatient(patientId: string) {
@@ -520,6 +387,19 @@ export async function updateStaff(staffId: string, payload: Record<string, unkno
     return data.staff;
 }
 
+export async function updateStaffAvatar(staffId: string, payload: Record<string, unknown>) {
+    const response = await apiFetch(`${API_BASE_URL}/staff/${encodeURIComponent(staffId)}/avatar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to update staff avatar.');
+    }
+    return data.staff;
+}
+
 export async function deleteStaff(staffId: string) {
     const response = await apiFetch(`${API_BASE_URL}/staff/${encodeURIComponent(staffId)}`, {
         method: 'DELETE'
@@ -616,6 +496,19 @@ export async function updateUser(userId: string, payload: Record<string, unknown
     const data = await parseJsonSafe(response);
     if (!response.ok) {
         throw new Error(data.message || 'Unable to update user.');
+    }
+    return data.user;
+}
+
+export async function resetUserPassword(userId: string, newPassword: string) {
+    const response = await apiFetch(`${API_BASE_URL}/users/${encodeURIComponent(userId)}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword })
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to reset user password.');
     }
     return data.user;
 }
@@ -1135,17 +1028,4 @@ export async function getSurgeriesAnalytics() {
         throw new Error(data.message || 'Unable to load surgeries analytics.');
     }
     return data as { generatedAt: string; totals: Record<string, number>; };
-}
-
-export async function createInternalExpense(payload: Record<string, unknown>) {
-    const response = await apiFetch(`${API_BASE_URL}/internal-expenses`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
-    const data = await parseJsonSafe(response);
-    if (!response.ok) {
-        throw new Error(data.message || 'Unable to create internal expense.');
-    }
-    return data.expense;
 }

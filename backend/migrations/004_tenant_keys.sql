@@ -129,15 +129,6 @@ alter table invoice_items add constraint invoice_items_invoice_fkey
 create index if not exists idx_invoice_items_tenant_invoice on invoice_items (tenant_id, invoice_id);
 create index if not exists idx_invoice_items_tenant_source on invoice_items (tenant_id, source_type, source_id);
 
-alter table internal_expenses add column if not exists tenant_id text;
-update internal_expenses set tenant_id = coalesce(nullif(payload->>'tenantId', ''), 'TNT-DEFAULT') where tenant_id is null or tenant_id = '';
-alter table internal_expenses alter column tenant_id set default 'TNT-DEFAULT';
-alter table internal_expenses alter column tenant_id set not null;
-alter table internal_expenses drop constraint if exists internal_expenses_pkey;
-alter table internal_expenses add constraint internal_expenses_pkey primary key (tenant_id, id);
-create index if not exists idx_internal_expenses_tenant_date on internal_expenses (tenant_id, date desc);
-create index if not exists idx_internal_expenses_tenant_category on internal_expenses (tenant_id, category);
-
 alter table audit_logs add column if not exists tenant_id text;
 update audit_logs set tenant_id = coalesce(nullif(payload->>'tenantId', ''), 'GLOBAL') where tenant_id is null or tenant_id = '';
 alter table audit_logs alter column tenant_id set default 'GLOBAL';

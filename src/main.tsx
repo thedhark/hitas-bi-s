@@ -7,7 +7,6 @@ import App from './App.tsx';
 import { API_BASE_URL } from './config/env';
 import './index.css';
 
-const SESSION_STORAGE_KEY = 'hitas.session.token';
 const nativeFetch = window.fetch.bind(window);
 
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -17,15 +16,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         return nativeFetch(input, init);
     }
 
-    const token = window.localStorage.getItem(SESSION_STORAGE_KEY);
-    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
-    if (token && !headers.has('Authorization')) {
-        headers.set('Authorization', `Bearer ${token}`);
-    }
-
     return nativeFetch(input, {
         ...init,
-        headers
+        credentials: init?.credentials ?? 'include'
     });
 };
 

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useDataStore, genUHID, genJourneyId, skipNextBackendStateSync } from '../context/dataStore';
+import { useDataStore, genJourneyId, skipNextBackendStateSync } from '../context/dataStore';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
@@ -8,12 +8,13 @@ import { FormField, FormInput, FormSelect, FormTextarea, FormSection, FormRow, F
 import { useToast } from '../components/ui/Toast';
 import { usePermissions } from '../context/permissions';
 import QueueWorkflowCard from '../components/appointments/QueueWorkflowCard';
+import OpenSourceBannerVisual from '../components/common/OpenSourceBannerVisual';
 import { normalizeAppointmentStatus } from '../utils/appointmentStatus';
 import { canTransitionAppointmentStatus, getQueuePriority, isQueueEligibleStatus } from '../utils/appointmentWorkflow';
 import { getPatientWorkspacePath, type PatientWorkspaceTab } from '../utils/appointments';
 import DashboardPageWrapper from '../components/layout/DashboardPageWrapper';
-import BillingFinanceWrapper from '../components/layout/BillingFinanceWrapper';
-import { createAppointment, createPatient, getAppointmentsAnalytics, updateAppointment as updateAppointmentRequest, updatePatient as updatePatientRequest } from '../utils/api';
+import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
+import { createAppointment, createPatient, getAppointmentsAnalytics, getNextGeneratedId, updateAppointment as updateAppointmentRequest, updatePatient as updatePatientRequest } from '../utils/api';
 
 interface TimeSlot {
     id?: string;
@@ -477,10 +478,40 @@ export default function AppointmentsPage() {
         setBookingUHID(upperVal);
     };
 
+    const refreshGeneratedUhid = async (target: 'booking' | 'fast-lane') => {
+        try {
+            const nextUhid = await getNextGeneratedId('uhid');
+            if (target === 'booking') {
+                setBookingUHID(nextUhid);
+                return;
+            }
+            setFastLaneUHID(nextUhid);
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to generate UHID.', 'error');
+        }
+    };
+
+    useEffect(() => {
+        let active = true;
+        (async () => {
+            try {
+                const nextUhid = await getNextGeneratedId('uhid');
+                if (!active) return;
+                setBookingUHID((current) => current || nextUhid);
+                setFastLaneUHID((current) => current || nextUhid);
+            } catch {
+                // Keep manual entry available even if preview generation is unavailable.
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, []);
+
     const resetBookingForm = () => {
         setShowBooking(false);
         setBookingSlot(null);
-        setBookingUHID('');
+        void refreshGeneratedUhid('booking');
         setBookingPatientName('');
         setBookingTime('');
         setBookingAppointmentType('Consultation');
@@ -829,7 +860,7 @@ export default function AppointmentsPage() {
         () => state.staff.filter((s: any) => s.role?.toLowerCase().includes('nurse')).map((n: any) => ({ id: n.id, name: n.name })),
         [state.staff]
     );
-    const [fastLaneUHID, setFastLaneUHID] = useState(() => genUHID(state.patients));
+    const [fastLaneUHID, setFastLaneUHID] = useState('');
     const [fastLanePatient, setFastLanePatient] = useState('');
     const [fastLanePhone, setFastLanePhone] = useState('');
     const [fastLaneEmail, setFastLaneEmail] = useState('');
@@ -888,7 +919,7 @@ export default function AppointmentsPage() {
     }, [fastLaneTime, fastLaneTimeOptions]);
 
     const resetFastLane = () => {
-        setFastLaneUHID(genUHID(state.patients));
+        void refreshGeneratedUhid('fast-lane');
         setFastLanePatient('');
         setFastLanePhone('');
         setFastLaneEmail('');
@@ -995,13 +1026,7 @@ export default function AppointmentsPage() {
         return dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     }, [fastLaneDate]);
 
-    const appointmentsBannerVisual = (
-        <img
-            src="/appointments-banner.svg"
-            alt="Appointments banner"
-            className="absolute inset-0 h-full w-full object-fill"
-        />
-    );
+    const appointmentsBannerVisual = <OpenSourceBannerVisual variant="appointments" />;
 
     // Paginate active slots for the selected doctor
     const activeSlots = useMemo(() => {
@@ -1295,7 +1320,7 @@ export default function AppointmentsPage() {
         <>
             <DashboardPageWrapper>
 
-                <BillingFinanceWrapper
+            <BillingBrandWrapper
                     joinWithContent
                     visual={appointmentsBannerVisual}
                     showGlow={false}
@@ -1331,7 +1356,7 @@ export default function AppointmentsPage() {
                                         placeholder="SR-24-000001"
                                     />
                                     <button
-                                        onClick={() => setFastLaneUHID(genUHID(state.patients))}
+                                        onClick={() => void refreshGeneratedUhid('fast-lane')}
                                         className="h-12 shrink-0 rounded-2xl border border-[#D5DEE8] bg-white px-4 text-lg font-semibold text-slate-600 transition hover:bg-slate-50"
                                     >
                                         New
@@ -1451,7 +1476,7 @@ export default function AppointmentsPage() {
                         </div>
                     </div>
                     </section>
-                </BillingFinanceWrapper>
+            </BillingBrandWrapper>
 
                 <section className="mt-4 bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden">
                     {/* Tabs and Actions */}
@@ -2183,7 +2208,7 @@ export default function AppointmentsPage() {
                                             options={state.patients.map(p => ({ value: p.uhid, label: `${p.name} - ${p.uhid}` }))}
                                         />
                                     </div>
-                                    <button onClick={() => setBookingUHID(genUHID(state.patients, state.hospitalConfig?.hospitalCode || 'SR'))} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-xs font-bold transition-colors shrink-0 h-[42px] mt-0">Generate</button>
+                                    <button onClick={() => void refreshGeneratedUhid('booking')} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-xs font-bold transition-colors shrink-0 h-[42px] mt-0">Generate</button>
                                 </div>
                             </FormField>
                             <FormField label="Full Name" required>

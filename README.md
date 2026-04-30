@@ -1,11 +1,10 @@
 # Hitas BI
 
-Vite + React frontend with a lightweight Node backend for local persistence and domain APIs.
+Vite + React frontend with a lightweight Node backend for domain APIs and persistent storage.
 
 ## Deployment defaults
 
 - Frontend API calls default to `/api`, so production should serve the frontend and backend behind the same origin or reverse proxy.
-- Demo auth is enabled automatically in development and disabled automatically in production.
 - The backend only auto-seeds a demo admin outside production. In production, set explicit admin credentials or create users through your own provisioning flow.
 
 ## Environment variables
@@ -15,7 +14,6 @@ Copy `.env.example` and set only what you need.
 ### Frontend
 
 - `VITE_API_BASE_URL`: API base URL. Default is `/api`.
-- `VITE_ENABLE_DEMO_AUTH`: Enables quick-login/demo fallback in the UI. Default is `true` in development and `false` in production.
 
 ### Backend
 
@@ -32,7 +30,7 @@ Copy `.env.example` and set only what you need.
 
 ## Production notes
 
-- Do not deploy with demo auth or demo admin enabled unless you intentionally want a public demo environment.
+- Do not deploy with demo admin enabled unless you intentionally want a public demo environment.
 - Replace the JSON file backend with a durable database before using this app for real production data.
 - If you deploy the frontend separately from the backend, set `VITE_API_BASE_URL` to the fully qualified API origin.
 
@@ -73,6 +71,43 @@ npm run db:migrate
 ```
 
 If you deploy the frontend separately to Firebase Hosting later, set `VITE_API_BASE_URL` during the frontend build to the Cloud Run service URL.
+
+### Recommended release gate before Cloud Run deploy
+
+Run this from the repository root before each production rollout:
+
+```sh
+npm run release:check
+```
+
+This currently verifies:
+
+- TypeScript build integrity
+- Multi-tenant tenant-isolation regressions
+- Tenant lifecycle behavior for `active`, `suspended`, and `deleted`
+- Cross-module tenant separation for `patients`, `hr`, `billing`, `labs`, `pharmacy`, and `surgeries`
+
+### Cloud Run production checklist
+
+Use this as the minimum go-live checklist for the current app shape:
+
+1. Set `NODE_ENV=production`.
+2. Set `HITAS_DATABASE_URL` to Cloud SQL PostgreSQL.
+3. Set `HITAS_ENABLE_DEMO_ADMIN=false`.
+4. Set `HITAS_PLATFORM_ADMIN_PASSWORD` to a real secret only if you need platform admin access.
+5. Run `npm run db:migrate`.
+6. Run `npm run release:check`.
+7. Deploy to Cloud Run.
+8. Verify `/api/health` returns `200`.
+9. Verify one tenant can log in and load `/api/bootstrap`.
+10. Verify platform admin can create, suspend, reactivate, and delete a test tenant.
+
+### Runtime notes for Google Cloud
+
+- Cloud Run is stateless, so tenant files should eventually move to Google Cloud Storage for full production durability across instance replacement.
+- The current tenant isolation suite already validates file cleanup and tenant access rules, but it runs against local ephemeral storage in test mode.
+- For real hospital usage on Cloud Run, prefer:
+  `Cloud Run + Cloud SQL + Secret Manager + Cloud Storage`
 
 ## Render deployment
 

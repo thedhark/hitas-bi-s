@@ -12,24 +12,6 @@ export const normalizeAppointmentTime = (value: string) => {
     return `${hours.toString().padStart(2, '0')}:${minutes}`;
 };
 
-export const formatAppointmentTimeLabel = (value: string) => {
-    const normalized = normalizeAppointmentTime(value);
-    if (!/^\d{2}:\d{2}$/.test(normalized)) return value;
-    const [hourText, minute] = normalized.split(':');
-    const hour = Number(hourText);
-    const meridiem = hour >= 12 ? 'PM' : 'AM';
-    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-    return `${displayHour.toString().padStart(2, '0')}:${minute} ${meridiem}`;
-};
-
-export const getAppointmentDateTime = (date: string, time?: string) => {
-    const normalizedTime = normalizeAppointmentTime(time || '00:00');
-    const parsed = new Date(`${date}T${normalizedTime}:00`);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-    const fallback = new Date(date);
-    return Number.isNaN(fallback.getTime()) ? null : fallback;
-};
-
 export const isTerminalAppointmentStatus = (status: string) =>
     status === 'completed' || status === 'cancelled' || status === 'no-show';
 

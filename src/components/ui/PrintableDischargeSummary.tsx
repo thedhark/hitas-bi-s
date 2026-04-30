@@ -49,7 +49,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
     }, [autoClose]);
 
     return (
-        <div className="bg-white text-black p-8 max-w-4xl mx-auto min-h-screen text-sm font-sans">
+        <div data-orientation="portrait" className="print-page bg-white p-8 font-sans text-sm text-black shadow-lg">
             <div className="flex justify-between items-start pb-6 mb-6" style={{ borderBottom: `2px solid ${primary}` }}>
                 <div>
                     <h1 className="text-3xl font-bold font-display flex items-center gap-2" style={{ color: primary }}>
@@ -71,7 +71,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-6 mb-8 bg-blue-50/50 rounded-xl p-5 border border-blue-100">
+            <div className="print-avoid-break mb-8 grid grid-cols-2 gap-6 rounded-xl border border-blue-100 bg-blue-50/50 p-5">
                 <div>
                     <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Patient Name</p>
                     <p className="font-bold text-lg text-gray-900">{data.patientName}</p>
@@ -91,7 +91,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
             </div>
 
             <div className="space-y-6">
-                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                     <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
                         <h3 className="font-bold text-gray-800 uppercase text-xs tracking-wider">Diagnosis & Condition</h3>
                     </div>
@@ -107,7 +107,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                     </div>
                 </div>
 
-                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                     <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
                         <h3 className="font-bold text-gray-800 uppercase text-xs tracking-wider">Treatment Summary</h3>
                     </div>
@@ -117,7 +117,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                 </div>
 
                 {data.surgeries && data.surgeries.length > 0 && (
-                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                    <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                         <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
                             <h3 className="font-bold text-gray-800 uppercase text-xs tracking-wider">Surgical Procedures</h3>
                         </div>
@@ -137,12 +137,12 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                 )}
 
                 {data.labs && data.labs.length > 0 && (
-                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                    <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                         <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
                             <h3 className="font-bold text-gray-800 uppercase text-xs tracking-wider">Laboratory Investigations</h3>
                         </div>
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
+                            <table className="print-table w-full text-left text-xs">
                                 <thead className="bg-gray-100 border-b border-gray-200">
                                     <tr>
                                         <th className="px-4 py-2 font-bold uppercase tracking-wider text-gray-600">Investigation</th>
@@ -164,7 +164,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                     </div>
                 )}
 
-                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                     <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
                         <h3 className="font-bold text-gray-800 uppercase text-xs tracking-wider">Discharge Medications</h3>
                     </div>
@@ -173,7 +173,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                     </div>
                 </div>
 
-                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                     <div className="bg-amber-50 px-4 py-2 border-b border-amber-200">
                         <h3 className="font-bold text-amber-900 uppercase text-xs tracking-wider flex items-center gap-2">
                             <span className="material-icons-outlined text-sm">notification_important</span>
@@ -186,7 +186,7 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
                 </div>
 
                 {data.babyDetails && (
-                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                    <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
                         <div className="bg-pink-50 px-4 py-2 border-b border-pink-200">
                             <h3 className="font-bold text-pink-900 uppercase text-xs tracking-wider">Baby Details</h3>
                         </div>

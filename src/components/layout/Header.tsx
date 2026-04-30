@@ -1,7 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useDataStore } from '../../context/dataStore';
 import { useNavigate } from 'react-router-dom';
-import { logoutFromBackend } from '../../utils/api';
+import { changeOwnPassword, logoutFromBackend } from '../../utils/api';
+import Modal from '../ui/Modal';
+import { FormField, FormInput } from '../ui/form';
+import Button from '../ui/Button';
+import { useToast } from '../ui/Toast';
 
 interface HeaderProps {
     title: string;
@@ -14,12 +18,20 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
     const [showProfile, setShowProfile] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [showSearch, setShowSearch] = useState(false);
+    const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [isSavingPassword, setIsSavingPassword] = useState(false);
+    const [passwordForm, setPasswordForm] = useState({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+    });
 
     const profileRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLDivElement>(null);
 
     const { state, dispatch } = useDataStore();
     const navigate = useNavigate();
+    const { addToast } = useToast();
     const currentUser = state.currentUser;
 
     const linkedStaff = useMemo(() => {
@@ -51,6 +63,12 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
+    useEffect(() => {
+        if (currentUser?.passwordSetRequired) {
+            setShowPasswordModal(true);
+        }
+    }, [currentUser?.passwordSetRequired]);
+
     const handleLogout = async () => {
         try {
             await logoutFromBackend();
@@ -59,6 +77,43 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
         }
         dispatch({ type: 'LOGOUT_USER' });
         navigate('/login', { replace: true });
+    };
+
+    const resetPasswordForm = () => {
+        setPasswordForm({
+            currentPassword: '',
+            newPassword: '',
+            confirmPassword: ''
+        });
+    };
+
+    const handlePasswordChange = async () => {
+        if (!currentUser) return;
+        if (!passwordForm.currentPassword.trim()) {
+            addToast('Current password is required.', 'error');
+            return;
+        }
+        if (!passwordForm.newPassword.trim()) {
+            addToast('New password is required.', 'error');
+            return;
+        }
+        if (passwordForm.newPassword.trim() !== passwordForm.confirmPassword.trim()) {
+            addToast('New password and confirmation do not match.', 'error');
+            return;
+        }
+
+        setIsSavingPassword(true);
+        try {
+            const updatedUser = await changeOwnPassword(passwordForm.currentPassword, passwordForm.newPassword);
+            dispatch({ type: 'LOGIN_USER', payload: updatedUser });
+            addToast(currentUser.passwordSetRequired ? 'Password updated. Your account is ready to use.' : 'Password changed successfully.', 'success');
+            setShowPasswordModal(false);
+            resetPasswordForm();
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to change password.', 'error');
+        } finally {
+            setIsSavingPassword(false);
+        }
     };
 
     const searchItems = useMemo(() => [
@@ -241,10 +296,27 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
                                 <div>
                                     <h4 className="text-[17px] font-bold text-slate-900 tracking-tight leading-none mb-1">{currentUser.name}</h4>
                                     <p className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">{currentUser.role}</p>
+                                    {currentUser.passwordSetRequired && (
+                                        <p className="mt-2 inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-amber-700">
+                                            Password reset required
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
                             <div className="p-2 space-y-1">
+                                <button
+                                    onClick={() => {
+                                        setShowProfile(false);
+                                        setShowPasswordModal(true);
+                                    }}
+                                    className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-[14px] font-bold text-slate-700 hover:bg-slate-50 transition-all group"
+                                >
+                                    <div className="ui-icon-shell ui-brand-icon-shell w-8 h-8 rounded-xl flex items-center justify-center transition-all">
+                                        <span className="material-icons-outlined text-lg">password</span>
+                                    </div>
+                                    {currentUser.passwordSetRequired ? 'Set New Password' : 'Change Password'}
+                                </button>
                                 <button
                                     onClick={handleLogout}
                                     className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-[14px] font-bold text-rose-600 hover:bg-rose-50 transition-all group"
@@ -259,6 +331,62 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
                     )}
                 </div>
             </div>
+
+            <Modal
+                open={showPasswordModal}
+                onClose={() => {
+                    if (isSavingPassword) return;
+                    setShowPasswordModal(false);
+                    resetPasswordForm();
+                }}
+                title={currentUser?.passwordSetRequired ? 'Set Your New Password' : 'Change Password'}
+                size="sm"
+                footer={(
+                    <>
+                        <Button variant="secondary" onClick={() => { setShowPasswordModal(false); resetPasswordForm(); }} disabled={isSavingPassword}>
+                            Cancel
+                        </Button>
+                        <Button onClick={handlePasswordChange} disabled={isSavingPassword}>
+                            {isSavingPassword ? 'Updating...' : 'Save Password'}
+                        </Button>
+                    </>
+                )}
+            >
+                <div className="space-y-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                        {currentUser?.passwordSetRequired
+                            ? 'Your account is using a temporary password. Confirm it once, then set a new private password.'
+                            : 'Use your current password to confirm your identity before saving a new one.'}
+                    </div>
+                    <FormField label="Current Password" required>
+                        <FormInput
+                            type="password"
+                            value={passwordForm.currentPassword}
+                            onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
+                            autoComplete="current-password"
+                            icon="lock"
+                        />
+                    </FormField>
+                    <FormField label="New Password" required>
+                        <FormInput
+                            type="password"
+                            value={passwordForm.newPassword}
+                            onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
+                            autoComplete="new-password"
+                            icon="vpn_key"
+                        />
+                    </FormField>
+                    <FormField label="Confirm New Password" required>
+                        <FormInput
+                            type="password"
+                            value={passwordForm.confirmPassword}
+                            onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
+                            autoComplete="new-password"
+                            icon="verified_user"
+                        />
+                    </FormField>
+                </div>
+            </Modal>
         </header>
     );
 }

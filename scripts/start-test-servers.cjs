@@ -48,13 +48,17 @@ process.on('exit', () => {
   }
 });
 
+const backendPort = process.env.HITAS_BACKEND_PORT || '4100';
+const frontendPort = process.env.HITAS_FRONTEND_PORT || '3100';
+const backendTarget = process.env.VITE_BACKEND_PROXY_TARGET || `http://127.0.0.1:${backendPort}`;
+
 start(process.execPath, [path.join(root, 'backend', 'server.js')], {
   env: {
-    HITAS_BACKEND_PORT: process.env.HITAS_BACKEND_PORT || '4000',
+    HITAS_BACKEND_PORT: backendPort,
     HITAS_DATA_DIR: process.env.HITAS_DATA_DIR || testDataDir,
     HITAS_ALLOW_STATE_IMPORT: process.env.HITAS_ALLOW_STATE_IMPORT || 'true',
   },
 });
-start(process.execPath, [viteBin, '--host', '127.0.0.1', '--port', '3000'], {
-  env: { VITE_BACKEND_PROXY_TARGET: process.env.VITE_BACKEND_PROXY_TARGET || 'http://localhost:4000' },
+start(process.execPath, [viteBin, '--host', '127.0.0.1', '--port', frontendPort], {
+  env: { VITE_BACKEND_PROXY_TARGET: backendTarget },
 });

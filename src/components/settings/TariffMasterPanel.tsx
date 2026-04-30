@@ -108,11 +108,11 @@ const TARIFF_SUGGESTIONS: Record<TariffItem['category'], TariffSuggestion[]> = {
         { name: 'Emergency Consultation', code: 'CONS-ER', department: 'Emergency', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'Emergency', resourceScope: 'department' },
         { name: 'Specialist Consultation', code: 'CONS-SPECIALIST', department: 'Speciality Clinic', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
         { name: 'Teleconsultation', code: 'CONS-TELE', department: 'Telemedicine', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'global' },
-        { name: 'Procedure Review Visit', code: 'CONS-REVIEW', department: 'Surgery', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
+        { name: 'Procedure Review Visit', code: 'CONS-REVIEW', department: 'General Surgery', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
         { name: 'Senior Consultant Visit', code: 'CONS-SR', department: 'General Medicine', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
         { name: 'Dietician Consultation', code: 'CONS-DIET', department: 'Nutrition', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
         { name: 'Physiotherapy Assessment', code: 'CONS-PHYSIO', department: 'Physiotherapy', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' },
-        { name: 'Prenatal Consultation', code: 'CONS-ANTENATAL', department: 'Obstetrics', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' }
+        { name: 'Prenatal Consultation', code: 'CONS-ANTENATAL', department: 'OBGYN', billingLink: 'consultation', chargeUnit: 'per_service', serviceScope: 'OPD', resourceScope: 'department' }
     ],
     room: [
         { name: 'General Ward Bed', code: 'ROOM-GEN-WARD', department: 'General Ward', billingLink: 'room', chargeUnit: 'per_day', serviceScope: 'IPD', resourceScope: 'ward', notes: 'Ideal for shared IPD beds billed daily.' },
@@ -141,14 +141,14 @@ const TARIFF_SUGGESTIONS: Record<TariffItem['category'], TariffSuggestion[]> = {
     surgery: [
         { name: 'Minor OT Procedure', code: 'SURG-MINOR-OT', department: 'Operation Theatre', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
         { name: 'Major Surgery Package', code: 'SURG-MAJOR', department: 'Operation Theatre', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
-        { name: 'Normal Delivery Package', code: 'SURG-ND', department: 'Obstetrics', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
-        { name: 'Caesarean Section Package', code: 'SURG-CS', department: 'Obstetrics', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
-        { name: 'Laparoscopic Procedure', code: 'SURG-LAP', department: 'Surgery', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
-        { name: 'Anesthesia Support Charges', code: 'SURG-ANESTH', department: 'Operation Theatre', billingLink: 'surgery', chargeUnit: 'per_service', serviceScope: 'IPD', resourceScope: 'department' },
+        { name: 'Normal Delivery Package', code: 'SURG-ND', department: 'OBGYN', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
+        { name: 'Caesarean Section Package', code: 'SURG-CS', department: 'OBGYN', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
+        { name: 'Laparoscopic Procedure', code: 'SURG-LAP', department: 'General Surgery', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
+        { name: 'Anesthesia Support Charges', code: 'SURG-ANESTH', department: 'Anesthesia', billingLink: 'surgery', chargeUnit: 'per_service', serviceScope: 'IPD', resourceScope: 'department' },
         { name: 'Dressing In OT', code: 'SURG-DRESS-OT', department: 'Operation Theatre', billingLink: 'surgery', chargeUnit: 'per_service', serviceScope: 'IPD', resourceScope: 'department' },
         { name: 'Endoscopy Procedure', code: 'SURG-ENDO', department: 'Gastroenterology', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
         { name: 'Cath Lab Procedure', code: 'SURG-CATH', department: 'Cardiology', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' },
-        { name: 'Day Surgery Package', code: 'SURG-DAYCARE', department: 'Surgery', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' }
+        { name: 'Day Surgery Package', code: 'SURG-DAYCARE', department: 'General Surgery', billingLink: 'surgery', chargeUnit: 'package', serviceScope: 'IPD', resourceScope: 'department' }
     ],
     other: [
         { name: 'Registration Charges', code: 'OTH-REG', department: 'Front Office', billingLink: 'other', chargeUnit: 'per_service', serviceScope: 'All', resourceScope: 'global' },
@@ -514,7 +514,7 @@ export default function TariffMasterPanel() {
     }, [search, categoryFilter, statusFilter]);
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 className="font-bold text-text-main text-lg">Tariff Master</h3>
@@ -548,7 +548,7 @@ export default function TariffMasterPanel() {
                     <p className="text-xl font-bold text-text-main">Rs {stats.avgBase.toFixed(0)}</p>
                 </div>
             </div>
-            <div className="bg-white rounded-xl border border-border-light p-4">
+            <div className="bg-white rounded-xl border border-border-light p-4 lg:p-5">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <FormField label="Search">
                         <FormInput
@@ -600,15 +600,15 @@ export default function TariffMasterPanel() {
                     <div className="text-xs text-text-muted font-semibold">{filtered.length} records</div>
                 </div>
                 <div className="overflow-x-auto overflow-y-visible h-[698px] flex flex-col table-scroll-patients-match">
-                    <table className="table-unified w-full min-w-[1420px] text-sm">
+                    <table className="table-unified w-full min-w-[1180px] text-sm">
                         <thead className="bg-gray-50 text-text-muted uppercase text-xs font-semibold tracking-wider h-[48px]">
                             <tr>
-                                <th className="px-4 py-3 text-left">Service</th>
-                                <th className="px-4 py-3 text-left">Category</th>
-                                <th className="px-4 py-3 text-left">Department / Location</th>
-                                <th className="px-4 py-3 text-right">Rate</th>
-                                <th className="px-4 py-3 text-left">Status</th>
-                                <th className="px-4 py-3 text-right">Actions</th>
+                                <th className="w-[30%] px-3 py-3 text-left">Service</th>
+                                <th className="w-[13%] px-3 py-3 text-left">Category</th>
+                                <th className="w-[27%] px-3 py-3 text-left">Department / Location</th>
+                                <th className="w-[12%] px-3 py-3 text-right whitespace-nowrap">Rate</th>
+                                <th className="w-[10%] px-3 py-3 text-left whitespace-nowrap">Status</th>
+                                <th className="w-[8%] px-3 py-3 text-right whitespace-nowrap">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border-light">
@@ -616,12 +616,12 @@ export default function TariffMasterPanel() {
                                 const syncState = getSyncState(item);
                                 return (
                                     <tr key={item.id} className="h-[64px] hover:bg-gray-50">
-                                        <td className="px-4 py-3">
+                                        <td className="px-3 py-3">
                                             <div className="font-semibold text-text-main">{item.name}</div>
                                             <div className="text-xs text-text-muted">{item.chargeUnit || 'per_service'} | {item.serviceScope || 'All'}{item.code ? ` | ${item.code}` : ''}</div>
                                         </td>
-                                        <td className="px-4 py-3 capitalize">{item.category}</td>
-                                        <td className="px-4 py-3">
+                                        <td className="px-3 py-3 capitalize whitespace-nowrap">{item.category}</td>
+                                        <td className="px-3 py-3">
                                             <div className="text-xs text-text-main">{item.department || '-'}</div>
                                             <div className="text-xs text-text-muted">
                                                 {item.linkedWardName || item.resourceScope || '-'}
@@ -629,12 +629,12 @@ export default function TariffMasterPanel() {
                                                 {item.category === 'room' ? ` | ${syncState.label}` : ''}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 text-right">Rs {effectiveRate(item).toFixed(2)}</td>
-                                        <td className="px-4 py-3">
+                                        <td className="px-3 py-3 text-right whitespace-nowrap">Rs {effectiveRate(item).toFixed(2)}</td>
+                                        <td className="px-3 py-3 whitespace-nowrap">
                                             <span className={`px-2 py-0.5 rounded-full text-xs ${item.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{item.status}</span>
                                         </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <div className="inline-flex items-center gap-2">
+                                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                                            <div className="inline-flex items-center gap-1.5">
                                                 <button onClick={() => openEdit(item)} className="text-primary hover:text-primary-dark text-xs font-semibold">Edit</button>
                                                 <button onClick={() => setPendingDelete(item)} className="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
                                             </div>
@@ -760,140 +760,6 @@ export default function TariffMasterPanel() {
                             </FormField>
                             <FormField label="Status">
                                 <FormSelect value={form.status || 'active'} onChange={e => setForm(f => ({ ...f, status: e.target.value as TariffItem['status'] }))} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
-                            </FormField>
-                        </FormRow>
-                    </section>
-
-                    <section className="rounded-xl border border-border-light p-4 space-y-4 bg-white">
-                        <p className="text-xs font-bold uppercase tracking-wider text-text-muted">Scope Mapping</p>
-                        <FormRow cols={3}>
-                            <FormField label="Resource Scope">
-                                <FormSelect
-                                    value={form.resourceScope || 'global'}
-                                    onChange={e => {
-                                        const scope = e.target.value as NonNullable<TariffItem['resourceScope']>;
-                                        setForm(f => ({
-                                            ...f,
-                                            resourceScope: scope,
-                                            linkedWardId: scope === 'ward' || scope === 'bed' ? f.linkedWardId : undefined,
-                                            linkedWardName: scope === 'ward' || scope === 'bed' ? f.linkedWardName : undefined,
-                                            linkedBedId: scope === 'bed' ? f.linkedBedId : undefined,
-                                            linkedBedNumber: scope === 'bed' ? f.linkedBedNumber : undefined
-                                        }));
-                                    }}
-                                    options={RESOURCE_SCOPE_OPTIONS}
-                                />
-                            </FormField>
-                            <FormField label="Department">
-                                <FormSelect
-                                    disabled={isRoomCategory && isWardScope}
-                                    value={form.department || ''}
-                                    onChange={e => setForm(f => ({ ...f, department: e.target.value }))}
-                                    options={[{ value: '', label: 'General / Unassigned' }, ...departments.map(d => ({ value: d.name, label: d.name }))]}
-                                />
-                            </FormField>
-                            <FormField label="Service Scope">
-                                <FormSelect value={form.serviceScope || 'All'} onChange={e => setForm(f => ({ ...f, serviceScope: e.target.value as NonNullable<TariffItem['serviceScope']> }))} options={SERVICE_SCOPE_OPTIONS} />
-                            </FormField>
-                        </FormRow>
-
-                        {(isRoomCategory || isWardScope) && (
-                            <FormRow cols={isBedScope ? 3 : 2}>
-                                <FormField label="Ward">
-                                    <FormSelect
-                                        disabled={!isWardScope}
-                                        value={form.linkedWardId || ''}
-                                        onChange={e => {
-                                            const ward = getWardById(wards, e.target.value);
-                                            setForm(f => ({
-                                                ...f,
-                                                linkedWardId: ward?.id,
-                                                linkedWardName: ward?.name,
-                                                linkedBedId: undefined,
-                                                linkedBedNumber: undefined,
-                                                department: ward?.name || f.department
-                                            }));
-                                        }}
-                                        options={[{ value: '', label: 'Select Ward' }, ...wardOptions]}
-                                    />
-                                </FormField>
-
-                                {isBedScope && (
-                                    <FormField label="Bed">
-                                        <FormSelect
-                                            disabled={!isBedScope}
-                                            value={form.linkedBedId || ''}
-                                            onChange={e => {
-                                                const bed = (selectedWard?.beds || []).find(b => b.id === e.target.value);
-                                                setForm(f => ({ ...f, linkedBedId: bed?.id, linkedBedNumber: bed?.number }));
-                                            }}
-                                            options={[{ value: '', label: 'Select Bed' }, ...bedOptions]}
-                                        />
-                                    </FormField>
-                                )}
-
-                                <FormField label="Charge Unit">
-                                    <FormSelect value={form.chargeUnit || 'per_service'} onChange={e => setForm(f => ({ ...f, chargeUnit: e.target.value as NonNullable<TariffItem['chargeUnit']> }))} options={CHARGE_UNIT_OPTIONS} />
-                                </FormField>
-                            </FormRow>
-                        )}
-                    </section>
-
-                    <section className="rounded-xl border border-border-light p-4 space-y-4 bg-white">
-                        <p className="text-xs font-bold uppercase tracking-wider text-text-muted">Pricing & Tax</p>
-                        <FormRow cols={4}>
-                            <FormField label="Base Rate (Rs)">
-                                <FormInput type="number" value={String(form.basePrice ?? 0)} onChange={e => setForm(f => ({ ...f, basePrice: Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Cash Rate (Rs)">
-                                <FormInput type="number" value={String(form.priceCash ?? form.basePrice ?? 0)} onChange={e => setForm(f => ({ ...f, priceCash: Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Package Rate (Rs)">
-                                <FormInput type="number" value={String(form.packagePrice ?? 0)} onChange={e => setForm(f => ({ ...f, packagePrice: Number(e.target.value) }))} />
-                            </FormField>
-                        </FormRow>
-
-                        <FormRow cols={4}>
-                            <FormField label="Tax %">
-                                <FormInput type="number" value={String(form.taxPercent ?? 0)} onChange={e => setForm(f => ({ ...f, taxPercent: Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Tax Slab">
-                                <FormSelect value={form.taxSlab || '0'} onChange={e => setForm(f => ({ ...f, taxSlab: e.target.value as NonNullable<TariffItem['taxSlab']> }))} options={TAX_SLAB_OPTIONS} />
-                            </FormField>
-                            <FormField label="Markup %">
-                                <FormInput type="number" value={String(form.markupPercent ?? 0)} onChange={e => setForm(f => ({ ...f, markupPercent: Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Discount %">
-                                <FormInput type="number" value={String(form.discountPercent ?? 0)} onChange={e => setForm(f => ({ ...f, discountPercent: Number(e.target.value) }))} />
-                            </FormField>
-                        </FormRow>
-                    </section>
-
-                    <section className="rounded-xl border border-border-light p-4 space-y-3 bg-slate-50/60">
-                        <p className="text-xs font-bold uppercase tracking-wider text-text-muted">Patient Eligibility Rules</p>
-                        <FormRow cols={3}>
-                            <FormField label="Gender">
-                                <FormSelect value={form.genderScope || 'All'} onChange={e => setForm(f => ({ ...f, genderScope: e.target.value as NonNullable<TariffItem['genderScope']> }))} options={GENDER_SCOPE_OPTIONS} />
-                            </FormField>
-                            <FormField label="Age Min (Years)">
-                                <FormInput type="number" value={String(form.ageMinYears ?? '')} onChange={e => setForm(f => ({ ...f, ageMinYears: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Age Max (Years)">
-                                <FormInput type="number" value={String(form.ageMaxYears ?? '')} onChange={e => setForm(f => ({ ...f, ageMaxYears: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                            </FormField>
-                        </FormRow>
-                        <FormRow cols={4}>
-                            <FormField label="Min Height (cm)">
-                                <FormInput type="number" value={String(form.minHeightCm ?? '')} onChange={e => setForm(f => ({ ...f, minHeightCm: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Max Height (cm)">
-                                <FormInput type="number" value={String(form.maxHeightCm ?? '')} onChange={e => setForm(f => ({ ...f, maxHeightCm: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Min Weight (kg)">
-                                <FormInput type="number" value={String(form.minWeightKg ?? '')} onChange={e => setForm(f => ({ ...f, minWeightKg: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                            </FormField>
-                            <FormField label="Max Weight (kg)">
-                                <FormInput type="number" value={String(form.maxWeightKg ?? '')} onChange={e => setForm(f => ({ ...f, maxWeightKg: e.target.value === '' ? undefined : Number(e.target.value) }))} />
                             </FormField>
                         </FormRow>
                     </section>

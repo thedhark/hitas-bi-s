@@ -1,34 +1,35 @@
 import { useEffect, useState, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useDataStore, genId, normalizeStateShape, skipNextBackendStateSync, type AdminUser, type AppState, type Department, type HospitalConfig, type AccessRequest, type UserInvite } from '../context/dataStore';
+import { useDataStore, genId, skipNextBackendStateSync, type AdminUser, type AppState, type Department, type HospitalConfig, type AccessRequest, type UserInvite } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import Button from '../components/ui/Button';
 import { FormField, FormInput, FormSelect, FormRow, FormTextarea } from '../components/ui/form';
-import { DEFAULT_ROLE_PERMISSIONS, type ModulePermissions, type PermissionLevel } from '../context/dataStore';
+import { CORE_PERMISSION_ROLES, DEFAULT_ROLE_PERMISSIONS, resolvePermissionProfile, type ModulePermissions, type PermissionLevel } from '../context/dataStore';
 import { useFormValidation } from '../hooks/useFormValidation';
 import { useToast } from '../components/ui/Toast';
 import DashboardPageWrapper from '../components/layout/DashboardPageWrapper';
-import BillingFinanceWrapper from '../components/layout/BillingFinanceWrapper';
+import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
 import AdminAdmissionWizard from '../components/admin/AdminAdmissionWizard';
 import TariffMasterPanel from '../components/settings/TariffMasterPanel';
-import { CORE_PERMISSION_ROLES, canCreateUsers, getActiveUserSeatUsage } from '../utils/adminAdmission';
-import { createAccessRequest, createDepartment, createUser, createUserInvite, deleteDepartment, deleteUser, getBootstrapState, importBackendState, resetBackendState, updateAccessRequest, updateDepartment, updateGlobalPermissions, updateHospitalConfig, updateUser, updateUserInvite } from '../utils/api';
+import { canCreateUsers, getActiveUserSeatUsage } from '../utils/adminAdmission';
+import { createAccessRequest, createDepartment, createUser, createUserInvite, deleteDepartment, deleteUser, resetUserPassword, updateAccessRequest, updateDepartment, updateGlobalPermissions, updateHospitalConfig, updateUser, updateUserInvite } from '../utils/api';
 import { useBackendPreference } from '../hooks/useBackendPreference';
 
 const roleColors: Record<string, string> = {
     'Super Admin': 'bg-purple-100 text-purple-700',
+    'Consultancy': 'bg-teal-100 text-teal-700',
+    'Nursing': 'bg-rose-100 text-rose-700',
+    'Pharmacy': 'bg-emerald-100 text-emerald-700',
+    'Lab': 'bg-cyan-100 text-cyan-700',
     'Clinical': 'bg-teal-100 text-teal-700',
     'Maintenance': 'bg-orange-100 text-orange-700',
     'Human Resources': 'bg-slate-100 text-slate-700',
-    'Finance': 'bg-emerald-100 text-emerald-700',
     'Chief Medical Officer': 'bg-red-100 text-red-700',
     'Admin': 'bg-blue-100 text-blue-700',
     'IT Manager': 'bg-indigo-100 text-indigo-700',
     'HR Manager': 'bg-slate-100 text-slate-700',
-    'Finance Manager': 'bg-emerald-100 text-emerald-700',
-    'Finance Executive': 'bg-green-100 text-green-700',
     'Senior Consultant': 'bg-teal-100 text-teal-700',
     'Doctor': 'bg-teal-100 text-teal-700',
     'Senior Doctor': 'bg-teal-100 text-teal-700',
@@ -44,8 +45,8 @@ const roleColors: Record<string, string> = {
 };
 
 const SUGGESTED_DEPTS: Record<string, string[]> = {
-    'Clinical': ['NICU', 'Cardiology', 'Pediatrics', 'Obstetrics & Gynecology', 'Emergency', 'Neurology', 'Oncology', 'Dermatology', 'Psychiatry', 'Radiology', 'Pathology', 'ENT', 'Dental', 'Orthopedics', 'Physiotherapy'],
-    'Administrative': ['Human Resources', 'Finance', 'Operations', 'Billing', 'IT Support', 'Procurement', 'PR & Marketing', 'Legal', 'Quality Assurance', 'Records'],
+    'Clinical': ['Pediatrics', 'General Medicine', 'Cardiology', 'Anesthesia', 'General Surgery', 'Emergency', 'ICU', 'OBGYN', 'NICU', 'Neurology', 'Oncology', 'Dermatology', 'Psychiatry', 'Radiology', 'Pathology', 'ENT', 'Dental', 'Orthopedics', 'Physiotherapy'],
+    'Administrative': ['Human Resources', 'Operations', 'Billing', 'IT Support', 'Procurement', 'PR & Marketing', 'Legal', 'Quality Assurance', 'Records'],
     'Support': ['Biomedical', 'Housekeeping', 'Security', 'Transport', 'Cafeteria', 'Maintenance', 'Sterilization (CSSD)', 'Ambulance']
 };
 
@@ -55,7 +56,7 @@ const PERMISSION_MODULES: Array<{ key: keyof ModulePermissions; label: string; i
   { key: 'dashboard', label: 'Insights', icon: 'dashboard' },
     { key: 'patients', label: 'Patients', icon: 'assignment_ind' },
     { key: 'appointments', label: 'Appointments', icon: 'calendar_month' },
-    { key: 'billing', label: 'Billing & Finance', icon: 'account_balance_wallet' },
+    { key: 'billing', label: 'Billing', icon: 'account_balance_wallet' },
     { key: 'pharmacy', label: 'Pharmacy', icon: 'medication_liquid' },
     { key: 'services', label: 'Services', icon: 'medical_services' },
     { key: 'labs', label: 'Labs', icon: 'biotech' },
@@ -176,6 +177,8 @@ export default function AdminSettingsPage() {
     const [editingAdmin, setEditingAdmin] = useState<AdminUser | null>(null);
     const [adminForm, setAdminForm] = useState(emptyAdmin);
     const [deleteAdminTarget, setDeleteAdminTarget] = useState<AdminUser | null>(null);
+    const [passwordResetTarget, setPasswordResetTarget] = useState<AdminUser | null>(null);
+    const [passwordResetForm, setPasswordResetForm] = useState({ password: '', confirmPassword: '' });
     const [accessReviewComment, setAccessReviewComment] = useState('');
     const { addToast } = useToast();
 
@@ -295,7 +298,7 @@ export default function AdminSettingsPage() {
             username: a.username || '',
             email: a.email, 
             department: a.department || '',
-            role: a.role, 
+            role: resolvePermissionProfile(a.role), 
             status: a.status, 
             joinDate: a.joinDate,
             password: a.password || '',
@@ -320,6 +323,10 @@ export default function AdminSettingsPage() {
             addToast('An admin with this email already exists', 'error');
             return;
         }
+        if (currentUser?.role === 'Admin' && adminForm.role === 'Super Admin') {
+            addToast('Admin users cannot create or assign Super Admin access', 'error');
+            return;
+        }
         
         const payload = {
             name: adminForm.name.trim(),
@@ -329,10 +336,13 @@ export default function AdminSettingsPage() {
             role: adminForm.role,
             status: adminForm.status,
             joinDate: adminForm.joinDate,
-            password: adminForm.password?.trim(),
             mfaRequired: !!adminForm.mfaRequired,
             staffId: adminForm.staffId || undefined
-        };
+        } as Record<string, unknown>;
+        const nextPassword = adminForm.password?.trim();
+        if (nextPassword) {
+            payload.password = nextPassword;
+        }
 
         try {
             const savedAdmin = editingAdmin
@@ -347,6 +357,34 @@ export default function AdminSettingsPage() {
             setShowAdminForm(false);
         } catch (error) {
             addToast(error instanceof Error ? error.message : `Unable to ${editingAdmin ? 'update' : 'create'} admin.`, 'error');
+        }
+    };
+
+    const openResetPassword = (admin: AdminUser) => {
+        setPasswordResetTarget(admin);
+        setPasswordResetForm({ password: '', confirmPassword: '' });
+    };
+
+    const handleResetPassword = async () => {
+        if (!passwordResetTarget) return;
+        const nextPassword = passwordResetForm.password.trim();
+        if (!nextPassword) {
+            addToast('Temporary password is required.', 'error');
+            return;
+        }
+        if (nextPassword !== passwordResetForm.confirmPassword.trim()) {
+            addToast('Password confirmation does not match.', 'error');
+            return;
+        }
+        try {
+            const savedAdmin = await resetUserPassword(passwordResetTarget.id, nextPassword);
+            skipNextBackendStateSync();
+            dispatch({ type: 'UPDATE_ADMIN', payload: { ...passwordResetTarget, ...savedAdmin } });
+            addToast(`Password reset for ${passwordResetTarget.name}. They must change it at next login.`, 'success');
+            setPasswordResetTarget(null);
+            setPasswordResetForm({ password: '', confirmPassword: '' });
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to reset user password.', 'error');
         }
     };
 
@@ -688,23 +726,6 @@ export default function AdminSettingsPage() {
         saveAdminPolicyConfig('Backup created and policy timestamp updated');
     };
 
-    const handleRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = async (ev) => {
-            try {
-                const data = JSON.parse(ev.target?.result as string);
-                const restoredState = await importBackendState(data);
-                dispatch({ type: 'LOAD_STATE', payload: restoredState });
-                alert('Data restored successfully!');
-            } catch {
-                alert('Invalid backup file.');
-            }
-        };
-        reader.readAsText(file);
-    };
-
     const exportCSV = (name: string, headers: string[], rows: string[][]) => {
         const csv = [headers.join(','), ...rows.map(r => r.map(c => `"${c}"`).join(','))].join('\n');
         const blob = new Blob([csv], { type: 'text/csv' });
@@ -768,7 +789,7 @@ export default function AdminSettingsPage() {
 
     return (
         <DashboardPageWrapper className="h-full flex flex-col pb-24">
-                <BillingFinanceWrapper>
+                <BillingBrandWrapper>
                     <div className="space-y-4">
                         {tabSections.map(section => (
                             <div key={section.title} className="space-y-2">
@@ -797,7 +818,7 @@ export default function AdminSettingsPage() {
                             </div>
                         ))}
                     </div>
-                </BillingFinanceWrapper>
+                </BillingBrandWrapper>
 
                 {/* Tab Content */}
                 {activeTab === 'users' && (
@@ -878,9 +899,13 @@ export default function AdminSettingsPage() {
                                                 <td style={{ width: columnWidths[3] }} className="px-5 py-3 truncate max-w-0">
                                                     <div className="flex flex-wrap gap-1 max-h-12 overflow-hidden">
                                                         {a.role === 'Super Admin' && <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] font-medium rounded border border-gray-200 truncate max-w-full">Full System Access</span>}
+                                                        {a.role === 'Consultancy' && <><span className="px-2 py-0.5 bg-teal-50 text-teal-700 text-[10px] font-medium rounded border border-teal-100 truncate max-w-full">Patients</span><span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-medium rounded border border-blue-100 truncate max-w-full">Clinical Orders</span></>}
+                                                        {a.role === 'Nursing' && <><span className="px-2 py-0.5 bg-pink-50 text-pink-700 text-[10px] font-medium rounded border border-pink-100 truncate max-w-full">Patient Care</span><span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded border border-amber-100 truncate max-w-full">Beds</span></>}
+                                                        {a.role === 'Pharmacy' && <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-medium rounded border border-emerald-100 truncate max-w-full">Pharmacy</span>}
+                                                        {a.role === 'Lab' && <span className="px-2 py-0.5 bg-cyan-50 text-cyan-700 text-[10px] font-medium rounded border border-cyan-100 truncate max-w-full">Labs & Diagnostics</span>}
                                                         {a.role === 'Chief Medical Officer' && <span className="px-2 py-0.5 bg-red-50 text-red-700 text-[10px] font-medium rounded border border-red-100 truncate max-w-full">Clinical Oversight</span>}
                                                         {a.role === 'Admin' && <><span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-medium rounded border border-blue-100 truncate max-w-full">All Modules</span><span className="px-2 py-0.5 bg-purple-50 text-purple-700 text-[10px] font-medium rounded border border-purple-100 truncate max-w-full">Settings</span></>}
-                                                        {(a.role === 'IT Manager' || a.role === 'HR Manager' || a.role === 'Finance Manager') && <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-medium rounded border border-indigo-100 truncate max-w-full">Dept Management</span>}
+{(a.role === 'IT Manager' || a.role === 'HR Manager') && <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-medium rounded border border-indigo-100 truncate max-w-full">Dept Management</span>}
                                                         {(a.role === 'Senior Consultant' || a.role === 'Doctor' || a.role === 'Senior Doctor') && <><span className="px-2 py-0.5 bg-teal-50 text-teal-700 text-[10px] font-medium rounded border border-teal-100 truncate max-w-full">Patients</span><span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-medium rounded border border-blue-100 truncate max-w-full">Clinical</span></>}
                                                         {a.role === 'Junior Doctor' && <span className="px-2 py-0.5 bg-sky-50 text-sky-700 text-[10px] font-medium rounded border border-sky-100 truncate max-w-full">Clinical Asst</span>}
                                                         {a.role === 'Head Nurse' && <><span className="px-2 py-0.5 bg-rose-50 text-rose-700 text-[10px] font-medium rounded border border-rose-100 truncate max-w-full">Ward Mgmt</span><span className="px-2 py-0.5 bg-orange-50 text-orange-700 text-[10px] font-medium rounded border border-orange-100 truncate max-w-full">Beds</span></>}
@@ -940,6 +965,9 @@ export default function AdminSettingsPage() {
                                                                     )}
                                                                     {((isSuperAdmin && a.id !== currentUser?.id) || (currentUser?.role === 'Admin' && a.role !== 'Super Admin' && a.id !== currentUser?.id)) && (
                                                                         <>
+                                                                            <button onClick={() => { openResetPassword(a); setRowMenuOpen(null); setRowMenuPosition(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
+                                                                                <span className="material-icons-outlined text-[16px] text-emerald-500">key</span>Reset Password
+                                                                            </button>
                                                                             {isSuperAdmin && (
                                                                                 <button onClick={() => { setEditingPermissionsUser(a); setPermissionsForm(a.moduleRights || {}); setRowMenuOpen(null); setRowMenuPosition(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-text-main font-bold hover:bg-gray-50 transition-colors">
                                                                                     <span className="material-icons-outlined text-[16px] text-amber-500">vpn_key</span>Custom Permissions
@@ -1532,48 +1560,52 @@ export default function AdminSettingsPage() {
                 )}
 
                 {activeTab === 'hospital' && (
-                    <div className="bg-surface-light rounded-xl shadow-sm border border-border-light p-6">
-                        <h3 className="font-bold text-text-main mb-4">Hospital Configuration</h3>
-                        <FormRow cols={2}>
-                            <FormField label="Hospital Name">
-                                <FormInput value={hConfig.name} onChange={e => setHConfig(c => ({ ...c, name: e.target.value }))} />
-                            </FormField>
-                            <FormField label="Subtitle">
-                                <FormInput value={hConfig.subtitle} onChange={e => setHConfig(c => ({ ...c, subtitle: e.target.value }))} />
-                            </FormField>
-                        </FormRow>
-                        <FormRow cols={2} className="mt-4">
-                            <FormField label="Hospital Code">
-                                <FormInput value={hConfig.hospitalCode} onChange={e => setHConfig(c => ({ ...c, hospitalCode: e.target.value }))} />
-                            </FormField>
-                            <FormField label="Primary Contact Number">
-                                <FormInput value={hConfig.contact} onChange={e => setHConfig(c => ({ ...c, contact: e.target.value }))} icon="call" />
-                            </FormField>
-                        </FormRow>
-                        <div className="mt-4">
-                            <FormField label="Address">
-                                <FormInput value={hConfig.address} onChange={e => setHConfig(c => ({ ...c, address: e.target.value }))} />
-                            </FormField>
-                        </div>
-                        <FormRow cols={3} className="mt-4">
-                            <FormField label="Phone">
-                                <FormInput value={hConfig.phone} onChange={e => setHConfig(c => ({ ...c, phone: e.target.value }))} icon="phone" />
-                            </FormField>
-                            <FormField label="Email">
-                                <FormInput value={hConfig.email} onChange={e => setHConfig(c => ({ ...c, email: e.target.value }))} icon="email" />
-                            </FormField>
-                            <FormField label="GSTIN">
-                                <FormInput value={hConfig.gstin} onChange={e => setHConfig(c => ({ ...c, gstin: e.target.value }))} />
-                            </FormField>
-                        </FormRow>
-                        <div className="mt-4">
-                            <FormField label="System Language">
-                                <FormSelect options={[{ value: 'en', label: 'English (US)' }, { value: 'hi', label: 'Hindi' }, { value: 'kn', label: 'Kannada' }, { value: 'te', label: 'Telugu' }, { value: 'ta', label: 'Tamil' }]} />
-                            </FormField>
+                    <div className="bg-surface-light rounded-xl shadow-sm border border-border-light p-6 lg:p-7 space-y-6">
+                        <div>
+                            <h3 className="font-bold text-text-main mb-2">Hospital Configuration</h3>
+                            <p className="text-xs text-text-muted">Keep identity, branding, and billing defaults clearly separated with enough breathing room.</p>
                         </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8 pt-8 border-t border-gray-100">
-                            <div>
+                        <div className="rounded-2xl border border-border-light bg-white p-5 lg:p-6">
+                            <div className="space-y-5">
+                                <FormRow cols={2}>
+                                    <FormField label="Hospital Name">
+                                        <FormInput value={hConfig.name} onChange={e => setHConfig(c => ({ ...c, name: e.target.value }))} />
+                                    </FormField>
+                                    <FormField label="Subtitle">
+                                        <FormInput value={hConfig.subtitle} onChange={e => setHConfig(c => ({ ...c, subtitle: e.target.value }))} />
+                                    </FormField>
+                                </FormRow>
+                                <FormRow cols={2}>
+                                    <FormField label="Hospital Code">
+                                        <FormInput value={hConfig.hospitalCode} onChange={e => setHConfig(c => ({ ...c, hospitalCode: e.target.value }))} />
+                                    </FormField>
+                                    <FormField label="Primary Contact Number">
+                                        <FormInput value={hConfig.contact} onChange={e => setHConfig(c => ({ ...c, contact: e.target.value }))} icon="call" />
+                                    </FormField>
+                                </FormRow>
+                                <FormField label="Address">
+                                    <FormInput value={hConfig.address} onChange={e => setHConfig(c => ({ ...c, address: e.target.value }))} />
+                                </FormField>
+                                <FormRow cols={3}>
+                                    <FormField label="Phone">
+                                        <FormInput value={hConfig.phone} onChange={e => setHConfig(c => ({ ...c, phone: e.target.value }))} icon="phone" />
+                                    </FormField>
+                                    <FormField label="Email">
+                                        <FormInput value={hConfig.email} onChange={e => setHConfig(c => ({ ...c, email: e.target.value }))} icon="email" />
+                                    </FormField>
+                                    <FormField label="GSTIN">
+                                        <FormInput value={hConfig.gstin} onChange={e => setHConfig(c => ({ ...c, gstin: e.target.value }))} />
+                                    </FormField>
+                                </FormRow>
+                                <FormField label="System Language">
+                                    <FormSelect options={[{ value: 'en', label: 'English (US)' }, { value: 'hi', label: 'Hindi' }, { value: 'kn', label: 'Kannada' }, { value: 'te', label: 'Telugu' }, { value: 'ta', label: 'Tamil' }]} />
+                                </FormField>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 xl:gap-8">
+                            <div className="rounded-2xl border border-border-light bg-white p-5 lg:p-6 space-y-4">
                                 <h4 className="font-bold text-text-main text-sm mb-4 flex items-center gap-2">
                                     <span className="material-icons-outlined text-primary">image</span>
                                     Branding & Identity
@@ -1588,10 +1620,10 @@ export default function AdminSettingsPage() {
                                         <label className="absolute inset-0 bg-primary/80 text-white flex flex-col items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity">
                                             <span className="material-icons-outlined">upload_file</span>
                                             <span className="text-[10px] font-bold">CHANGE LOGO</span>
-                                            <input 
-                                                type="file" 
-                                                className="hidden" 
-                                                accept="image/*" 
+                                            <input
+                                                type="file"
+                                                className="hidden"
+                                                accept="image/*"
                                                 onChange={e => {
                                                     const file = e.target.files?.[0];
                                                     if (file) {
@@ -1605,7 +1637,7 @@ export default function AdminSettingsPage() {
                                     </div>
                                     <div className="flex-1 space-y-2">
                                         <p className="text-xs text-text-muted">Upload hospital logo. Recommended size 512x512px (PNG/SVG).</p>
-                                        <button 
+                                        <button
                                             onClick={() => setLogoPreview('')}
                                             className="text-[10px] font-bold text-red-500 hover:underline"
                                         >
@@ -1615,7 +1647,7 @@ export default function AdminSettingsPage() {
                                 </div>
                             </div>
 
-                            <div>
+                            <div className="rounded-2xl border border-border-light bg-white p-5 lg:p-6">
                                 <h4 className="font-bold text-text-main text-sm mb-4 flex items-center gap-2">
                                     <span className="material-icons-outlined text-primary">palette</span>
                                     System Theme Colors
@@ -1623,20 +1655,20 @@ export default function AdminSettingsPage() {
                                 <div className="space-y-4">
                                     <FormField label="Primary Brand Color">
                                         <div className="flex items-center gap-3">
-                                            <input 
-                                                type="color" 
+                                            <input
+                                                type="color"
                                                 className="w-10 h-10 rounded-lg cursor-pointer border-none p-0"
                                                 value={hConfig.primaryColor}
                                                 onChange={e => setHConfig(c => ({ ...c, primaryColor: e.target.value }))}
                                             />
-                                            <FormInput 
-                                                value={hConfig.primaryColor} 
+                                            <FormInput
+                                                value={hConfig.primaryColor}
                                                 onChange={e => setHConfig(c => ({ ...c, primaryColor: e.target.value }))}
                                                 className="w-32"
                                             />
                                             <div className="flex gap-1">
                                                 {['#2D9F6F', '#3B82F6', '#6366F1', '#EC4899', '#F59E0B'].map(color => (
-                                                    <button 
+                                                    <button
                                                         key={color}
                                                         onClick={() => setHConfig(c => ({ ...c, primaryColor: color }))}
                                                         className={`w-6 h-6 rounded-full border-2 ${hConfig.primaryColor === color ? 'border-primary' : 'border-transparent'}`}
@@ -1649,20 +1681,20 @@ export default function AdminSettingsPage() {
 
                                     <FormField label="Accent / Highlight Color">
                                         <div className="flex items-center gap-3">
-                                            <input 
-                                                type="color" 
+                                            <input
+                                                type="color"
                                                 className="w-10 h-10 rounded-lg cursor-pointer border-none p-0"
                                                 value={hConfig.accentColor}
                                                 onChange={e => setHConfig(c => ({ ...c, accentColor: e.target.value }))}
                                             />
-                                            <FormInput 
-                                                value={hConfig.accentColor} 
+                                            <FormInput
+                                                value={hConfig.accentColor}
                                                 onChange={e => setHConfig(c => ({ ...c, accentColor: e.target.value }))}
                                                 className="w-32"
                                             />
                                             <div className="flex gap-1">
                                                 {['#E91E6D', '#F43F5E', '#8B5CF6', '#10B981', '#F97316'].map(color => (
-                                                    <button 
+                                                    <button
                                                         key={color}
                                                         onClick={() => setHConfig(c => ({ ...c, accentColor: color }))}
                                                         className={`w-6 h-6 rounded-full border-2 ${hConfig.accentColor === color ? 'border-primary' : 'border-transparent'}`}
@@ -1771,37 +1803,11 @@ export default function AdminSettingsPage() {
                                         </FormField>
                                     </FormRow>
 
-                                    <div className="border border-border-light rounded-xl p-4 bg-white/80">
-                                        <h5 className="text-[11px] font-black uppercase tracking-widest text-text-muted mb-3">POS GST Defaults</h5>
-                                        <FormRow cols={3}>
-                                            <FormField label="CGST %">
-                                                <FormInput
-                                                    type="number"
-                                                    value={String(hConfig.posCgstRate ?? '')}
-                                                    onChange={e => setHConfig(c => ({ ...c, posCgstRate: Number(e.target.value || 0) }))}
-                                                />
-                                            </FormField>
-                                            <FormField label="SGST %">
-                                                <FormInput
-                                                    type="number"
-                                                    value={String(hConfig.posSgstRate ?? '')}
-                                                    onChange={e => setHConfig(c => ({ ...c, posSgstRate: Number(e.target.value || 0) }))}
-                                                />
-                                            </FormField>
-                                            <FormField label="GST %">
-                                                <FormInput
-                                                    type="number"
-                                                    value={String(hConfig.posGstRate ?? '')}
-                                                    onChange={e => setHConfig(c => ({ ...c, posGstRate: Number(e.target.value || 0) }))}
-                                                />
-                                            </FormField>
-                                        </FormRow>
-                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="mt-8 flex items-center gap-3 bg-gray-50 -mx-6 -mb-6 p-6 rounded-b-xl border-t border-gray-100">
+                        <div className="flex items-center gap-3 bg-gray-50 rounded-2xl border border-gray-100 p-5">
                             <Button onClick={handleSaveConfig} size="lg" className="font-black uppercase tracking-widest text-xs flex items-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02]">
                                 <span className="material-icons-outlined text-lg">save</span>Update Global Identity
                             </Button>
@@ -1882,18 +1888,19 @@ export default function AdminSettingsPage() {
                 )}
 
                 {activeTab === 'departments' && (
-                    <div className="space-y-6">
-                        <div className="flex justify-between items-center">
-                            <div>
-                                <h3 className="font-bold text-text-main text-lg">Hospital Departments</h3>
-                                <p className="text-xs text-text-muted">Manage clinical units, HOD assignments, and floor locations.</p>
+                    <div className="space-y-7">
+                        <div className="bg-surface-light rounded-xl shadow-sm border border-border-light p-6 lg:p-7 space-y-6">
+                            <div className="flex flex-wrap justify-between items-center gap-4">
+                                <div>
+                                    <h3 className="font-bold text-text-main text-lg">Hospital Departments</h3>
+                                    <p className="text-xs text-text-muted">Manage clinical units, HOD assignments, and floor locations without crowding the layout.</p>
+                                </div>
+                                <Button onClick={() => { setEditingDept(null); setDeptForm({ type: 'Clinical', status: 'Active' }); setShowDeptForm(true); }} className="text-sm flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02]">
+                                    <span className="material-icons-outlined text-lg">add_business</span>Register Department
+                                </Button>
                             </div>
-                            <Button onClick={() => { setEditingDept(null); setDeptForm({ type: 'Clinical', status: 'Active' }); setShowDeptForm(true); }} className="text-sm flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02]">
-                                <span className="material-icons-outlined text-lg">add_business</span>Register Department
-                            </Button>
-                        </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 xl:gap-7">
                             {departments.map(dept => {
                                 const deptStaff = staff.filter(s => s.department === dept.name);
                                 const hod = staff.find(s => s.id === dept.headId);
@@ -1992,6 +1999,7 @@ export default function AdminSettingsPage() {
                                     </div>
                                 );
                             })}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -1999,18 +2007,14 @@ export default function AdminSettingsPage() {
                 {/* Data & Backup Tab */}
                 {activeTab === 'data' && (
                     <div className="space-y-4">
-                        {/* Backup & Restore */}
+                        {/* Backup */}
                         <div className="bg-surface-light rounded-xl shadow-sm border border-border-light p-6">
-                            <h3 className="font-bold text-text-main mb-1">Backup & Restore</h3>
-                            <p className="text-xs text-text-muted mb-4 truncate">Download a full backup of all data or restore from a previous backup.</p>
+                            <h3 className="font-bold text-text-main mb-1">Backup Export</h3>
+                            <p className="text-xs text-text-muted mb-4 truncate">Download a full backup snapshot of current server data.</p>
                             <div className="flex flex-wrap gap-3">
                                 <Button onClick={downloadBackup} className="text-sm flex items-center gap-2">
                                     <span className="material-icons-outlined text-lg">download</span>Download Backup (JSON)
                                 </Button>
-                                <label className="bg-blue-600 text-white font-semibold py-2.5 px-5 rounded-lg text-sm hover:bg-blue-700 flex items-center gap-2 cursor-pointer">
-                                    <span className="material-icons-outlined text-lg">upload</span>Restore from File
-                                    <input type="file" accept=".json" onChange={handleRestore} className="hidden" />
-                                </label>
                             </div>
                             <div className="mt-5 pt-5 border-t border-border-light grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                                 <FormField label="Auto Backup">
@@ -2059,25 +2063,6 @@ export default function AdminSettingsPage() {
                             </div>
                         </div>
 
-                        {/* Data Reset */}
-                        <div className="bg-red-50 rounded-xl border border-red-200 p-6">
-                            <h3 className="font-bold text-red-800 mb-1 flex items-center gap-2"><span className="material-icons-outlined">warning</span> Danger Zone</h3>
-                            <p className="text-xs text-red-600 mb-4">Reset all data to factory defaults. This cannot be undone.</p>
-                            <button onClick={async () => {
-                                if (!confirm('Are you sure? This will delete ALL data and reset to defaults.')) return;
-                                try {
-                                    await resetBackendState();
-                                    const bootstrapState = await getBootstrapState();
-                                    dispatch({ type: 'LOAD_STATE', payload: normalizeStateShape(bootstrapState as Partial<AppState>) });
-                                    addToast('Workspace reset to defaults', 'success');
-                                } catch (error) {
-                                    addToast('Unable to reset backend state', 'error');
-                                }
-                            }}
-                                className="bg-red-600 text-white font-semibold py-2 px-5 rounded-lg text-sm hover:bg-red-700 flex items-center gap-2">
-                                <span className="material-icons-outlined text-lg">restart_alt</span>Reset All Data
-                            </button>
-                        </div>
                     </div>
                 )}
             
@@ -2137,7 +2122,7 @@ export default function AdminSettingsPage() {
                                 </FormField>
                             </FormRow>
                             <FormRow cols={3}>
-                                <FormField label="System Role">
+                                <FormField label="Access Profile">
                                     <FormSelect
                                         value={adminForm.role}
                                         onChange={e => updateAdminField('role', e.target.value as AdminUser['role'])}
@@ -2152,13 +2137,13 @@ export default function AdminSettingsPage() {
                                 </FormField>
                             </FormRow>
                             <FormField label="System Password" error={errors.password}>
-                                <FormInput type="text" value={adminForm.password} onChange={e => updateAdminField('password', e.target.value)} onBlur={() => validate('password', adminForm.password)} placeholder="Temporary password" icon="lock" error={!!errors.password} />
+                                <FormInput type="text" value={adminForm.password} onChange={e => updateAdminField('password', e.target.value)} onBlur={() => validate('password', adminForm.password)} placeholder="Leave blank to keep current password" icon="lock" error={!!errors.password} />
                             </FormField>
                         </div>
                         <div className="rounded-xl border border-border-light bg-white p-4">
                             <h4 className="text-sm font-semibold text-text-main mb-3">Access Preview</h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                {Object.entries(state.globalPermissions?.[adminForm.role] || DEFAULT_ROLE_PERMISSIONS[adminForm.role]).map(([mod, level]) => (
+                                {Object.entries(state.globalPermissions?.[resolvePermissionProfile(adminForm.role)] || DEFAULT_ROLE_PERMISSIONS[resolvePermissionProfile(adminForm.role)]).map(([mod, level]) => (
                                     <div key={mod} className="flex items-center justify-between p-2.5 rounded-lg border border-border-light bg-slate-50">
                                         <span className="text-xs font-semibold text-text-main capitalize">{mod}</span>
                                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{level}</span>
@@ -2171,14 +2156,48 @@ export default function AdminSettingsPage() {
                     <AdminAdmissionWizard onCancel={() => setShowAdminForm(false)} onSuccess={() => setShowAdminForm(false)} />
                 )}
             </Modal>
+            <Modal
+                open={!!passwordResetTarget}
+                onClose={() => {
+                    setPasswordResetTarget(null);
+                    setPasswordResetForm({ password: '', confirmPassword: '' });
+                }}
+                title={passwordResetTarget ? `Reset Password: ${passwordResetTarget.name}` : 'Reset Password'}
+                size="sm"
+                footer={<><Button variant="secondary" onClick={() => { setPasswordResetTarget(null); setPasswordResetForm({ password: '', confirmPassword: '' }); }}>Cancel</Button><Button onClick={handleResetPassword}>Apply Reset</Button></>}
+            >
+                <div className="space-y-4">
+                    <div className="rounded-xl border border-border-light bg-slate-50 p-4 text-sm text-slate-600">
+                        Set a temporary password for this user. They will be asked to change it after they log in with the reset password.
+                    </div>
+                    <FormField label="Temporary Password" required>
+                        <FormInput type="text" value={passwordResetForm.password} onChange={e => setPasswordResetForm(current => ({ ...current, password: e.target.value }))} autoComplete="new-password" icon="vpn_key" />
+                    </FormField>
+                    <FormField label="Confirm Temporary Password" required>
+                        <FormInput type="text" value={passwordResetForm.confirmPassword} onChange={e => setPasswordResetForm(current => ({ ...current, confirmPassword: e.target.value }))} autoComplete="new-password" icon="verified_user" />
+                    </FormField>
+                    <div className="flex justify-end">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const generated = `Hitas@${Math.random().toString(36).slice(-6).toUpperCase()}`;
+                                setPasswordResetForm({ password: generated, confirmPassword: generated });
+                            }}
+                            className="text-sm font-semibold text-primary hover:text-primary-dark"
+                        >
+                            Generate temporary password
+                        </button>
+                    </div>
+                </div>
+            </Modal>
             {/* Permissions Override Modal */}
             <Modal open={!!editingPermissionsUser} onClose={() => setEditingPermissionsUser(null)} title={`Override Permissions: ${editingPermissionsUser?.name}`} size="md"
                 footer={<><Button variant="secondary" onClick={() => setEditingPermissionsUser(null)}>Cancel</Button><Button onClick={handleSavePermissions}>Save Permissions</Button></>}>
                 <div className="space-y-6">
-                    <p className="text-sm text-text-muted">Customize module access for this specific user. These settings will override their default role permissions (<span className="font-semibold text-text-main">{editingPermissionsUser?.role}</span>).</p>
+                    <p className="text-sm text-text-muted">Customize module access for this specific user. These settings will override their default access profile (<span className="font-semibold text-text-main">{editingPermissionsUser ? resolvePermissionProfile(editingPermissionsUser.role) : ''}</span>).</p>
                     <div className="grid grid-cols-2 gap-x-8 gap-y-4">
                         {PERMISSION_MODULES.map(({ key: module, label, icon }) => {
-                            const defaultPerm = editingPermissionsUser ? DEFAULT_ROLE_PERMISSIONS[editingPermissionsUser.role][module] : 'none';
+                            const defaultPerm = editingPermissionsUser ? DEFAULT_ROLE_PERMISSIONS[resolvePermissionProfile(editingPermissionsUser.role)][module] : 'none';
                             const currentPerm = permissionsForm[module] !== undefined ? permissionsForm[module] : defaultPerm;
                             const isOverridden = permissionsForm[module] !== undefined && permissionsForm[module] !== defaultPerm;
 
@@ -2310,7 +2329,7 @@ export default function AdminSettingsPage() {
                             { value: '', label: 'None' },
                             ...staff.filter(s => {
                                 if (deptForm.type === 'Clinical') return ['Doctor', 'Senior Doctor', 'Senior Consultant', 'Chief Medical Officer', 'Head Nurse'].includes(s.role);
-                                if (deptForm.type === 'Administrative') return ['Admin', 'HR Manager', 'Finance Manager', 'IT Manager', 'Receptionist', 'Front Desk'].includes(s.role);
+        if (deptForm.type === 'Administrative') return ['Admin', 'HR Manager', 'IT Manager', 'Receptionist', 'Front Desk'].includes(s.role);
                                 if (deptForm.type === 'Support') return ['Biomedical Engineer', 'Ward In-charge', 'Admin'].includes(s.role);
                                 return true;
                             }).map(s => ({ value: s.id, label: `${s.name} (${s.role})` }))

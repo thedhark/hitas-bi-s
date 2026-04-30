@@ -4,6 +4,7 @@ import { useDataStore } from './context/dataStore';
 import MainLayout from './components/layout/MainLayout';
 import PageLoader from './components/ui/PageLoader';
 import ProtectedRoute from './components/layout/ProtectedRoute';
+import { resolvePermissionProfile } from './context/dataStore';
 
 const clampChannel = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
 
@@ -69,38 +70,28 @@ const IntelligencePage = lazy(() => import('./pages/IntelligencePage'));
 function HomeRedirector() {
     const { state } = useDataStore();
     const role = state.currentUser?.role;
+    const permissionProfile = resolvePermissionProfile(role);
 
     if (!role) return <Navigate to="/login" replace />;
 
-    switch (role) {
+    switch (permissionProfile) {
         case 'App Super Admin':
             return <Navigate to="/platform-admin" replace />;
         case 'Super Admin':
         case 'Admin':
-        case 'IT Manager':
-        case 'Finance Manager':
             return <Navigate to="/dashboard" replace />;
-        case 'Chief Medical Officer':
-        case 'Senior Consultant':
-        case 'Doctor':
-        case 'Senior Doctor':
-        case 'Junior Doctor':
+        case 'Consultancy':
             return <Navigate to="/appointments" replace />;
-        case 'Head Nurse':
-        case 'Nurse':
-        case 'Ward In-charge':
+        case 'Nursing':
             return <Navigate to="/beds" replace />;
-        case 'Pharmacist':
+        case 'Pharmacy':
             return <Navigate to="/pharmacy" replace />;
-        case 'Lab Technician':
+        case 'Lab':
             return <Navigate to="/labs" replace />;
         case 'Front Desk':
-        case 'Receptionist':
             return <Navigate to="/appointments" replace />;
-        case 'HR Manager':
+        case 'Human Resources':
             return <Navigate to="/hr" replace />;
-        case 'Finance Executive':
-            return <Navigate to="/billing" replace />;
         default:
             return <Navigate to="/workspace" replace />;
     }
@@ -179,7 +170,7 @@ function App() {
                                 element={
                                     <ProtectedRoute
                                         requiredModule="dashboard"
-                                        allowedRoles={['Super Admin', 'Admin', 'IT Manager', 'Finance Manager']}
+                                        allowedRoles={['Super Admin', 'Admin', 'IT Manager']}
                                     />
                                 }
                             >

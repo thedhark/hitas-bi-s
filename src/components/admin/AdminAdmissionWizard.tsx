@@ -52,13 +52,14 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
     );
     const seats = useMemo(() => getActiveUserSeatUsage(admins, subscription?.seatCount || 0), [admins, subscription?.seatCount]);
     const roleOptions = useMemo(() => creatableRoles.map(role => ({ value: role, label: role })), [creatableRoles]);
+    const isNursingProfile = draft.role === 'Nursing' || draft.role === 'Head Nurse' || draft.role === 'Nurse' || draft.role === 'Ward In-charge';
     const departmentOptions = useMemo(() => {
         const clinical = departments.filter(department => department.type === 'Clinical');
-        if (draft.role === 'Head Nurse' || draft.role === 'Nurse' || draft.role === 'Ward In-charge') {
+        if (isNursingProfile) {
             return clinical.length ? clinical : departments;
         }
         return departments;
-    }, [departments, draft.role]);
+    }, [departments, isNursingProfile]);
     const locationOptions = useMemo(() => {
         const departmentFloors = departments
             .map(department => department.floor)
@@ -68,11 +69,11 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
             value: ward.name,
             label: ward.floor ? `${ward.name} (${ward.floor})` : ward.name,
         }));
-        if (draft.role === 'Head Nurse' || draft.role === 'Nurse' || draft.role === 'Ward In-charge') {
+        if (isNursingProfile) {
             return wardOptions.length ? wardOptions : departmentFloors;
         }
         return departmentFloors.length ? departmentFloors : [{ value: 'Main Building', label: 'Main Building' }];
-    }, [departments, draft.role, wards]);
+    }, [departments, isNursingProfile, wards]);
     const stepMeta: Array<{ id: AdmissionStep; title: string; subtitle: string }> = [
         { id: 1, title: 'Identity', subtitle: 'Personal and emergency details' },
         { id: 2, title: 'Access', subtitle: 'Login, role and permissions' },
@@ -177,7 +178,6 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
             emergencyContactPhone: draft.emergencyContactPhone || undefined,
             location: draft.location || undefined,
             employmentType: draft.employmentType,
-            reportingManagerId: draft.reportingManagerId || undefined,
             probationStartDate: draft.probationStartDate || undefined,
             probationEndDate: draft.probationEndDate || undefined,
             notes: draft.notes || undefined,
@@ -257,7 +257,7 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                         <h3 className="text-lg font-black text-text-main mt-1">Add User and Staff Profile</h3>
                     </div>
                     <div className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700">
-                        Step {step} of 4
+                        Step {step} of 3
                     </div>
                 </div>
                 <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -369,7 +369,7 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                         </FormField>
                     </FormRow>
                     <FormRow cols={2}>
-                        <FormField label="Role">
+                        <FormField label="Access Profile">
                             <FormSelect value={draft.role} onChange={e => patch('role', e.target.value as AdminUser['role'])} options={roleOptions} />
                         </FormField>
                         <FormField label="Status">
@@ -423,7 +423,12 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                     </div>
                     <FormRow cols={3}>
                         <FormField label="Staff Number" required error={errors.staffNo}>
-                            <FormInput value={draft.staffNo} onChange={e => patch('staffNo', e.target.value)} error={!!errors.staffNo} />
+                            <FormInput
+                                value={draft.staffNo}
+                                maxLength={8}
+                                onChange={e => patch('staffNo', e.target.value.toUpperCase().slice(0, 8))}
+                                error={!!errors.staffNo}
+                            />
                         </FormField>
                         <FormField label="Department" required error={errors.department}>
                             <FormSelect value={draft.department} onChange={e => patch('department', e.target.value)} options={[{ value: '', label: 'Select department' }, ...departmentOptions.map(d => ({ value: d.name, label: d.name }))]} />
@@ -455,21 +460,11 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                         <FormField label="Shift">
                             <FormSelect value={draft.shift} onChange={e => patch('shift', e.target.value as AdmissionFormDraft['shift'])} options={[{ value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' }, { value: 'night', label: 'Night' }, { value: 'off', label: 'Off' }]} />
                         </FormField>
-                        <FormField label={draft.role === 'Head Nurse' || draft.role === 'Nurse' || draft.role === 'Ward In-charge' ? 'Nurse Place / Ward' : 'Location'}>
+                        <FormField label={isNursingProfile ? 'Nurse Place / Ward' : 'Location'}>
                             <FormSelect value={draft.location} onChange={e => patch('location', e.target.value)} options={locationOptions.map(option => ({ value: option.value, label: option.label }))} />
                         </FormField>
                     </FormRow>
-                    <FormRow cols={2}>
-                        <FormField label="Reporting Manager">
-                            <FormSelect
-                                value={draft.reportingManagerId}
-                                onChange={e => patch('reportingManagerId', e.target.value)}
-                                options={[
-                                    { value: '', label: 'None' },
-                                    ...staff.map(member => ({ value: member.id, label: `${member.name} (${member.role})` })),
-                                ]}
-                            />
-                        </FormField>
+                    <FormRow cols={1}>
                         <FormField label="Staff Status">
                             <FormSelect value={draft.staffStatus} onChange={e => patch('staffStatus', e.target.value as AdmissionFormDraft['staffStatus'])} options={[{ value: 'on-duty', label: 'On Duty' }, { value: 'off-duty', label: 'Off Duty' }, { value: 'on-leave', label: 'On Leave' }]} />
                         </FormField>

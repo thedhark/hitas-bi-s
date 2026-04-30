@@ -1,0 +1,6 @@
+{
+  "expiryWindows": {
+    "soonDays": 30,
+    "warningDays": 90
+  }
+}

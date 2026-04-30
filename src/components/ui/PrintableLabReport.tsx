@@ -87,7 +87,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
     }, [autoPrint]);
 
     return (
-        <div className="printable-lab-report bg-white p-[0.65in] font-sans text-slate-800 leading-relaxed shadow-lg print:shadow-none mx-auto max-w-[8.5in] border border-slate-100 print:border-none min-h-[11in]">
+        <div data-orientation="portrait" className="print-page printable-lab-report border border-slate-100 bg-white p-[0.65in] font-sans leading-relaxed text-slate-800 shadow-lg">
             <header className="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-6">
                 <div className="flex gap-4 items-start">
                     <div className="w-14 h-14 bg-slate-900 rounded-xl flex items-center justify-center shrink-0">
@@ -114,7 +114,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
                 </div>
             </header>
 
-            <section className="grid grid-cols-2 gap-4 mb-6 text-xs">
+            <section className="print-avoid-break mb-6 grid grid-cols-2 gap-4 text-xs">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] mb-3">Patient Information</h2>
                     <p className="text-base font-black text-slate-900">{patientName}</p>
@@ -150,7 +150,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
                 </div>
 
                 {rows.length > 0 ? (
-                    <table className="w-full border-collapse text-[11px]">
+                    <table className="print-table w-full text-[11px]">
                         <thead>
                             <tr className="bg-slate-900 text-white uppercase tracking-widest">
                                 <th className="px-3 py-2 text-left w-[28%]">Parameter</th>
@@ -182,7 +182,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
                 )}
 
                 {structured?.interpretation && rows.length > 0 && (
-                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="print-avoid-break mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                         <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] mb-2">Interpretation / Remarks</h3>
                         <p className="whitespace-pre-wrap text-xs text-slate-700">{structured.interpretation}</p>
                     </div>
@@ -190,7 +190,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
             </section>
 
             {templateSnapshot.length > 0 && (
-                <section className="mb-6">
+                <section className="print-avoid-break mb-6">
                     <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] mb-2">Template Snapshot Used</h2>
                     <div className="grid grid-cols-1 gap-2">
                         {templateSnapshot.map((section, index) => (
@@ -200,7 +200,7 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
                 </section>
             )}
 
-            <footer className="mt-8 pt-5 border-t border-slate-200 grid grid-cols-3 gap-6 text-xs">
+            <footer className="print-avoid-break mt-8 grid grid-cols-3 gap-6 border-t border-slate-200 pt-5 text-xs">
                 <div>
                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Collected</p>
                     <p className="mt-1 font-bold text-slate-800">{order.sampleCollectedBy || '-'}</p>
@@ -220,20 +220,6 @@ export default function PrintableLabReport({ order, patient, doctorName, autoPri
                     This is a computer-generated lab report. Printed on: {new Date().toLocaleString()}
                 </div>
             </footer>
-
-            <style>{`
-                @media print {
-                    body { margin: 0; padding: 0; background: white; }
-                    .printable-lab-report {
-                        width: 100%;
-                        min-height: 100vh;
-                        margin: 0;
-                        padding: 0.45in;
-                        border: none !important;
-                        box-shadow: none !important;
-                    }
-                }
-            `}</style>
         </div>
     );
 }

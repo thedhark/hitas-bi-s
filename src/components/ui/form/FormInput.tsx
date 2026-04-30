@@ -1,4 +1,5 @@
 import { type ChangeEvent, type InputHTMLAttributes, forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import FormCustomSelect from './FormCustomSelect';
 import { formControlStyles } from './formControlStyles';
 
 interface FormInputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -6,48 +7,39 @@ interface FormInputProps extends InputHTMLAttributes<HTMLInputElement> {
     icon?: string;
 }
 
-const PICKER_TYPES = new Set(['date', 'time', 'datetime-local']);
+const MANUAL_DATE_TYPES = new Set(['date', 'datetime-local']);
+const DATE_SLASH_PATTERN = /^\d{2}\/\d{2}\/\d{4}$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-const formatPickerLabel = (type: string, raw: string) => {
-    if (!raw) {
-        if (type === 'time') return 'Select time';
-        if (type === 'datetime-local') return 'Select date and time';
-        return 'Select date';
-    }
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, index) => {
+    const value = String(index).padStart(2, '0');
+    return { value, label: value };
+});
 
-    if (type === 'time') {
-        const [hours, minutes] = raw.split(':');
-        if (hours === undefined || minutes === undefined) return raw;
-        const date = new Date();
-        date.setHours(Number(hours), Number(minutes), 0, 0);
-        if (Number.isNaN(date.getTime())) return raw;
-        return date.toLocaleTimeString('en-IN', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-        });
-    }
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, index) => {
+    const value = String(index).padStart(2, '0');
+    return { value, label: value };
+});
 
-    if (type === 'datetime-local') {
-        const date = new Date(raw);
-        if (Number.isNaN(date.getTime())) return raw;
-        return date.toLocaleString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-        });
-    }
+const getTimeParts = (raw: string) => {
+    const [hour = '', minute = ''] = raw.split(':');
+    return {
+        hour: /^\d{1,2}$/.test(hour) ? hour.padStart(2, '0') : '',
+        minute: /^\d{1,2}$/.test(minute) ? minute.padStart(2, '0') : ''
+    };
+};
 
-    const date = new Date(`${raw}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return raw;
-    return date.toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-    });
+const toSlashDate = (raw: string) => {
+    if (!raw) return '';
+    if (!ISO_DATE_PATTERN.test(raw)) return raw;
+    const [year, month, day] = raw.split('-');
+    return `${month}/${day}/${year}`;
+};
+
+const toIsoDate = (raw: string) => {
+    if (!DATE_SLASH_PATTERN.test(raw)) return raw;
+    const [month, day, year] = raw.split('/');
+    return `${year}-${month}-${day}`;
 };
 
 const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
@@ -56,30 +48,25 @@ const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         const base = `${formControlStyles.fieldBase} ${formControlStyles.fieldFocus}`;
         const errorStyle = error ? formControlStyles.fieldError : '';
         const type = String(props.type || '');
-        const { onClick, onChange, value, defaultValue, disabled, readOnly, ...restProps } = props;
-        const isPickerInput = PICKER_TYPES.has(type);
-        const pickerIcon = type === 'time' ? 'schedule' : 'calendar_today';
+        const { type: _type, onClick, onChange, value, defaultValue, disabled, readOnly, ...restProps } = props;
+        const isTimeInput = type === 'time';
+        const isManualDateInput = MANUAL_DATE_TYPES.has(type);
         const padding = icon ? 'pl-9' : 'pl-3';
-        const rightPadding = isPickerInput ? 'pr-11' : 'pr-3';
+        const rightPadding = 'pr-3';
         const isControlled = value !== undefined;
         const [pickerValue, setPickerValue] = useState(String(value ?? defaultValue ?? ''));
+        const [manualDateValue, setManualDateValue] = useState(toSlashDate(String(value ?? defaultValue ?? '')));
+        const timeParts = useMemo(() => getTimeParts(pickerValue), [pickerValue]);
 
         useEffect(() => {
             if (isControlled) {
                 setPickerValue(String(value ?? ''));
+                if (type === 'date') {
+                    setManualDateValue(toSlashDate(String(value ?? '')));
+                }
             }
-        }, [isControlled, value]);
+        }, [isControlled, type, value]);
 
-        const openNativePicker = (el: HTMLInputElement) => {
-            if (!isPickerInput || disabled || readOnly) return;
-            try {
-                const pickerInput = el as HTMLInputElement & { showPicker?: () => void };
-                pickerInput.showPicker?.();
-            } catch {
-                // Some browsers may block showPicker; fallback is native focus behavior.
-            }
-            el.focus();
-        };
         const setRefs = (node: HTMLInputElement | null) => {
             inputRef.current = node;
             if (typeof ref === 'function') {
@@ -91,72 +78,61 @@ const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
             }
         };
 
-        const pickerLabel = useMemo(
-            () => formatPickerLabel(type, pickerValue),
-            [pickerValue, type]
-        );
+        if (isTimeInput) {
+            const handleTimeChange = (part: 'hour' | 'minute', nextPartValue: string) => {
+                const nextHour = part === 'hour' ? nextPartValue : (timeParts.hour || '00');
+                const nextMinute = part === 'minute' ? nextPartValue : (timeParts.minute || '00');
+                const nextValue = `${nextHour}:${nextMinute}`;
 
-        if (isPickerInput) {
-            const handlePickerChange = (e: ChangeEvent<HTMLInputElement>) => {
                 if (!isControlled) {
-                    setPickerValue(e.target.value);
+                    setPickerValue(nextValue);
                 }
-                onChange?.(e);
+                const syntheticEvent = {
+                    target: { value: nextValue, name: restProps.name, id: restProps.id },
+                    currentTarget: { value: nextValue, name: restProps.name, id: restProps.id }
+                } as unknown as ChangeEvent<HTMLInputElement>;
+                onChange?.(syntheticEvent);
             };
 
-            const pickerBase = `${formControlStyles.fieldBase} ${disabled ? formControlStyles.fieldDisabled : ''}`;
-            const pickerState = error ? formControlStyles.fieldError : formControlStyles.fieldHover;
-            const pickerClasses = `${pickerBase} ${pickerState} ${readOnly ? 'cursor-default' : disabled ? '' : 'cursor-pointer'} ${className}`;
-            const accentTone = error
-                ? 'bg-red-100 text-red-500'
-                : type === 'time'
-                    ? 'bg-primary/10 text-primary'
-                    : 'bg-slate-100 text-slate-500';
-            const affordanceTone = error ? 'text-red-400' : isControlled || pickerValue ? 'text-slate-500' : 'text-slate-400';
-
             return (
-                <div className="relative">
-                    <div
-                        className={`${pickerClasses} flex items-center gap-3 px-3 pr-11`}
-                        onMouseDown={(e) => {
-                            if (disabled || readOnly) return;
-                            e.preventDefault();
-                            if (inputRef.current) openNativePicker(inputRef.current);
-                        }}
-                    >
-                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accentTone}`}>
-                            <span className="material-icons-outlined text-[18px]">
-                                {icon || pickerIcon}
-                            </span>
-                        </span>
-                        <span className={`truncate text-[15px] font-medium ${pickerValue ? 'text-slate-800' : 'text-slate-400'}`}>
-                            {pickerLabel}
-                        </span>
-                        <span className="absolute inset-y-0 right-3 flex items-center">
-                            <span className={`material-icons-outlined text-[18px] ${affordanceTone}`}>
-                                expand_more
-                            </span>
-                        </span>
-                    </div>
+                <div className={`relative grid grid-cols-[1fr_1fr] gap-2 ${className}`}>
+                    <FormCustomSelect
+                        options={HOUR_OPTIONS}
+                        value={timeParts.hour}
+                        onChange={(nextHour) => handleTimeChange('hour', nextHour)}
+                        placeholder="HH"
+                        error={error}
+                        disabled={disabled || readOnly}
+                        searchable={false}
+                        icon={icon || 'schedule'}
+                    />
+                    <FormCustomSelect
+                        options={MINUTE_OPTIONS}
+                        value={timeParts.minute}
+                        onChange={(nextMinute) => handleTimeChange('minute', nextMinute)}
+                        placeholder="MM"
+                        error={error}
+                        disabled={disabled || readOnly}
+                        searchable={false}
+                    />
                     <input
                         ref={setRefs}
-                        type={type}
+                        type="hidden"
                         value={isControlled ? String(value ?? '') : undefined}
                         defaultValue={isControlled ? undefined : defaultValue}
                         disabled={disabled}
-                        readOnly={readOnly}
+                        readOnly
                         aria-invalid={error || undefined}
-                        className={`absolute inset-0 z-10 opacity-0 ${disabled ? 'cursor-not-allowed' : readOnly ? 'cursor-default' : 'cursor-pointer'} ${className}`}
                         {...restProps}
-                        onClick={(e) => {
-                            onClick?.(e);
-                            if (inputRef.current) openNativePicker(inputRef.current);
-                        }}
-                        onChange={handlePickerChange}
                     />
                 </div>
             );
         }
+
+        const renderedType = isManualDateInput ? 'text' : type;
+        const manualPlaceholder =
+            props.placeholder ?? (type === 'datetime-local' ? 'MM/DD/YYYY HH:mm' : type === 'date' ? 'MM/DD/YYYY' : undefined);
+        const renderedValue = type === 'date' ? manualDateValue : value;
 
         return (
             <div className="relative">
@@ -169,14 +145,30 @@ const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
                     ref={setRefs}
                     className={`${base} ${errorStyle} ${padding} ${rightPadding} ${className}`}
                     {...restProps}
-                    value={value}
+                    type={renderedType}
+                    value={renderedValue}
                     defaultValue={defaultValue}
                     disabled={disabled}
                     readOnly={readOnly}
+                    placeholder={manualPlaceholder}
                     onClick={(e) => {
                         onClick?.(e);
                     }}
-                    onChange={onChange}
+                    onChange={(e) => {
+                        if (type !== 'date') {
+                            onChange?.(e);
+                            return;
+                        }
+
+                        const nextDisplayValue = e.target.value;
+                        setManualDateValue(nextDisplayValue);
+                        const syntheticEvent = {
+                            ...e,
+                            target: { ...e.target, value: toIsoDate(nextDisplayValue) },
+                            currentTarget: { ...e.currentTarget, value: toIsoDate(nextDisplayValue) }
+                        } as ChangeEvent<HTMLInputElement>;
+                        onChange?.(syntheticEvent);
+                    }}
                 />
             </div>
         );

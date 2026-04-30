@@ -1,9 +1,9 @@
 import { createContext, useContext, useReducer, useEffect, useState, ReactNode } from 'react';
 import { buildDefaultTemplates, type SurgeryTemplate } from '../data/surgeryTemplateCatalog';
 import { buildDefaultLabTemplates, type LabTemplate } from '../data/labTemplateCatalog';
-import { DEMO_AUTH_ENABLED } from '../config/env';
 import { getBootstrapState } from '../utils/api';
 import { DEFAULT_CONSULTATION_TARIFFS } from '../utils/consultationTariffs';
+import { mergeLabTemplatesWithCatalog, syncTariffItemsWithLabTemplates } from '../utils/labTemplateSync';
 
 // ─── Types ───────────────────────────────────────────────
 export interface StaffMember {
@@ -58,6 +58,7 @@ export interface StaffDocument {
     sizeLabel: string;
     mimeType?: string;
     fileDataUrl?: string;
+    fileUrl?: string;
     uploadedOn: string;
 }
 
@@ -195,6 +196,7 @@ export interface PatientUploadedDocument {
     sizeLabel: string;
     mimeType?: string;
     fileDataUrl?: string;
+    fileUrl?: string;
     uploadedOn: string;
     notes?: string;
 }
@@ -469,16 +471,6 @@ export interface Surgery {
     bed?: string;
 }
 
-export interface InternalExpense {
-    id: string;
-    date: string;
-    description: string;
-    amount: number;
-    category: 'Salaries' | 'Rent' | 'Utilities' | 'Maintenance' | 'Supplies' | 'Other';
-    paymentMethod: string;
-    status: 'paid' | 'pending';
-}
-
 export interface HospitalTask {
     id: string;
     staffId: string;
@@ -548,7 +540,7 @@ export interface UnbilledCharge {
 
 export type PermissionLevel = 'none' | 'view' | 'order' | 'edit' | 'full';
 
-export type BusinessVertical = 'healthcare' | 'inventory' | 'hospitality' | 'finance';
+export type BusinessVertical = 'healthcare' | 'inventory' | 'hospitality';
 export type HealthcareProduct = 'hospital' | 'pharmacy' | 'labs-diagnostics';
 
 export interface WorkspaceSubscription {
@@ -586,7 +578,7 @@ export interface AdminUser {
     email: string;
     password?: string;
     staffId?: string; // Linked to Staff Member
-    role: 'App Super Admin' | 'Super Admin' | 'Admin' | 'Clinical' | 'Maintenance' | 'Human Resources' | 'Finance' | 'Chief Medical Officer' | 'IT Manager' | 'HR Manager' | 'Finance Manager' | 'Finance Executive' | 'Senior Consultant' | 'Doctor' | 'Senior Doctor' | 'Junior Doctor' | 'Head Nurse' | 'Nurse' | 'Pharmacist' | 'Lab Technician' | 'Receptionist' | 'Ward In-charge' | 'Front Desk' | 'Biomedical Engineer';
+    role: 'App Super Admin' | 'Super Admin' | 'Admin' | 'Consultancy' | 'Nursing' | 'Pharmacy' | 'Lab' | 'Clinical' | 'Maintenance' | 'Human Resources' | 'Chief Medical Officer' | 'IT Manager' | 'HR Manager' | 'Senior Consultant' | 'Doctor' | 'Senior Doctor' | 'Junior Doctor' | 'Head Nurse' | 'Nurse' | 'Pharmacist' | 'Lab Technician' | 'Receptionist' | 'Ward In-charge' | 'Front Desk' | 'Biomedical Engineer';
     status: 'active' | 'inactive' | 'archived';
     joinDate: string;
     avatar?: string;
@@ -597,6 +589,10 @@ export interface AdminUser {
     passwordSetRequired?: boolean;
     moduleRights?: Partial<ModulePermissions>; // Super Admin custom overrides
     isPlatformAdmin?: boolean;
+    tenantId?: string;
+    tenantName?: string;
+    tenantCode?: string;
+    tenantStatus?: 'active' | 'suspended' | 'deleted';
 }
 
 export interface AccessRequest {
@@ -723,6 +719,9 @@ export interface TariffItem {
     reportingUnit?: string;
     referenceRange?: string;
     referenceRanges?: Array<{ gender: 'All' | 'Male' | 'Female' | 'Pediatric' | 'Neonate'; minAge?: number; maxAge?: number; range?: string }>;
+    linkedTemplateId?: string;
+    linkedTemplateName?: string;
+    linkedTemplateVersion?: number;
     priceCash?: number;
     packagePrice?: number;
     discountPercent?: number;
@@ -749,45 +748,129 @@ export interface Department {
     color?: string;
 }
 
-export const DEFAULT_DEPARTMENTS: Department[] = [
-    { id: 'SR-DEPT-001', name: 'Pediatrics', type: 'Clinical', floor: 'OPD Wing', phoneExt: '101', status: 'Active', color: '#10B981' },
-    { id: 'SR-DEPT-002', name: 'General Medicine', type: 'Clinical', floor: 'OPD Wing', phoneExt: '102', status: 'Active', color: '#3B82F6' },
-    { id: 'SR-DEPT-003', name: 'Obstetrics & Gynecology', type: 'Clinical', floor: 'Women Care', phoneExt: '103', status: 'Active', color: '#E91E6D' },
-    { id: 'SR-DEPT-004', name: 'Emergency', type: 'Clinical', floor: 'Ground Floor', phoneExt: '104', status: 'Active', color: '#EF4444' },
-    { id: 'SR-DEPT-005', name: 'ICU', type: 'Clinical', floor: 'Critical Care', phoneExt: '105', status: 'Active', color: '#6366F1' },
-    { id: 'SR-DEPT-006', name: 'Surgery', type: 'Clinical', floor: 'OT Block', phoneExt: '106', status: 'Active', color: '#0EA5E9' },
-    { id: 'SR-DEPT-007', name: 'Laboratory', type: 'Support', floor: 'Diagnostics', phoneExt: '107', status: 'Active', color: '#14B8A6' },
-    { id: 'SR-DEPT-008', name: 'Pharmacy', type: 'Support', floor: 'Ground Floor', phoneExt: '108', status: 'Active', color: '#F59E0B' },
-    { id: 'SR-DEPT-009', name: 'Human Resources', type: 'Administrative', floor: 'Admin Block', phoneExt: '201', status: 'Active', color: '#64748B' },
-    { id: 'SR-DEPT-010', name: 'Finance', type: 'Administrative', floor: 'Admin Block', phoneExt: '202', status: 'Active', color: '#22C55E' },
-    { id: 'SR-DEPT-011', name: 'Maintenance', type: 'Support', floor: 'Services Block', phoneExt: '301', status: 'Active', color: '#F97316' },
+export const DEFAULT_CLINICAL_DEPARTMENTS: Department[] = [
+    { id: 'SR-DEPT-001', name: 'General Medicine', type: 'Clinical', floor: 'OPD Wing', phoneExt: '101', status: 'Active', color: '#3B82F6' },
+    { id: 'SR-DEPT-002', name: 'Pediatrics', type: 'Clinical', floor: 'Pediatric Wing', phoneExt: '102', status: 'Active', color: '#10B981' },
+    { id: 'SR-DEPT-003', name: 'Neonatology', type: 'Clinical', floor: 'NICU', phoneExt: '103', status: 'Active', color: '#06B6D4' },
+    { id: 'SR-DEPT-004', name: 'Obstetrics and Gynecology', type: 'Clinical', floor: 'Women Care', phoneExt: '104', status: 'Active', color: '#E91E6D' },
+    { id: 'SR-DEPT-005', name: 'Dermatology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '105', status: 'Active', color: '#EC4899' },
+    { id: 'SR-DEPT-006', name: 'ENT', type: 'Clinical', floor: 'OPD Wing', phoneExt: '106', status: 'Active', color: '#F97316' },
+    { id: 'SR-DEPT-007', name: 'Ophthalmology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '107', status: 'Active', color: '#6366F1' },
+    { id: 'SR-DEPT-008', name: 'Orthopedics', type: 'Clinical', floor: 'OPD Wing', phoneExt: '108', status: 'Active', color: '#0EA5E9' },
+    { id: 'SR-DEPT-009', name: 'General Surgery', type: 'Clinical', floor: 'OT Block', phoneExt: '109', status: 'Active', color: '#0284C7' },
+    { id: 'SR-DEPT-010', name: 'Anesthesia', type: 'Clinical', floor: 'OT Block', phoneExt: '110', status: 'Active', color: '#8B5CF6' },
+    { id: 'SR-DEPT-011', name: 'Emergency Medicine', type: 'Clinical', floor: 'Ground Floor', phoneExt: '111', status: 'Active', color: '#DC2626' },
+    { id: 'SR-DEPT-012', name: 'Critical Care and ICU', type: 'Clinical', floor: 'Critical Care', phoneExt: '112', status: 'Active', color: '#4F46E5' },
+    { id: 'SR-DEPT-013', name: 'Cardiology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '113', status: 'Active', color: '#EF4444' },
+    { id: 'SR-DEPT-014', name: 'Neurology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '114', status: 'Active', color: '#7C3AED' },
+    { id: 'SR-DEPT-015', name: 'Neurosurgery', type: 'Clinical', floor: 'Super Specialty', phoneExt: '115', status: 'Active', color: '#6D28D9' },
+    { id: 'SR-DEPT-016', name: 'Nephrology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '116', status: 'Active', color: '#0891B2' },
+    { id: 'SR-DEPT-017', name: 'Urology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '117', status: 'Active', color: '#2563EB' },
+    { id: 'SR-DEPT-018', name: 'Gastroenterology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '118', status: 'Active', color: '#65A30D' },
+    { id: 'SR-DEPT-019', name: 'Pulmonology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '119', status: 'Active', color: '#059669' },
+    { id: 'SR-DEPT-020', name: 'Endocrinology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '120', status: 'Active', color: '#D97706' },
+    { id: 'SR-DEPT-021', name: 'Diabetology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '121', status: 'Active', color: '#EA580C' },
+    { id: 'SR-DEPT-022', name: 'Oncology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '122', status: 'Active', color: '#BE123C' },
+    { id: 'SR-DEPT-023', name: 'Hematology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '123', status: 'Active', color: '#B91C1C' },
+    { id: 'SR-DEPT-024', name: 'Rheumatology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '124', status: 'Active', color: '#9333EA' },
+    { id: 'SR-DEPT-025', name: 'Psychiatry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '125', status: 'Active', color: '#64748B' },
+    { id: 'SR-DEPT-026', name: 'Dentistry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '126', status: 'Active', color: '#14B8A6' },
+    { id: 'SR-DEPT-027', name: 'Physiotherapy', type: 'Clinical', floor: 'Rehab Wing', phoneExt: '127', status: 'Active', color: '#22C55E' },
+    { id: 'SR-DEPT-028', name: 'Radiology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '128', status: 'Active', color: '#0F766E' },
+    { id: 'SR-DEPT-029', name: 'Pathology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '129', status: 'Active', color: '#F59E0B' },
+    { id: 'SR-DEPT-030', name: 'Duty Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '130', status: 'Active', color: '#475569' },
+    { id: 'SR-DEPT-031', name: 'PG Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '131', status: 'Active', color: '#1D4ED8' },
+    { id: 'SR-DEPT-032', name: 'Nursing Services', type: 'Clinical', floor: 'Clinical Services', phoneExt: '132', status: 'Active', color: '#16A34A' },
 ];
 
+export const DEFAULT_DEPARTMENTS: Department[] = [
+    ...DEFAULT_CLINICAL_DEPARTMENTS,
+    { id: 'SR-DEPT-033', name: 'Laboratory', type: 'Support', floor: 'Diagnostics', phoneExt: '201', status: 'Active', color: '#14B8A6' },
+    { id: 'SR-DEPT-034', name: 'Pharmacy', type: 'Support', floor: 'Ground Floor', phoneExt: '202', status: 'Active', color: '#F59E0B' },
+    { id: 'SR-DEPT-035', name: 'Blood Bank', type: 'Support', floor: 'Diagnostics', phoneExt: '203', status: 'Active', color: '#DC2626' },
+    { id: 'SR-DEPT-036', name: 'Operation Theatre', type: 'Support', floor: 'OT Block', phoneExt: '204', status: 'Active', color: '#7C3AED' },
+    { id: 'SR-DEPT-037', name: 'CSSD', type: 'Support', floor: 'Services Block', phoneExt: '205', status: 'Active', color: '#64748B' },
+    { id: 'SR-DEPT-038', name: 'Biomedical Engineering', type: 'Support', floor: 'Services Block', phoneExt: '206', status: 'Active', color: '#475569' },
+    { id: 'SR-DEPT-039', name: 'Human Resources', type: 'Administrative', floor: 'Admin Block', phoneExt: '301', status: 'Active', color: '#64748B' },
+    { id: 'SR-DEPT-040', name: 'Administration', type: 'Administrative', floor: 'Admin Block', phoneExt: '302', status: 'Active', color: '#2563EB' },
+    { id: 'SR-DEPT-041', name: 'Billing and Accounts', type: 'Administrative', floor: 'Admin Block', phoneExt: '303', status: 'Active', color: '#16A34A' },
+    { id: 'SR-DEPT-042', name: 'Front Office', type: 'Administrative', floor: 'Ground Floor', phoneExt: '304', status: 'Active', color: '#0EA5E9' },
+    { id: 'SR-DEPT-043', name: 'Medical Records', type: 'Administrative', floor: 'Admin Block', phoneExt: '305', status: 'Active', color: '#9333EA' },
+    { id: 'SR-DEPT-044', name: 'Maintenance', type: 'Support', floor: 'Services Block', phoneExt: '401', status: 'Active', color: '#F97316' },
+    { id: 'SR-DEPT-045', name: 'Housekeeping', type: 'Support', floor: 'Services Block', phoneExt: '402', status: 'Active', color: '#22C55E' },
+    { id: 'SR-DEPT-046', name: 'Security', type: 'Support', floor: 'Ground Floor', phoneExt: '403', status: 'Active', color: '#111827' },
+];
+
+const APP_SUPER_ADMIN_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'full', reports: 'full' };
+const FULL_ACCESS_PERMISSIONS: ModulePermissions = { dashboard: 'full', patients: 'full', appointments: 'full', billing: 'full', gstBilling: 'full', pharmacy: 'full', services: 'full', labs: 'full', beds: 'full', surgeries: 'full', hr: 'full', settings: 'full', reports: 'full' };
+const CONSULTANCY_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' };
+const NURSING_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'edit', appointments: 'view', billing: 'none', gstBilling: 'none', pharmacy: 'view', services: 'view', labs: 'view', beds: 'edit', surgeries: 'view', hr: 'none', settings: 'none', reports: 'none' };
+const PHARMACY_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'view', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'full', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' };
+const LAB_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'view', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'full', labs: 'full', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' };
+const FRONT_DESK_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'edit', gstBilling: 'edit', pharmacy: 'none', services: 'view', labs: 'view', beds: 'view', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' };
+const HR_PERMISSIONS: ModulePermissions = { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'full', settings: 'view', reports: 'view' };
+const MAINTENANCE_PERMISSIONS: ModulePermissions = { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'view', labs: 'view', beds: 'edit', surgeries: 'none', hr: 'none', settings: 'none', reports: 'view' };
+
+export const CORE_PERMISSION_ROLES: AdminUser['role'][] = [
+    'Super Admin',
+    'Admin',
+    'Consultancy',
+    'Nursing',
+    'Pharmacy',
+    'Lab',
+    'Front Desk',
+    'Human Resources',
+    'Maintenance',
+];
+
+export const ROLE_PERMISSION_PROFILE: Partial<Record<AdminUser['role'], AdminUser['role']>> = {
+    'Chief Medical Officer': 'Consultancy',
+    'Senior Consultant': 'Consultancy',
+    'Doctor': 'Consultancy',
+    'Senior Doctor': 'Consultancy',
+    'Junior Doctor': 'Consultancy',
+    'Clinical': 'Consultancy',
+    'Head Nurse': 'Nursing',
+    'Nurse': 'Nursing',
+    'Ward In-charge': 'Nursing',
+    'Pharmacist': 'Pharmacy',
+    'Lab Technician': 'Lab',
+    'Receptionist': 'Front Desk',
+    'HR Manager': 'Human Resources',
+    'Biomedical Engineer': 'Maintenance',
+};
+
+export const resolvePermissionProfile = (role?: AdminUser['role'] | string): AdminUser['role'] => {
+    const normalized = String(role || 'Front Desk') as AdminUser['role'];
+    return ROLE_PERMISSION_PROFILE[normalized] || normalized;
+};
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<AdminUser['role'], ModulePermissions> = {
-    'App Super Admin': { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'full', reports: 'full' },
-    'Super Admin': { dashboard: 'full', patients: 'full', appointments: 'full', billing: 'full', gstBilling: 'full', pharmacy: 'full', services: 'full', labs: 'full', beds: 'full', surgeries: 'full', hr: 'full', settings: 'full', reports: 'full' },
-    'Admin': { dashboard: 'full', patients: 'full', appointments: 'full', billing: 'full', gstBilling: 'full', pharmacy: 'full', services: 'full', labs: 'full', beds: 'full', surgeries: 'full', hr: 'full', settings: 'full', reports: 'full' },
-    'Chief Medical Officer': { dashboard: 'view', patients: 'view', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'view', labs: 'view', beds: 'view', surgeries: 'full', hr: 'none', settings: 'none', reports: 'view' },
-    'IT Manager': { dashboard: 'edit', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'full', reports: 'view' },
-    'HR Manager': { dashboard: 'edit', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'full', settings: 'full', reports: 'view' },
-    'Finance Manager': { dashboard: 'full', patients: 'none', appointments: 'none', billing: 'full', gstBilling: 'full', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'full' },
-    'Finance Executive': { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'edit', gstBilling: 'edit', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'view' },
-    'Senior Consultant': { dashboard: 'view', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' },
-    'Doctor': { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' },
-    'Senior Doctor': { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' },
-    'Junior Doctor': { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'view', labs: 'view', beds: 'view', surgeries: 'none', hr: 'none', settings: 'none', reports: 'view' },
-    'Head Nurse': { dashboard: 'none', patients: 'edit', appointments: 'view', billing: 'none', gstBilling: 'none', pharmacy: 'view', services: 'view', labs: 'view', beds: 'full', surgeries: 'edit', hr: 'none', settings: 'none', reports: 'none' },
-    'Nurse': { dashboard: 'none', patients: 'edit', appointments: 'view', billing: 'none', gstBilling: 'none', pharmacy: 'view', services: 'view', labs: 'view', beds: 'edit', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Pharmacist': { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'full', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Lab Technician': { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'full', labs: 'full', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Receptionist': { dashboard: 'none', patients: 'view', appointments: 'edit', billing: 'view', gstBilling: 'view', pharmacy: 'none', services: 'view', labs: 'view', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Ward In-charge': { dashboard: 'none', patients: 'view', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'edit', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Front Desk': { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'edit', gstBilling: 'edit', pharmacy: 'none', services: 'none', labs: 'none', beds: 'view', surgeries: 'none', hr: 'none', settings: 'none', reports: 'none' },
-    'Biomedical Engineer': { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'view', labs: 'view', beds: 'view', surgeries: 'none', hr: 'none', settings: 'none', reports: 'view' },
-    'Clinical': { dashboard: 'view', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' },
-    'Maintenance': { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'view', labs: 'view', beds: 'edit', surgeries: 'none', hr: 'none', settings: 'none', reports: 'view' },
-    'Human Resources': { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'full', settings: 'view', reports: 'view' },
-    'Finance': { dashboard: 'view', patients: 'none', appointments: 'none', billing: 'full', gstBilling: 'full', pharmacy: 'view', services: 'view', labs: 'view', beds: 'none', surgeries: 'none', hr: 'none', settings: 'none', reports: 'full' },
+    'App Super Admin': APP_SUPER_ADMIN_PERMISSIONS,
+    'Super Admin': FULL_ACCESS_PERMISSIONS,
+    'Admin': FULL_ACCESS_PERMISSIONS,
+    'Consultancy': CONSULTANCY_PERMISSIONS,
+    'Nursing': NURSING_PERMISSIONS,
+    'Pharmacy': PHARMACY_PERMISSIONS,
+    'Lab': LAB_PERMISSIONS,
+    'Front Desk': FRONT_DESK_PERMISSIONS,
+    'Human Resources': HR_PERMISSIONS,
+    'Maintenance': MAINTENANCE_PERMISSIONS,
+    'Chief Medical Officer': CONSULTANCY_PERMISSIONS,
+    'IT Manager': FULL_ACCESS_PERMISSIONS,
+    'HR Manager': HR_PERMISSIONS,
+    'Senior Consultant': CONSULTANCY_PERMISSIONS,
+    'Doctor': CONSULTANCY_PERMISSIONS,
+    'Senior Doctor': CONSULTANCY_PERMISSIONS,
+    'Junior Doctor': CONSULTANCY_PERMISSIONS,
+    'Head Nurse': NURSING_PERMISSIONS,
+    'Nurse': NURSING_PERMISSIONS,
+    'Pharmacist': PHARMACY_PERMISSIONS,
+    'Lab Technician': LAB_PERMISSIONS,
+    'Receptionist': FRONT_DESK_PERMISSIONS,
+    'Ward In-charge': NURSING_PERMISSIONS,
+    'Biomedical Engineer': MAINTENANCE_PERMISSIONS,
+    'Clinical': CONSULTANCY_PERMISSIONS,
 };
 
 export interface AppState {
@@ -814,7 +897,6 @@ export interface AppState {
     invoices: Invoice[];
     surgeries: Surgery[];
     unbilledCharges: UnbilledCharge[];
-    internalExpenses: InternalExpense[];
     ledgerTransactions: LedgerTransaction[];
     hospitalAssets: Asset[];
     tasks: HospitalTask[];
@@ -906,9 +988,6 @@ type Action =
     | { type: 'UPDATE_UNBILLED_CHARGE'; payload: { id: string; status: UnbilledCharge['status'] } }
     | { type: 'SETTLE_UNBILLED_CHARGES'; payload: string[] }
     | { type: 'REMOVE_UNBILLED_CHARGE'; payload: { id?: string; sourceId?: string } }
-    | { type: 'ADD_INTERNAL_EXPENSE'; payload: InternalExpense }
-    | { type: 'UPDATE_INTERNAL_EXPENSE'; payload: InternalExpense }
-    | { type: 'DELETE_INTERNAL_EXPENSE'; payload: string }
     | { type: 'ADD_LEDGER_TRANSACTION'; payload: LedgerTransaction }
     | { type: 'ADD_TASK'; payload: HospitalTask }
     | { type: 'UPDATE_TASK'; payload: HospitalTask }
@@ -1002,6 +1081,22 @@ const syncWardBedsWithPatients = (state: AppState): AppState => {
 };
 
 export function normalizeStateShape(rawState: Partial<AppState>): AppState {
+    const currentUser = (rawState.currentUser || null) as AdminUser | null;
+    const rawHospitalConfig = rawState.hospitalConfig && typeof rawState.hospitalConfig === 'object'
+        ? rawState.hospitalConfig
+        : {};
+    const shouldUseTenantNameFallback = !String((rawHospitalConfig as Partial<HospitalConfig>).name || '').trim();
+    const shouldUseTenantCodeFallback = !String((rawHospitalConfig as Partial<HospitalConfig>).hospitalCode || '').trim();
+    const hospitalConfigFromTenantContext = {
+        ...(rawHospitalConfig || {}),
+        ...(shouldUseTenantNameFallback && String(currentUser?.tenantName || '').trim()
+            ? { name: String(currentUser?.tenantName || '').trim() }
+            : {}),
+        ...(shouldUseTenantCodeFallback && String(currentUser?.tenantCode || '').trim()
+            ? { hospitalCode: String(currentUser?.tenantCode || '').trim() }
+            : {}),
+    };
+
     const merged = {
         ...defaultState,
         ...rawState,
@@ -1011,7 +1106,7 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
         },
         hospitalConfig: {
             ...defaultHospitalConfig,
-            ...(rawState.hospitalConfig || {}),
+            ...hospitalConfigFromTenantContext,
         },
         surgeryTemplateMeta: {
             ...defaultState.surgeryTemplateMeta,
@@ -1022,6 +1117,15 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
             ...(rawState.labTemplateMeta || {}),
         },
     } as AppState;
+
+    const normalizedLabTemplates = mergeLabTemplatesWithCatalog(
+        Array.isArray(merged.labTemplates) ? merged.labTemplates : defaultState.labTemplates
+    );
+
+    const normalizedTariffMaster = syncTariffItemsWithLabTemplates(
+        mergeDefaultConsultationTariffs(Array.isArray(merged.tariffMaster) ? merged.tariffMaster : defaultState.tariffMaster),
+        normalizedLabTemplates
+    );
 
     const normalized = {
         ...merged,
@@ -1045,7 +1149,6 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
         invoices: Array.isArray(merged.invoices) ? merged.invoices : defaultState.invoices,
         surgeries: Array.isArray(merged.surgeries) ? merged.surgeries : defaultState.surgeries,
         unbilledCharges: Array.isArray(merged.unbilledCharges) ? merged.unbilledCharges : defaultState.unbilledCharges,
-        internalExpenses: Array.isArray(merged.internalExpenses) ? merged.internalExpenses : defaultState.internalExpenses,
         ledgerTransactions: Array.isArray(merged.ledgerTransactions) ? merged.ledgerTransactions : defaultState.ledgerTransactions,
         hospitalAssets: Array.isArray(merged.hospitalAssets) ? merged.hospitalAssets : defaultState.hospitalAssets,
         tasks: Array.isArray(merged.tasks) ? merged.tasks : defaultState.tasks,
@@ -1053,9 +1156,9 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
         attendance: Array.isArray(merged.attendance) ? merged.attendance : defaultState.attendance,
         systemAlerts: Array.isArray(merged.systemAlerts) ? merged.systemAlerts : defaultState.systemAlerts,
         performanceTrendData: Array.isArray(merged.performanceTrendData) ? merged.performanceTrendData : defaultState.performanceTrendData,
-        tariffMaster: mergeDefaultConsultationTariffs(Array.isArray(merged.tariffMaster) ? merged.tariffMaster : defaultState.tariffMaster),
+        tariffMaster: normalizedTariffMaster,
         surgeryTemplates: Array.isArray(merged.surgeryTemplates) ? merged.surgeryTemplates : defaultState.surgeryTemplates,
-        labTemplates: Array.isArray(merged.labTemplates) ? merged.labTemplates : defaultState.labTemplates,
+        labTemplates: normalizedLabTemplates,
         staffDocuments: merged.staffDocuments && typeof merged.staffDocuments === 'object' ? merged.staffDocuments : defaultState.staffDocuments,
         salaryStructures: merged.salaryStructures && typeof merged.salaryStructures === 'object' ? merged.salaryStructures : defaultState.salaryStructures,
         globalPermissions: merged.globalPermissions && typeof merged.globalPermissions === 'object'
@@ -1097,7 +1200,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         case 'UPDATE_SUBSCRIPTION':
             return { ...state, subscription: action.payload };
         case 'LOGIN_USER':
-            return { ...state, currentUser: action.payload };
+            return normalizeStateShape({ ...state, currentUser: action.payload });
         case 'LOGOUT_USER':
             return { ...state, currentUser: null };
 
@@ -1271,24 +1374,6 @@ export function appReducer(state: AppState, action: Action): AppState {
                     action.payload.id ? c.id !== action.payload.id : c.sourceId !== action.payload.sourceId
                 )
             };
-        case 'ADD_INTERNAL_EXPENSE':
-            return state.internalExpenses.some(expense => expense.id === action.payload.id)
-                ? {
-                    ...state,
-                    internalExpenses: state.internalExpenses.map(expense =>
-                        expense.id === action.payload.id ? action.payload : expense
-                    )
-                }
-                : { ...state, internalExpenses: [action.payload, ...state.internalExpenses] };
-        case 'UPDATE_INTERNAL_EXPENSE':
-            return {
-                ...state,
-                internalExpenses: state.internalExpenses.map(expense =>
-                    expense.id === action.payload.id ? action.payload : expense
-                )
-            };
-        case 'DELETE_INTERNAL_EXPENSE':
-            return { ...state, internalExpenses: state.internalExpenses.filter(e => e.id !== action.payload) };
         case 'ADD_LEDGER_TRANSACTION':
             return { ...state, ledgerTransactions: [action.payload, ...state.ledgerTransactions] };
 
@@ -1589,7 +1674,10 @@ export function appReducer(state: AppState, action: Action): AppState {
 
         // State Loading
         case 'LOAD_STATE':
-            return normalizeStateShape(action.payload);
+            return normalizeStateShape({
+                ...action.payload,
+                currentUser: action.payload.currentUser ?? state.currentUser
+            });
 
         case 'UPDATE_GLOBAL_PERMISSIONS':
             return {
@@ -1744,16 +1832,6 @@ const defaultHospitalConfig: HospitalConfig = {
     contact: ''
 };
 
-const defaultAdmin: AdminUser = {
-    id: 'SR-ADMIN-001',
-    name: 'System Administrator',
-    email: 'demo.admin@local',
-    role: 'App Super Admin',
-    status: 'active',
-    joinDate: nowIso().slice(0, 10),
-    avatar: ''
-};
-
 const defaultState: AppState = syncWardBedsWithPatients({
     currentUser: null,
     subscription: defaultSubscription,
@@ -1763,7 +1841,7 @@ const defaultState: AppState = syncWardBedsWithPatients({
     patients: [],
     drugs: [],
     appointments: [],
-    admins: DEMO_AUTH_ENABLED ? [defaultAdmin] : [],
+    admins: [],
     accessRequests: [],
     userInvites: [],
     departments: DEFAULT_DEPARTMENTS,
@@ -1778,7 +1856,6 @@ const defaultState: AppState = syncWardBedsWithPatients({
     invoices: [],
     surgeries: [],
     unbilledCharges: [],
-    internalExpenses: [],
     ledgerTransactions: [],
     hospitalAssets: [],
     tasks: [],
@@ -1948,13 +2025,24 @@ export const genInvoiceId = (invoices: Invoice[] = [], hospitalCode: string = 'S
     return `INV${String(nextSequence).padStart(5, '0')}`;
 };
 
-export const genStaffNo = (existingStaff: StaffMember[] = [], hospitalCode: string = 'SR') =>
-    genBusinessCode(
-        existingStaff.map(member => member.staffNo || member.id),
-        'ST',
-        hospitalCode,
-        { digits: 5, period: 'year' }
-    );
+export const genStaffNo = (existingStaff: StaffMember[] = [], hospitalCode: string = 'SR') => {
+    void hospitalCode;
+    const matchingSequences = existingStaff
+        .map(member => String(member.staffNo || member.id || '').trim().toUpperCase())
+        .map(code => {
+            const compactMatch = code.match(/^ST(\d{5,6})$/);
+            if (compactMatch) return Number.parseInt(compactMatch[1], 10);
+
+            const legacyMatch = code.match(/(?:^|-)ST(?:-\d{4})?-(\d{1,6})$/);
+            if (legacyMatch) return Number.parseInt(legacyMatch[1], 10);
+
+            return null;
+        })
+        .filter((value): value is number => value !== null && Number.isFinite(value));
+
+    const nextSequence = Math.max(0, ...(matchingSequences.length ? matchingSequences : [0])) + 1;
+    return `ST${String(nextSequence).padStart(5, '0')}`;
+};
 
 export const getPatientByUHID = (state: AppState, uhid: string) => {
     return state.patients.find(p => p.uhid === uhid);

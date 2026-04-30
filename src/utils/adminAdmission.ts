@@ -1,32 +1,7 @@
+import { CORE_PERMISSION_ROLES } from '../context/dataStore';
 import type { AdminUser, StaffMember } from '../context/dataStore';
 
 export type AdmissionStep = 1 | 2 | 3;
-
-export const ALL_ADMIN_ROLES: AdminUser['role'][] = [
-    'Super Admin',
-    'Admin',
-    'Chief Medical Officer',
-    'IT Manager',
-    'HR Manager',
-    'Finance Manager',
-    'Finance Executive',
-    'Senior Consultant',
-    'Doctor',
-    'Senior Doctor',
-    'Junior Doctor',
-    'Head Nurse',
-    'Nurse',
-    'Pharmacist',
-    'Lab Technician',
-    'Receptionist',
-    'Ward In-charge',
-    'Front Desk',
-    'Biomedical Engineer',
-    'Clinical',
-    'Maintenance',
-    'Human Resources',
-    'Finance',
-];
 
 export interface AdmissionFormDraft {
     // Step 1: Identity
@@ -67,30 +42,9 @@ export interface AdmissionFormDraft {
     notes: string;
 }
 
-export const CLINICAL_ROLES: AdminUser['role'][] = [
-    'Clinical',
-    'Chief Medical Officer',
-    'Senior Consultant',
-    'Doctor',
-    'Senior Doctor',
-    'Junior Doctor',
-    'Head Nurse',
-    'Nurse',
-    'Lab Technician',
-];
-
-export const CORE_PERMISSION_ROLES: AdminUser['role'][] = [
-    'Super Admin',
-    'Admin',
-    'Clinical',
-    'Maintenance',
-    'Human Resources',
-    'Finance',
-];
-
 export const getAllowedCreatableRoles = (actorRole?: AdminUser['role']) => {
-    if (actorRole === 'Super Admin') return [...ALL_ADMIN_ROLES];
-    if (actorRole === 'Admin') return ALL_ADMIN_ROLES.filter(role => role !== 'Super Admin');
+    if (actorRole === 'Super Admin') return [...CORE_PERMISSION_ROLES];
+    if (actorRole === 'Admin') return CORE_PERMISSION_ROLES.filter(role => role !== 'Super Admin');
     return [] as AdminUser['role'][];
 };
 
@@ -178,6 +132,7 @@ export const validateAdmissionDraft = (
 
     // Step 3
     if (!draft.staffNo.trim()) putError(errors, 'staffNo', 'Staff number is required');
+    if (draft.staffNo.trim().length > 8) putError(errors, 'staffNo', 'Staff number must be 8 characters or fewer');
     if (ctx.existingStaffNumbers.some(code => code.trim().toLowerCase() === draft.staffNo.trim().toLowerCase())) {
         putError(errors, 'staffNo', 'Staff number already exists');
     }

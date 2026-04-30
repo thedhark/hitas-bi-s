@@ -130,6 +130,36 @@ body {
     color: var(--color-text-main);
 }
 
+.print-root {
+    width: 100%;
+    max-width: 210mm;
+    margin: 0 auto;
+}
+
+.print-page {
+    width: min(100%, 210mm);
+    min-height: 297mm;
+    margin: 0 auto;
+    background: #fff;
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+}
+
+.print-page,
+.print-page * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+}
+
+.print-page[data-orientation='landscape'] {
+    width: min(100%, 297mm);
+    min-height: 210mm;
+}
+
 #root {
     height: 100%;
     width: 100%;
@@ -144,6 +174,84 @@ html.dark body {
     --color-border-light: var(--color-border-dark);
     --color-text-main: var(--color-text-main-dark);
     --color-text-muted: var(--color-text-muted-dark);
+}
+
+@media print {
+    html,
+    body,
+    #root {
+        width: auto !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+
+    body {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body.print-preview-active * {
+        visibility: hidden !important;
+    }
+
+    body.print-preview-active .print-root,
+    body.print-preview-active .print-root * {
+        visibility: visible !important;
+    }
+
+    body.print-preview-active .print-root {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+    }
+
+    .print-hide {
+        display: none !important;
+    }
+
+    .print-shell {
+        overflow: visible !important;
+        padding: 0 !important;
+    }
+
+    .print-page {
+        width: 100% !important;
+        min-height: 0 !important;
+        margin: 0 auto !important;
+        border: none !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+    }
+
+    .print-table {
+        width: 100% !important;
+        border-collapse: collapse;
+    }
+
+    .print-table thead {
+        display: table-header-group;
+    }
+
+    .print-table tfoot {
+        display: table-footer-group;
+    }
+
+    .print-table tr,
+    .print-table td,
+    .print-table th,
+    .print-avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .print-force-break {
+        break-before: page;
+        page-break-before: always;
+    }
 }
 
 /* Scrollbar */

@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { useDataStore, genId, skipNextBackendStateSync, type UnbilledCharge, type Surgery as StoreSurgery } from '../context/dataStore';
+import { useDataStore, skipNextBackendStateSync, type UnbilledCharge, type Surgery as StoreSurgery } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
@@ -303,10 +303,8 @@ export default function SurgeriesPage() {
             p.name.toLowerCase() === normalizedPatient
         );
         const surgeonStaff = state.staff.find(member => member.name === resolvedSurgeon);
-        const surgeryId = genId('SURG', state.hospitalConfig?.hospitalCode || 'SR');
         try {
             const savedSurgery = await createSurgery({
-                id: surgeryId,
                 patientId: patient?.id,
                 patientUhid: patient?.uhid || resolvedPatientRef,
                 journeyId: patient?.journeyId,
@@ -333,10 +331,10 @@ export default function SurgeriesPage() {
                 journeyId: patient?.journeyId,
                 doctorId: surgeonStaff?.id,
                 date: resolvedDate,
-                description: `Surgery: ${resolvedProcedure} | Surgery ID: ${surgeryId}`,
+                description: `Surgery: ${resolvedProcedure} | Surgery ID: ${savedSurgery.id}`,
                 amount: surgFormCost || 0,
                 sourceType: 'surgery',
-                sourceId: surgeryId,
+                sourceId: savedSurgery.id,
                 status: 'pending'
             } as UnbilledCharge as unknown as Record<string, unknown>);
             skipNextBackendStateSync(2);

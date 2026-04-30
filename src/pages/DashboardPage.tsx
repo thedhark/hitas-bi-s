@@ -8,6 +8,7 @@ import { FormInput } from '../components/ui/form';
 import { useDataStore } from '../context/dataStore';
 import { getDashboardAnalytics } from '../utils/api';
 import { isLabOrderPending } from '../utils/labWorkflow';
+import { getDrugInventoryMeta } from '../utils/inventoryStatus';
 
 /**
  * Unified Dashboard Layout
@@ -20,7 +21,7 @@ import { isLabOrderPending } from '../utils/labWorkflow';
 
 export default function DashboardPage() {
   const { state } = useDataStore();
-  type RevenueRangeOption = 'Monthly' | 'Quarterly' | 'Yearly';
+  type RevenueRangeOption = 'Last 7 Days' | 'Monthly' | 'Quarterly' | 'Yearly';
   const [dashboardAnalytics, setDashboardAnalytics] = useState<null | {
     generatedAt: string;
     totals: {
@@ -57,9 +58,9 @@ export default function DashboardPage() {
   const [appliedCustomRanges, setAppliedCustomRanges] = useState<Record<string, DateRange | null>>({});
 
   const dateOptions = ['All', 'Today', 'Last 7 Days', 'Last 30 Days', 'Last 3 Months', 'Last 6 Months', 'Last 1 Year'];
-  const revenueDateOptions: RevenueRangeOption[] = ['Monthly', 'Quarterly', 'Yearly'];
+  const revenueDateOptions: RevenueRangeOption[] = ['Last 7 Days', 'Monthly', 'Quarterly', 'Yearly'];
   const INR_SYMBOL = '\u20B9';
-  const [selectedRevenueRange, setSelectedRevenueRange] = useState<RevenueRangeOption>('Monthly');
+  const [selectedRevenueRange, setSelectedRevenueRange] = useState<RevenueRangeOption>('Last 7 Days');
   const [isRevenueDateOpen, setIsRevenueDateOpen] = useState(false);
 
   useEffect(() => {
@@ -286,7 +287,10 @@ export default function DashboardPage() {
   const todayIso = toInputDate(new Date());
   const todayAppointments = state.appointments.filter(appointment => appointment.date === todayIso);
   const labPending = state.labOrders.filter(isLabOrderPending).length;
-  const pharmacyAlerts = state.drugs.filter(drug => drug.stock <= drug.reorderLevel).length;
+  const pharmacyAlerts = state.drugs.filter(drug => {
+    const meta = getDrugInventoryMeta(drug);
+    return meta.lowStock || meta.outOfStock || meta.expired || meta.expiringSoon;
+  }).length;
   const todayRevenue = state.invoices
     .filter(invoice => invoice.date === todayIso && invoice.status === 'settled')
     .reduce((sum, invoice) => sum + (invoice.total || 0), 0);
@@ -365,6 +369,20 @@ export default function DashboardPage() {
 
       return { label, title, segments };
     };
+
+    if (selectedRevenueRange === 'Last 7 Days') {
+      const start = addDays(today, -6);
+      return Array.from({ length: 7 }, (_, index) => {
+        const bucketStart = addDays(start, index);
+        const bucketEnd = addDays(bucketStart, 1);
+        return makeBucket(
+          bucketStart,
+          bucketEnd,
+          formatDateLabel(bucketStart, { weekday: 'short' }),
+          formatDateLabel(bucketStart, { day: 'numeric', month: 'short', year: 'numeric' })
+        );
+      });
+    }
 
     if (selectedRevenueRange === 'Monthly') {
       const start = startOfMonth(addMonths(today, -11));
@@ -459,6 +477,12 @@ export default function DashboardPage() {
     });
   }, [BASELINE, barData, categories, revenueScale, visibleRevenueSeries]);
   const revenueSplitTotal = barLayout.reduce((sum, col) => sum + col.total, 0);
+  const mobileRevenueInsight = barLayout.reduce<{ label: string; total: number } | null>((best, col) => {
+    if (!best || col.total > best.total) {
+      return { label: col.title, total: col.total };
+    }
+    return best;
+  }, null);
 
   // ==========================================
   // DASHBOARD 1: REVENUE PERFORMANCE (Line Chart)
@@ -772,7 +796,31 @@ export default function DashboardPage() {
   const topChannel = paymentMixData.reduce((prev, current) => (prev.value > current.value ? prev : current), paymentMixData[0]);
 
   const departmentRows = useMemo(() => {
-    const clinicalDepartments = state.departments.filter(dept => dept.status === 'Active' && dept.type === 'Clinical');
+    const nonPerformanceDepartments = new Set(['laboratory', 'lab', 'pharmacy', 'hr', 'human resources', 'maintenance']);
+    const canonicalDepartmentName = (name?: string) => {
+      const normalized = String(name || '').trim().toLowerCase();
+      if (!normalized || nonPerformanceDepartments.has(normalized)) return null;
+      if (['surgery', 'general surgery', 'operation theatre', 'ot'].includes(normalized)) return 'General Surgery';
+      if (['obgyn', 'obstetrics', 'obstetrics & gynecology', 'obstetrics and gynecology', 'gynaecology', 'gynecology'].includes(normalized)) return 'OBGYN';
+      if (normalized === 'er' || normalized === 'emergency department') return 'Emergency';
+      if (normalized === 'critical care') return 'ICU';
+      return String(name || '').trim();
+    };
+
+    const clinicalDepartments = Array.from(
+      state.departments
+        .filter(dept => dept.status === 'Active' && dept.type === 'Clinical')
+        .reduce<Map<string, typeof state.departments[number]>>((acc, dept) => {
+          const canonicalName = canonicalDepartmentName(dept.name);
+          if (!canonicalName) return acc;
+          const existing = acc.get(canonicalName);
+          if (!existing || dept.name === canonicalName) {
+            acc.set(canonicalName, { ...dept, name: canonicalName });
+          }
+          return acc;
+        }, new Map())
+        .values()
+    );
     const clinicalDepartmentNames = new Set(clinicalDepartments.map(dept => dept.name));
     const settledInvoiceItems = state.invoices
       .filter(invoice => invoice.status === 'settled')
@@ -780,7 +828,8 @@ export default function DashboardPage() {
 
     const getStaffDepartment = (staffId?: string, staffName?: string) => {
       const staff = state.staff.find(member => member.id === staffId || member.name === staffName);
-      return staff?.department && clinicalDepartmentNames.has(staff.department) ? staff.department : null;
+      const canonicalName = canonicalDepartmentName(staff?.department);
+      return canonicalName && clinicalDepartmentNames.has(canonicalName) ? canonicalName : null;
     };
 
     const resolveClinicalRevenueDepartment = (entry: typeof settledInvoiceItems[number]) => {
@@ -802,7 +851,7 @@ export default function DashboardPage() {
           const sameDate = candidate.date === invoice.date;
           return sameSource || (samePatient && sameDate);
         });
-        return getStaffDepartment(surgery?.surgeonStaffId, surgery?.surgeon) || (clinicalDepartmentNames.has('Surgery') ? 'Surgery' : null);
+        return getStaffDepartment(surgery?.surgeonStaffId, surgery?.surgeon) || (clinicalDepartmentNames.has('General Surgery') ? 'General Surgery' : null);
       }
 
       return null;
@@ -816,16 +865,15 @@ export default function DashboardPage() {
     }, {});
 
     const rows = clinicalDepartments.map((dept, idx) => {
-      const staffCount = state.staff.filter(member => member.department === dept.name && member.status !== 'archived').length;
+      const staffCount = state.staff.filter(member => canonicalDepartmentName(member.department) === dept.name && member.status !== 'archived').length;
       const appointments = state.appointments.filter(appointment => {
-        const doctor = state.staff.find(member => member.id === appointment.doctorStaffId || member.name === appointment.doctor);
-        return doctor?.department === dept.name;
+        return getStaffDepartment(appointment.doctorStaffId, appointment.doctor) === dept.name;
       }).length;
       const surgeries = state.surgeries.filter(surgery => {
-        const surgeon = state.staff.find(member => member.id === surgery.surgeonStaffId || member.name === surgery.surgeon);
-        return surgeon?.department === dept.name || dept.name === 'Surgery';
+        const surgeonDepartment = getStaffDepartment(surgery.surgeonStaffId, surgery.surgeon);
+        return surgeonDepartment === dept.name || (!surgeonDepartment && dept.name === 'General Surgery');
       }).length;
-      const staffIds = new Set(state.staff.filter(member => member.department === dept.name).map(member => member.id));
+      const staffIds = new Set(state.staff.filter(member => canonicalDepartmentName(member.department) === dept.name).map(member => member.id));
       const attendanceEntries = state.attendance.filter(row => staffIds.has(row.staffId));
       const presentEntries = attendanceEntries.filter(row => ['Present', 'Late', 'Overtime', 'Half Day'].includes(row.status)).length;
       const attendance = attendanceEntries.length ? Math.round((presentEntries / attendanceEntries.length) * 100) : 0;
@@ -891,13 +939,13 @@ export default function DashboardPage() {
         {/* ========================================== */}
         <div className="grid grid-cols-1 gap-[var(--vanta-header-margin,10px)]">
           
-          <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-6 flex min-h-[560px] flex-col relative z-20">
-            <div className="flex justify-between items-start mb-5">
-              <div className="flex items-center gap-3">
+          <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-4 sm:p-6 flex min-h-[560px] flex-col relative z-20">
+            <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start mb-5">
+              <div className="flex items-center gap-3 min-w-0">
                 <BarChart3 size={20} className="shrink-0 text-[var(--color-primary)]" />
                 <h2 className="text-lg font-bold text-slate-900 tracking-tight">Revenue Split</h2>
               </div>
-              <div className="flex items-center gap-2 relative z-50" ref={revenueFilterRef}>
+              <div className="flex items-center gap-2 relative z-50 self-start sm:self-auto" ref={revenueFilterRef}>
                 <div className="relative">
                   <button
                     onClick={() => {
@@ -968,14 +1016,19 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="flex justify-between items-end mb-6 border-b border-slate-100 pb-4">
-              <div>
+            <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-end sm:justify-between mb-6">
+              <div className="min-w-0">
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Revenue</p>
-                <h1 className="text-4xl font-black text-slate-900 tracking-tighter">{formatRevenueSplitTotal(revenueSplitTotal)}</h1>
+                <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tighter break-words">{formatRevenueSplitTotal(revenueSplitTotal)}</h1>
+                {mobileRevenueInsight && (
+                  <p className="mt-2 text-xs font-semibold text-slate-500 sm:hidden">
+                    Peak bucket: <span className="text-slate-900">{mobileRevenueInsight.label}</span>
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-4">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
                 {categories.map(cat => (
-                  <div key={cat.id} className="flex items-center gap-2">
+                  <div key={cat.id} className="flex items-center gap-2 min-w-0">
                     <div className={`w-2 h-2 rounded-full transition-opacity ${visibleRevenueSeries[cat.id] ? 'opacity-100' : 'opacity-30'}`} style={{ backgroundColor: cat.color }} />
                     <span className={`text-[10px] font-bold uppercase tracking-wider transition-colors ${visibleRevenueSeries[cat.id] ? 'text-slate-500' : 'text-slate-300'}`}>{cat.name}</span>
                   </div>
@@ -983,8 +1036,9 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="relative w-full min-h-[220px] flex-1">
-              <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} className="w-full h-full overflow-visible">
+            <div className="relative flex-1 overflow-x-auto overflow-y-visible -mx-2 px-2 sm:mx-0 sm:px-0">
+              <div className="relative min-h-[320px] sm:min-h-[360px] min-w-[680px] w-full">
+                <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} className="w-full h-full overflow-visible">
                 {barLayout.map((col, i) => {
                   if (i === barLayout.length - 1) return null;
                   const nextCol = barLayout[i + 1];
@@ -1014,15 +1068,17 @@ export default function DashboardPage() {
                     className="cursor-pointer"
                   >
                     <text x={col.x + BAR_WIDTH / 2} y={BASELINE + 26} textAnchor="middle" className={`text-sm font-bold transition-colors duration-300 ${hoveredIndex === i ? 'fill-slate-800' : 'fill-slate-400'}`}>{col.label}</text>
-                    <text
-                      x={col.x + BAR_WIDTH / 2}
-                      y={col.segments.length ? col.segments[col.segments.length - 1].yTop - 14 : BASELINE - 10}
-                      textAnchor="middle"
-                      className="fill-slate-800 text-lg font-black transition-transform duration-300"
-                      style={{ transform: hoveredIndex === i ? 'translateY(-4px)' : 'none' }}
-                    >
-                      {col.totalLabel}
-                    </text>
+                    {col.total > 0 && (
+                      <text
+                        x={col.x + BAR_WIDTH / 2}
+                        y={col.segments.length ? col.segments[col.segments.length - 1].yTop - 14 : BASELINE - 10}
+                        textAnchor="middle"
+                        className="fill-slate-800 text-lg font-black transition-transform duration-300"
+                        style={{ transform: hoveredIndex === i ? 'translateY(-4px)' : 'none' }}
+                      >
+                        {col.totalLabel}
+                      </text>
+                    )}
                     {col.segments.map((seg, sIdx) => (
                       <rect
                         key={`${seg.id}-${sIdx}`}
@@ -1042,43 +1098,44 @@ export default function DashboardPage() {
                     ))}
                   </g>
                 ))}
-              </svg>
+                </svg>
 
-              {hoveredIndex !== null && (
-                <div
-                  className="absolute bg-white rounded-xl shadow-[0_12px_40px_-10px_rgba(0,0,0,0.2)] p-5 w-[240px] border border-slate-100 z-[100] pointer-events-none transition-all duration-200 animate-in fade-in zoom-in-95"
-                  style={{
-                    left: `clamp(120px, ${((barLayout[hoveredIndex].x + BAR_WIDTH / 2) / VIEW_WIDTH) * 100}%, calc(100% - 120px))`,
-                    top: `clamp(12px, calc(${(((barLayout[hoveredIndex].segments.length ? barLayout[hoveredIndex].segments[barLayout[hoveredIndex].segments.length - 1].yTop : BASELINE) / VIEW_HEIGHT) * 100).toFixed(2)}% - 196px), calc(100% - 196px))`,
-                    transform: 'translateX(-50%)',
-                  }}
-                >
-                  <div className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-100 pb-3">
-                    {barData[hoveredIndex].title} Breakdown
-                  </div>
-                  <div className="space-y-3 mb-5">
-                    {categories
-                      .filter((cat) => visibleRevenueSeries[cat.id])
-                      .map((cat) => {
-                        const categoryIndex = categories.findIndex((item) => item.id === cat.id);
-                        const val = barData[hoveredIndex].segments[categoryIndex] ?? 0;
-                        return (
-                          <div key={cat.id} className="flex justify-between items-center">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
-                              <span className="text-xs font-bold text-slate-600">{cat.name}</span>
+                {hoveredIndex !== null && (
+                  <div
+                    className="absolute hidden md:block bg-white rounded-xl shadow-[0_12px_40px_-10px_rgba(0,0,0,0.2)] p-5 w-[240px] border border-slate-100 z-[100] pointer-events-none transition-all duration-200 animate-in fade-in zoom-in-95"
+                    style={{
+                      left: `clamp(120px, ${((barLayout[hoveredIndex].x + BAR_WIDTH / 2) / VIEW_WIDTH) * 100}%, calc(100% - 120px))`,
+                      top: `clamp(12px, calc(${(((barLayout[hoveredIndex].segments.length ? barLayout[hoveredIndex].segments[barLayout[hoveredIndex].segments.length - 1].yTop : BASELINE) / VIEW_HEIGHT) * 100).toFixed(2)}% - 196px), calc(100% - 196px))`,
+                      transform: 'translateX(-50%)',
+                    }}
+                  >
+                    <div className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-100 pb-3">
+                      {barData[hoveredIndex].title} Breakdown
+                    </div>
+                    <div className="space-y-3 mb-5">
+                      {categories
+                        .filter((cat) => visibleRevenueSeries[cat.id])
+                        .map((cat) => {
+                          const categoryIndex = categories.findIndex((item) => item.id === cat.id);
+                          const val = barData[hoveredIndex].segments[categoryIndex] ?? 0;
+                          return (
+                            <div key={cat.id} className="flex justify-between items-center">
+                              <div className="flex items-center gap-2">
+                                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
+                                <span className="text-xs font-bold text-slate-600">{cat.name}</span>
+                              </div>
+                              <span className="text-xs font-black text-slate-800">{formatRevenueSplitTotal(val)}</span>
                             </div>
-                            <span className="text-xs font-black text-slate-800">{formatRevenueSplitTotal(val)}</span>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                    </div>
+                    <div className="pt-4 border-t border-slate-100 flex justify-between items-center bg-slate-50 -mx-5 -mb-5 p-4 rounded-b-[24px]">
+                      <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Total</span>
+                      <span className="text-[17px] font-black text-slate-900 leading-none">{barLayout[hoveredIndex].totalLabel}</span>
+                    </div>
                   </div>
-                  <div className="pt-4 border-t border-slate-100 flex justify-between items-center bg-slate-50 -mx-5 -mb-5 p-4 rounded-b-[24px]">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Total</span>
-                    <span className="text-[17px] font-black text-slate-900 leading-none">{barLayout[hoveredIndex].totalLabel}</span>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1385,7 +1442,7 @@ export default function DashboardPage() {
           <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5 flex flex-col h-full">
             <div className="flex justify-between items-start mb-3">
               <div>
-                <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Finance Dependency</div>
+                <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Billing Dependency</div>
                 <h2 className="text-lg font-bold text-slate-900 tracking-tight">Payment Mix</h2>
               </div>
               <FilterDropdowns id="paymentMix" />

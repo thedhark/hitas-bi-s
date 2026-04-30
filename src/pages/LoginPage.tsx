@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '../context/dataStore';
-import { DEMO_AUTH_ENABLED } from '../config/env';
 import { loginWithBackend } from '../utils/api';
 
 const LoginPage: React.FC = () => {
-    const { state, dispatch } = useDataStore();
+    const { dispatch, isBootstrapping } = useDataStore();
     const navigate = useNavigate();
 
     const [email, setEmail] = useState('');
@@ -18,6 +17,11 @@ const LoginPage: React.FC = () => {
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+
+        if (isBootstrapping) {
+            setError('Workspace is still loading. Please wait a moment and try again.');
+            return;
+        }
 
         const normalizedEmail = email.trim();
         const normalizedPassword = password.trim();
@@ -36,21 +40,12 @@ const LoginPage: React.FC = () => {
         try {
             const backendUser = await loginWithBackend(normalizedEmail, normalizedPassword);
             dispatch({ type: 'LOGIN_USER', payload: backendUser });
-            navigate(backendUser?.role === 'App Super Admin' || backendUser?.isPlatformAdmin ? '/platform-admin' : '/');
+            navigate(backendUser?.role === 'App Super Admin' || backendUser?.isPlatformAdmin ? '/platform-admin' : '/', { replace: true });
         } catch {
-            const admin = DEMO_AUTH_ENABLED
-                ? state.admins.find(a => a.email === normalizedEmail && a.password === normalizedPassword)
-                : undefined;
-
-            if (admin) {
-                dispatch({ type: 'LOGIN_USER', payload: admin });
-                navigate('/');
-            } else {
-                setError('Invalid email or password');
-            }
+            setError('Invalid email or password');
+        } finally {
+            setIsSubmitting(false);
         }
-
-        setIsSubmitting(false);
     };
 
     return (
@@ -121,13 +116,14 @@ const LoginPage: React.FC = () => {
                                 </button>
                             </div>
 
-                            <button type="submit" className="hitas-login-button" disabled={isSubmitting}>
-                                {isSubmitting ? 'Logging in...' : 'Log in'}
+                            <button type="submit" className="hitas-login-button" disabled={isSubmitting || isBootstrapping}>
+                                {isBootstrapping ? 'Loading workspace...' : isSubmitting ? 'Logging in...' : 'Log in'}
                             </button>
 
                             <button
                                 type="button"
                                 className="mt-6 text-center text-[13px] font-semibold text-sky-600 transition-colors hover:text-sky-800"
+                                onClick={() => setError('If you forgot your password, ask your tenant admin or Super Admin to reset it for you.')}
                             >
                                 Forgot password?
                             </button>

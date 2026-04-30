@@ -28,7 +28,7 @@ describe('PrintableInvoice', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders invoice details and prints on mount', () => {
+  it('renders invoice details without auto-printing', () => {
     render(
       <PrintableInvoice
         invoice={{
@@ -55,13 +55,13 @@ describe('PrintableInvoice', () => {
       />,
     );
 
-    expect(window.print).toHaveBeenCalledTimes(1);
+    expect(window.print).not.toHaveBeenCalled();
     expect(screen.getByText('INV-100')).toBeInTheDocument();
     expect(screen.getByText('Ananya Test')).toBeInTheDocument();
-    expect(screen.getByText('UHID: UH-100')).toBeInTheDocument();
+    expect(screen.getByText(/UHID:/)).toHaveTextContent('UHID: UH-100');
     expect(screen.getByText('Consultation')).toBeInTheDocument();
-    expect(screen.getByText('GRAND TOTAL')).toBeInTheDocument();
-    expect(screen.getByText('INR 525.00')).toBeInTheDocument();
+    expect(screen.getByText('Net Payable')).toBeInTheDocument();
+    expect(screen.getByText('Rs 525.00')).toBeInTheDocument();
   });
 
   it('closes the window when autoClose is enabled', () => {
@@ -82,7 +82,7 @@ describe('PrintableInvoice', () => {
 
     vi.advanceTimersByTime(500);
 
-    expect(window.print).toHaveBeenCalledTimes(1);
+    expect(window.print).not.toHaveBeenCalled();
     expect(window.close).toHaveBeenCalledTimes(1);
 
     vi.useRealTimers();

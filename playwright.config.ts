@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const frontendUrl = process.env.HITAS_E2E_BASE_URL || 'http://127.0.0.1:3100';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -7,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'html',
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: frontendUrl,
     trace: 'on-first-retry',
   },
   projects: [
@@ -18,7 +20,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev:test',
-    url: 'http://127.0.0.1:3000',
-    reuseExistingServer: true,
+    url: frontendUrl,
+    reuseExistingServer: false,
   },
 });

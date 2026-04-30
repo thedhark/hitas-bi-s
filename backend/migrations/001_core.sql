@@ -85,24 +85,6 @@ create table if not exists invoice_items (
 create index if not exists idx_invoice_items_invoice on invoice_items (invoice_id);
 create index if not exists idx_invoice_items_source on invoice_items (source_type, source_id);
 
-create table if not exists internal_expenses (
-  id text primary key,
-  date date not null default current_date,
-  description text not null,
-  amount numeric(12,2) not null,
-  category text not null,
-  payment_method text,
-  status text not null default 'paid',
-  payload jsonb not null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint chk_internal_expenses_amount check (amount > 0),
-  constraint chk_internal_expenses_status check (status in ('paid', 'pending'))
-);
-
-create index if not exists idx_internal_expenses_date on internal_expenses (date desc);
-create index if not exists idx_internal_expenses_category on internal_expenses (category);
-
 create table if not exists audit_logs (
   id text primary key,
   timestamp timestamptz not null default now(),

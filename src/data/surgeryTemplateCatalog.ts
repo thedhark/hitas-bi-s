@@ -717,19 +717,6 @@ export const SURGERY_TEMPLATE_STATUS_OPTIONS: Array<{ value: SurgeryTemplate['st
     { value: 'retired', label: 'Retired' }
 ];
 
-export const SMART_PLACEHOLDERS = [
-    { label: 'Patient Name', token: '{{patient_name}}' },
-    { label: 'UHID', token: '{{patient_uhid}}' },
-    { label: 'Age', token: '{{patient_age}}' },
-    { label: 'Gender', token: '{{patient_gender}}' },
-    { label: 'Surgeon', token: '{{surgeon}}' },
-    { label: 'Anesthetist', token: '{{anesthetist}}' },
-    { label: 'OT', token: '{{ot}}' },
-    { label: 'Date', token: '{{date}}' },
-    { label: 'Time', token: '{{time}}' },
-    { label: 'Diagnosis', token: '{{diagnosis}}' }
-];
-
 export const buildDefaultTemplates = (): SurgeryTemplate[] => {
     const now = new Date().toISOString();
     return SURGERY_TEMPLATE_CATALOG.map((item, index) => ({

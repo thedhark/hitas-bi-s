@@ -1,16 +1,18 @@
 import { useState, useMemo, useEffect, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDataStore, genId, genBusinessCode, skipNextBackendStateSync, type LabOrder, type TariffItem } from '../context/dataStore';
+import { useDataStore, genId, skipNextBackendStateSync, type LabOrder, type TariffItem } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
+import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
 import PrintableLabReport from '../components/ui/PrintableLabReport';
 import { FormField, FormInput, FormCustomSelect, FormTextarea, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useToast } from '../components/ui/Toast';
 import { usePermissions } from '../context/permissions';
 import { createLabOrder, createUnbilledCharge, updateLabOrder as updateLabOrderRequest } from '../utils/api';
 import { LAB_TEMPLATE_CATALOG } from '../data/labTemplateCatalog';
+import { buildLabTemplateFromTariffItem, findMatchingLabTemplate, normalizeLabText, syncLabTestOptionWithTemplate, type LabTestOption } from '../utils/labTemplateSync';
 import {
     isLabOrderAccepted,
     isLabOrderBeingProcessed,
@@ -264,7 +266,6 @@ export default function LabsPage() {
         }
         dispatch({ type: 'ADD_TASK', payload });
     };
-    const normalizeText = (value?: string) => String(value || '').trim().toLowerCase();
     const createResultRow = (seed?: Partial<StructuredResultRow>): StructuredResultRow => ({
         id: seed?.id || genId('LRP', state.hospitalConfig?.hospitalCode || 'SR'),
         parameter: String(seed?.parameter || ''),
@@ -319,7 +320,7 @@ export default function LabsPage() {
         return 'normal';
     };
     const buildDefaultRowsForTest = (testName: string): StructuredResultRow[] => {
-        const test = normalizeText(testName);
+        const test = normalizeLabText(testName);
         if (test.includes('cbc') || test.includes('blood count')) {
             return [
                 createResultRow({ parameter: 'Hemoglobin', unit: 'g/dL', referenceRange: '12-16' }),
@@ -347,24 +348,7 @@ export default function LabsPage() {
         return [createResultRow({ parameter: 'Parameter 1' })];
     };
     const findTemplateForTest = (testName: string, category?: string) => {
-        const normalizedName = normalizeText(testName);
-        const normalizedCategory = normalizeText(category);
-        const templates = state.labTemplates || [];
-        const exact = templates.find(t => normalizeText(t.testName) === normalizedName);
-        if (exact) return exact;
-        const aliasHit = templates.find(t => (t.aliases || []).some(alias => normalizeText(alias) === normalizedName));
-        if (aliasHit) return aliasHit;
-        const fuzzy = templates.find(t => {
-            const templateName = normalizeText(t.testName);
-            const byName = templateName.includes(normalizedName) || normalizedName.includes(templateName);
-            const byAlias = (t.aliases || []).some(alias => {
-                const normalizedAlias = normalizeText(alias);
-                return normalizedAlias.includes(normalizedName) || normalizedName.includes(normalizedAlias);
-            });
-            const categoryMatch = !normalizedCategory || normalizeText(t.category) === normalizedCategory;
-            return categoryMatch && (byName || byAlias);
-        });
-        return fuzzy || null;
+        return findMatchingLabTemplate({ testName, category }, state.labTemplates || []);
     };
     const buildRowsFromTemplate = (template: NonNullable<ReturnType<typeof findTemplateForTest>> | null): StructuredResultRow[] => {
         if (!template) return [];
@@ -374,7 +358,7 @@ export default function LabsPage() {
             const columns = section.table?.columns || [];
             const dataRows = section.table?.rows || [];
             if (columns.length === 0 || dataRows.length === 0) return;
-            const normalizedColumns = columns.map(col => normalizeText(col));
+            const normalizedColumns = columns.map(col => normalizeLabText(col));
             const findColumn = (pattern: RegExp) => normalizedColumns.findIndex(col => pattern.test(col));
             const parameterIdx = findColumn(/parameter|test|analyte|investigation|name/);
             const valueIdx = findColumn(/value|result|reading/);
@@ -1018,14 +1002,28 @@ export default function LabsPage() {
     };
 
     const availableTests = useMemo(() => {
-        const byKey = new Map<string, { id: string; name: string; price: number; category: string; sample: string }>();
-        const makeKey = (name: string, category: string) => `${normalizeText(name)}::${normalizeText(category)}`;
-        const addOption = (option: { id: string; name: string; price: number; category: string; sample: string }) => {
+        const byKey = new Map<string, LabTestOption>();
+        const makeKey = (name: string, category: string) => `${normalizeLabText(name)}::${normalizeLabText(category)}`;
+        const addOption = (option: LabTestOption) => {
             const name = String(option.name || '').trim();
             if (!name) return;
             const category = String(option.category || 'General').trim() || 'General';
             const key = makeKey(name, category);
-            if (!byKey.has(key)) byKey.set(key, { ...option, name, category });
+            const synced = syncLabTestOptionWithTemplate({ ...option, name, category }, state.labTemplates || []);
+            const existing = byKey.get(key);
+            if (!existing) {
+                byKey.set(key, synced);
+                return;
+            }
+            byKey.set(key, {
+                ...existing,
+                ...synced,
+                price: existing.price > 0 ? existing.price : synced.price,
+                sample: existing.sample !== 'Standard' ? existing.sample : synced.sample,
+                templateId: existing.templateId || synced.templateId,
+                templateName: existing.templateName || synced.templateName,
+                templateVersion: existing.templateVersion || synced.templateVersion
+            });
         };
 
         (state.tariffMaster || [])
@@ -1035,7 +1033,10 @@ export default function LabsPage() {
                 name: t.name,
                 price: computeTariffRate(t),
                 category: t.department || 'General',
-                sample: t.sampleType || 'Standard'
+                sample: t.sampleType || 'Standard',
+                templateId: t.linkedTemplateId,
+                templateName: t.linkedTemplateName,
+                templateVersion: t.linkedTemplateVersion
             }));
 
         const templateSuggestions = [
@@ -1050,12 +1051,18 @@ export default function LabsPage() {
 
         templateSuggestions.forEach(template => {
             const sampleSection = (template.sections || []).find(section => /sample/i.test(section.label));
+            const templateVersion = 'version' in template && typeof template.version === 'number'
+                ? template.version
+                : undefined;
             addOption({
                 id: `TPL-${template.id || template.testName}`,
                 name: template.testName,
                 price: 0,
                 category: template.category || 'General',
-                sample: sampleSection?.value || 'Standard'
+                sample: sampleSection?.value || 'Standard',
+                templateId: template.id,
+                templateName: template.testName,
+                templateVersion
             });
         });
 
@@ -1079,13 +1086,14 @@ export default function LabsPage() {
             setTestSearch('');
             return;
         }
-        handleAddTest({
+        const manualOption = syncLabTestOptionWithTemplate({
             id,
             name,
             price: 0,
             category: selectedDept === 'all' ? 'General' : selectedDept,
             sample: 'Standard'
-        });
+        }, state.labTemplates || []);
+        handleAddTest(manualOption);
     };
 
     const removeTest = (id: string) => {
@@ -1161,6 +1169,28 @@ export default function LabsPage() {
             addToast('Reference ranges must have valid age brackets', 'error');
             return;
         }
+        const matchedTemplate = findMatchingLabTemplate(
+            {
+                testName: testForm.name,
+                category: testForm.department || 'General'
+            },
+            state.labTemplates || []
+        );
+        const syncedTemplate = matchedTemplate || buildLabTemplateFromTariffItem(
+            {
+                ...testForm,
+                department: testForm.department || 'General',
+                referenceRange: testForm.referenceRange || '',
+                reportingUnit: testForm.reportingUnit || ''
+            },
+            getActorName()
+        );
+        if (!matchedTemplate) {
+            dispatch({
+                type: 'ADD_LAB_TEMPLATE',
+                payload: syncedTemplate
+            });
+        }
         dispatch({
             type: 'ADD_TARIFF_ITEM',
             payload: {
@@ -1182,6 +1212,9 @@ export default function LabsPage() {
                 reportingUnit: testForm.reportingUnit || '',
                 referenceRange: testForm.referenceRange || '',
                 referenceRanges: testRefRanges,
+                linkedTemplateId: syncedTemplate.id,
+                linkedTemplateName: syncedTemplate.testName,
+                linkedTemplateVersion: syncedTemplate.version,
                 priceCash,
                 packagePrice,
                 discountPercent: Number(testForm.discountPercent) || 0,
@@ -1189,7 +1222,7 @@ export default function LabsPage() {
                 notes: testForm.notes || '',
             } as TariffItem
         });
-        addToast('Lab test added to catalog', 'success');
+        addToast(matchedTemplate ? 'Lab test added and linked to template' : 'Lab test added and draft template created', 'success');
         setShowTestForm(false);
         setTestForm({ category: 'lab', type: 'fixed', status: 'active' });
         setTestRefRanges([{ gender: 'All', minAge: undefined, maxAge: undefined, range: '' }]);
@@ -1218,27 +1251,23 @@ export default function LabsPage() {
         const resolvedPatientRef = selectedPatient?.uhid || orderFormUHID.trim() || orderFormPatientName.trim() || `LAB-WALKIN-${Date.now()}`;
         const referringDoctor = state.staff.find(member => member.id === orderFormDoctor || member.name === orderFormDoctor);
         const resolvedDoctorId = referringDoctor?.id || orderFormDoctor.trim() || 'Direct';
-        const generatedOrderNos: string[] = [];
         const savedOrders: LabOrder[] = [];
         const savedCharges: any[] = [];
         try {
             for (const t of orderFormTests) {
-                const orderId = genId('LB', state.hospitalConfig?.hospitalCode || 'SR');
-                const orderNo = genBusinessCode(
-                    [...state.labOrders.map(o => o.orderNo).filter((val): val is string => !!val), ...generatedOrderNos],
-                    'LAB',
-                    state.hospitalConfig?.hospitalCode || 'SR',
-                    { digits: 5, period: 'year' }
+                const matchedTemplate = findMatchingLabTemplate(
+                    {
+                        testName: t.name,
+                        category: t.category,
+                        templateId: t.templateId
+                    },
+                    state.labTemplates || []
                 );
-                generatedOrderNos.push(orderNo);
-                const matchedTemplate = findTemplateForTest(t.name, t.category);
                 const orderPrice = Number(t.price || 0);
                 const shouldCreateCharge = orderPrice > 0;
                 const savedOrder = await createLabOrder({
-                    id: orderId,
                     patientId: selectedPatient?.id,
                     journeyId: selectedPatient?.journeyId,
-                    orderNo,
                     patientUhid: resolvedPatientRef,
                     doctorStaffId: referringDoctor?.id,
                     doctorId: resolvedDoctorId,
@@ -1503,28 +1532,13 @@ export default function LabsPage() {
         const reportPatient = (state.patients || []).find(p => p.uhid === printTarget.patientUhid) || null;
         const reportDoctor = resolveDoctorStaff(printTarget);
         return (
-            <div className="min-h-screen bg-slate-100 print:bg-white py-6 print:py-0">
-                <div className="fixed top-4 right-4 z-50 print:hidden flex gap-2">
-                    <button
-                        onClick={() => window.print()}
-                        className="px-4 py-2 bg-primary text-white rounded-lg shadow-lg flex items-center gap-2 font-semibold hover:bg-primary-dark transition-colors"
-                    >
-                        <span className="material-icons-outlined text-lg">print</span>
-                        Print
-                    </button>
-                    <button
-                        onClick={() => setPrintTarget(null)}
-                        className="px-4 py-2 bg-white border border-slate-200 text-slate-800 rounded-lg shadow-lg font-semibold hover:bg-slate-50 transition-colors"
-                    >
-                        Back
-                    </button>
-                </div>
+            <PrintPreviewFrame title="Lab Report Preview" onClose={() => setPrintTarget(null)}>
                 <PrintableLabReport
                     order={printTarget}
                     patient={reportPatient}
                     doctorName={reportDoctor?.name || printTarget.doctorId}
                 />
-            </div>
+            </PrintPreviewFrame>
         );
     }
 

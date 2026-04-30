@@ -577,6 +577,28 @@ async function listInvoices(tenantId) {
   return payloads(await query(sql, params));
 }
 
+async function getTenantUsageCounts(tenantId) {
+  const scopedTenantId = tenantColumnValue(tenantId);
+  const [patientsResult, invoicesResult, adminsResult] = await Promise.all([
+    query('select count(*)::int as count from patients where tenant_id = $1', [scopedTenantId]),
+    query('select count(*)::int as count from invoices where tenant_id = $1', [scopedTenantId]),
+    query(
+      `select count(*)::int as count
+        from app_records
+        where tenant_id = $1
+          and collection = 'admins'
+          and coalesce(payload->>'status', 'active') <> 'archived'`,
+      [scopedTenantId]
+    )
+  ]);
+
+  return {
+    users: Number(adminsResult.rows[0]?.count || 0),
+    patients: Number(patientsResult.rows[0]?.count || 0),
+    invoices: Number(invoicesResult.rows[0]?.count || 0)
+  };
+}
+
 async function createInvoice(invoice, tenantId) {
   const nextInvoice = withTenant(invoice, tenantId);
   return transaction(async (client) => {
@@ -645,45 +667,6 @@ async function createInvoice(invoice, tenantId) {
 
     return payload(result.rows[0]);
   });
-}
-
-async function listInternalExpenses(tenantId) {
-  const params = [];
-  const sql = `select payload from internal_expenses
-    where ${buildTenantColumnFilter('tenant_id', tenantId, params)}
-    order by date desc, created_at desc`;
-  return payloads(await query(sql, params));
-}
-
-async function createInternalExpense(expense, tenantId) {
-  const nextExpense = withTenant(expense, tenantId);
-  const result = await query(
-    `insert into internal_expenses (
-      tenant_id, id, date, description, amount, category, payment_method, status, payload
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
-    on conflict (tenant_id, id) do update set
-      date = excluded.date,
-      description = excluded.description,
-      amount = excluded.amount,
-      category = excluded.category,
-      payment_method = excluded.payment_method,
-      status = excluded.status,
-      payload = excluded.payload,
-      updated_at = now()
-    returning payload`,
-    [
-      tenantColumnValue(tenantId),
-      nextExpense.id,
-      nextExpense.date,
-      nextExpense.description,
-      Number(nextExpense.amount || 0),
-      nextExpense.category,
-      nextExpense.paymentMethod || null,
-      nextExpense.status || 'paid',
-      JSON.stringify(nextExpense)
-    ]
-  );
-  return payload(result.rows[0]);
 }
 
 async function audit(action, moduleName, details, actor, tenantId) {
@@ -771,8 +754,7 @@ module.exports = {
   deleteUnbilledChargesBySource,
   settleUnbilledCharges,
   listInvoices,
+  getTenantUsageCounts,
   createInvoice,
-  listInternalExpenses,
-  createInternalExpense,
   audit
 };

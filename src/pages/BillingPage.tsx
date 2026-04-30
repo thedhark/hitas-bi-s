@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BillingFinanceWrapper from '../components/layout/BillingFinanceWrapper';
+import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
 import BillingPosModal from '../components/billing/BillingPosModal';
 import EmptyState from '../components/ui/EmptyState';
-import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
+import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
 import PrintableInvoice from '../components/ui/PrintableInvoice';
 import { useDataStore, type Invoice, type InvoiceItem, type Patient } from '../context/dataStore';
 import { createPrintableInvoiceFromRecord, formatInvoiceCurrency, type PrintableInvoiceData } from '../utils/printableInvoice';
 
 const PER_PAGE = 10;
+const billingTabs = ['lab', 'consultation', 'pharmacy', 'all'] as const;
+type BillingTab = (typeof billingTabs)[number];
 
 const sourceTypeLabels: Record<InvoiceItem['sourceType'], string> = {
     pharmacy: 'Pharmacy',
@@ -29,6 +31,16 @@ const sourceTypeBadge: Record<InvoiceItem['sourceType'], string> = {
     other: 'bg-slate-100 text-slate-600'
 };
 
+const billingTabLabels: Record<BillingTab, string> = {
+    lab: 'Labs',
+    consultation: 'Consultations',
+    pharmacy: 'Pharmacy',
+    all: 'All'
+};
+
+const getSourceTypeLabel = (sourceType: InvoiceItem['sourceType']) => sourceTypeLabels[sourceType] || 'Other';
+const getSourceTypeBadge = (sourceType: InvoiceItem['sourceType']) => sourceTypeBadge[sourceType] || sourceTypeBadge.other;
+
 const getPatientType = (patient?: Patient) => {
     if (!patient) return 'Walk-in';
     return patient.status === 'admitted' || patient.status === 'critical' || patient.status === 'ot'
@@ -46,18 +58,19 @@ export default function BillingPage() {
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
+    const [activeTab, setActiveTab] = useState<BillingTab>('all');
     const [printInvoice, setPrintInvoice] = useState<PrintableInvoiceData | null>(null);
 
     const patientByUhid = useMemo(() => {
         const map = new Map<string, Patient>();
-        state.patients.forEach(patient => map.set(patient.uhid, patient));
+        (state.patients || []).forEach(patient => map.set(patient.uhid, patient));
         return map;
     }, [state.patients]);
 
     const invoiceRows = useMemo(() => {
         const term = search.trim().toLowerCase();
 
-        return [...state.invoices]
+        return [...(state.invoices || [])]
             .sort((a, b) => {
                 const dateDiff = new Date(b.date || '').getTime() - new Date(a.date || '').getTime();
                 return dateDiff || String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
@@ -71,7 +84,7 @@ export default function BillingPage() {
                     patient?.name,
                     patient?.doctor,
                     getPatientType(patient),
-                    sourceTypeLabels[category],
+                    getSourceTypeLabel(category),
                     invoice.paymentMethod,
                     invoice.status,
                     invoice.billedBy
@@ -81,11 +94,25 @@ export default function BillingPage() {
             });
     }, [patientByUhid, search, state.invoices]);
 
-    const displayInvoices = invoiceRows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+    const filteredInvoices = useMemo(() => {
+        if (activeTab === 'all') return invoiceRows;
+        return invoiceRows.filter(invoice => getInvoiceCategory(invoice) === activeTab);
+    }, [activeTab, invoiceRows]);
+
+    const invoiceCounts = useMemo(() => {
+        return billingTabs.reduce<Record<BillingTab, number>>((acc, tab) => {
+            acc[tab] = tab === 'all'
+                ? invoiceRows.length
+                : invoiceRows.filter(invoice => getInvoiceCategory(invoice) === tab).length;
+            return acc;
+        }, { lab: 0, consultation: 0, pharmacy: 0, all: 0 });
+    }, [invoiceRows]);
+
+    const displayInvoices = filteredInvoices.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
     useEffect(() => {
         setPage(1);
-    }, [search]);
+    }, [activeTab, search]);
 
     const openPrintableInvoice = (invoice: Invoice) => {
         const patient = patientByUhid.get(invoice.patientUhid);
@@ -97,19 +124,37 @@ export default function BillingPage() {
     };
 
     return (
-        <BillingFinanceWrapper>
+        <BillingBrandWrapper>
             <div className="w-full flex-1 h-full mt-4 min-h-0">
                 <div className="h-full min-h-0">
                     <BillingPosModal inline={true} />
                 </div>
+
+                <section className="mt-4">
+                    <div className="overflow-x-auto no-scrollbar">
+                        <div className="ui-segmented-control min-w-max">
+                            {billingTabs.map((tab) => (
+                                <button
+                                    key={tab}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab)}
+                                    data-active={activeTab === tab}
+                                    className="ui-segmented-button group"
+                                >
+                                    <span>{billingTabLabels[tab]}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </section>
 
                 <section className="mt-4 bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden">
                     <div className="bg-white overflow-hidden flex flex-col">
                         <div className="h-[64px] px-5 border-b border-border-light flex items-center justify-between gap-4">
                             <h3 className="font-bold text-text-main text-lg flex items-center gap-2">
                                 <span className="material-icons-outlined text-primary">receipt_long</span>
-                                All Bills
-                                <span className="text-xs bg-blue-50 text-blue-700 font-medium px-2.5 py-1 rounded-full ml-2 whitespace-nowrap">{invoiceRows.length} found</span>
+                                {billingTabLabels[activeTab]} Bills
+                                <span className="text-xs bg-blue-50 text-blue-700 font-medium px-2.5 py-1 rounded-full ml-2 whitespace-nowrap">{filteredInvoices.length} found</span>
                             </h3>
                             <div className="relative group w-[250px] md:w-[320px]">
                                 <span className="material-icons-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] text-text-muted group-hover:text-primary group-focus-within:text-primary transition-colors">search</span>
@@ -144,14 +189,14 @@ export default function BillingPage() {
                                             { label: 'Patient Name', align: 'left', width: 'w-[190px]' },
                                             { label: 'Doctor Info', align: 'left', width: 'w-[180px]' },
                                             { label: 'OP / IP', align: 'center', width: 'w-[120px]' },
-                                            { label: 'Pharmacy / Labs', align: 'center', width: 'w-[150px]' },
+                                            { label: 'Bill Type', align: 'center', width: 'w-[150px]' },
                                             { label: 'Payment', align: 'center', width: 'w-[120px]' },
                                             { label: 'Amount', align: 'right', width: 'w-[130px]' },
                                             { label: 'Action', align: 'center', width: 'w-[120px]' }
                                         ].map((col) => (
                                             <th
                                                 key={col.label}
-                                                className={`px-5 py-3 text-${col.align} relative group/th select-none ${col.width}`}
+                                                className={`px-5 py-3 relative group/th select-none ${col.width} ${col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left'}`}
                                             >
                                                 {col.label}
                                             </th>
@@ -180,8 +225,8 @@ export default function BillingPage() {
                                                     <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${patientType === 'Inpatient' ? 'bg-blue-100 text-blue-700' : patientType === 'Outpatient' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{patientType}</span>
                                                 </td>
                                                 <td className="px-5 py-3 text-center">
-                                                    <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${sourceTypeBadge[category]}`}>
-                                                        {sourceTypeLabels[category]}
+                                                    <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${getSourceTypeBadge(category)}`}>
+                                                        {getSourceTypeLabel(category)}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3 text-center text-text-muted font-semibold truncate">{invoice.paymentMethod || '-'}</td>
@@ -222,7 +267,7 @@ export default function BillingPage() {
                                                     variant="table"
                                                     icon="receipt_long"
                                                     title="No Bills Found"
-                                                    description="There is no invoice data available for this search filter."
+                                                    description={`There are no ${billingTabLabels[activeTab].toLowerCase()} bills available for this search filter.`}
                                                 />
                                             </td>
                                         </tr>
@@ -230,38 +275,16 @@ export default function BillingPage() {
                                 </tbody>
                             </table>
                         </div>
-                        <Pagination page={page} total={invoiceRows.length} perPage={PER_PAGE} onChange={setPage} />
+                        <Pagination page={page} total={filteredInvoices.length} perPage={PER_PAGE} onChange={setPage} />
                     </div>
                 </section>
             </div>
 
-            <Modal
-                open={!!printInvoice}
-                onClose={() => setPrintInvoice(null)}
-                title="Invoice Preview"
-                size="lg"
-                footer={(
-                    <>
-                        <button
-                            type="button"
-                            onClick={() => setPrintInvoice(null)}
-                            className="px-4 py-2 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50"
-                        >
-                            Close
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => window.print()}
-                            className="px-5 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-1.5"
-                        >
-                            <span className="material-icons-outlined text-lg">print</span>
-                            Print
-                        </button>
-                    </>
-                )}
-            >
-                {printInvoice && <PrintableInvoice invoice={printInvoice} />}
-            </Modal>
-        </BillingFinanceWrapper>
+            {printInvoice && (
+                <PrintPreviewFrame title="Invoice Preview" onClose={() => setPrintInvoice(null)}>
+                    <PrintableInvoice invoice={printInvoice} />
+                </PrintPreviewFrame>
+            )}
+        </BillingBrandWrapper>
     );
 }

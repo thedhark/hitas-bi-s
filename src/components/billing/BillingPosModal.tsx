@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useDataStore, type TariffItem, type UnbilledCharge, genId, genInvoiceId, skipNextBackendStateSync } from '../../context/dataStore';
 import { createInvoice, createUnbilledCharge, saveTariffItem, settleUnbilledCharges, updateDrug } from '../../utils/api';
 import Modal from '../ui/Modal';
+import PrintPreviewFrame from '../ui/PrintPreviewFrame';
 import { FormInput, FormSelect, FormSearchSelect } from '../ui/form';
 import PrintableInvoice from '../ui/PrintableInvoice';
 import { useToast } from '../ui/Toast';
@@ -92,7 +93,7 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         const byCategory = {
             lab: 'Laboratory',
             consultation: 'Consultation',
-            surgery: 'Surgery',
+            surgery: 'General Surgery',
             room: 'Ward',
             other: 'General'
         } satisfies Record<TariffItem['category'], string>;
@@ -516,26 +517,18 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
 
     if (printData) {
         return (
-            <div className="fixed inset-0 bg-white z-[2000] overflow-auto">
+            <PrintPreviewFrame
+                title="Invoice Preview"
+                onClose={() => {
+                    setPrintData(null);
+                    if (onClose) onClose();
+                }}
+            >
                 <PrintableInvoice
                     invoice={printData}
                     autoClose={false}
                 />
-                <div className="fixed top-4 right-4 print:hidden flex gap-2">
-                    <button onClick={() => window.print()} className="px-4 py-2 bg-primary text-white rounded-lg shadow-lg flex items-center gap-2 font-medium hover:bg-primary-dark transition-colors">
-                        <span className="material-icons-outlined">print</span> Print
-                    </button>
-                    <button
-                        onClick={() => {
-                            setPrintData(null);
-                            if (onClose) onClose();
-                        }}
-                        className="px-4 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg shadow-lg flex items-center gap-2 font-medium hover:bg-gray-50 transition-colors"
-                    >
-                        <span className="material-icons-outlined">close</span> Close
-                    </button>
-                </div>
-            </div>
+            </PrintPreviewFrame>
         );
     }
 

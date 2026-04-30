@@ -4,6 +4,7 @@ import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import OpenSourceBannerVisual from '../components/common/OpenSourceBannerVisual';
 import { FormField, FormInput, FormSelect, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useFormValidation } from '../hooks/useFormValidation';
 import { useToast } from '../components/ui/Toast';
@@ -13,23 +14,23 @@ import PrintablePrescription from '../components/ui/PrintablePrescription';
 import { useSearchParams } from 'react-router-dom';
 import { useBackendPreference } from '../hooks/useBackendPreference';
 import { createDrug, createPharmacyOrder, createPurchaseOrder, createUnbilledCharge, updateDrug as updateDrugRequest, updatePharmacyOrder as updatePharmacyOrderRequest } from '../utils/api';
+import { getDrugExpiryMeta, getDrugInventoryMeta } from '../utils/inventoryStatus';
 
 function getStockStatus(d: Drug): { label: string; color: string } {
-    if (d.stock <= d.reorderLevel * 0.5) return { label: 'Low Stock', color: 'text-red-600' };
+    const meta = getDrugInventoryMeta(d);
+    if (meta.expired) return { label: 'Expired', color: 'text-red-700' };
+    if (meta.outOfStock) return { label: 'Out of Stock', color: 'text-rose-700' };
+    if (meta.lowStock) return { label: 'Low Stock', color: 'text-amber-700' };
     return { label: 'In Stock', color: 'text-green-600' };
 }
 
 function getExpiryStatus(expiry: string): { label: string; color: string; bg: string } {
-    if (!expiry) return { label: 'N/A', color: 'text-gray-500', bg: 'bg-gray-100 border-gray-200' };
-    const expDate = new Date(expiry);
-    const today = new Date();
-    const diffTime = expDate.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays < 0) return { label: 'Expired', color: 'text-red-700', bg: 'bg-red-50 border-red-200' };
-    if (diffDays <= 30) return { label: '< 30 Days', color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' };
-    if (diffDays <= 90) return { label: '< 90 Days', color: 'text-orange-700', bg: 'bg-orange-50 border-orange-200' };
-    return { label: 'Good', color: 'text-green-700', bg: 'bg-green-50 border-green-200' };
+    const meta = getDrugExpiryMeta(expiry);
+    if (meta.state === 'expired') return { label: meta.label, color: 'text-red-700', bg: 'bg-red-50 border-red-200' };
+    if (meta.state === 'expiring-30') return { label: meta.label, color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' };
+    if (meta.state === 'expiring-90') return { label: meta.label, color: 'text-orange-700', bg: 'bg-orange-50 border-orange-200' };
+    if (meta.state === 'good') return { label: meta.label, color: 'text-green-700', bg: 'bg-green-50 border-green-200' };
+    return { label: meta.label, color: 'text-gray-500', bg: 'bg-gray-100 border-gray-200' };
 }
 
 const asIsoDateKey = (value?: string) => {
@@ -401,9 +402,9 @@ export default function PharmacyPage() {
 
     const getAlertMeta = (drug: Drug) => {
         const nowMs = Date.now();
-        const lowStockCondition = drug.stock <= drug.reorderLevel;
-        const expiryLabel = getExpiryStatus(drug.expiry).label;
-        const expiryCondition = expiryLabel === 'Expired' || expiryLabel === '< 30 Days' || expiryLabel === '< 90 Days';
+        const inventoryMeta = getDrugInventoryMeta(drug);
+        const lowStockCondition = inventoryMeta.lowStock || inventoryMeta.outOfStock;
+        const expiryCondition = inventoryMeta.expired || inventoryMeta.expiringSoon;
         const control = alertControls[drug.id];
         const lowControl = control?.lowStock;
         const expiryControl = control?.expiry;
@@ -428,9 +429,10 @@ export default function PharmacyPage() {
         const matchBatch = !batchSearch || d.batchNo.toLowerCase().includes(batchSearch.toLowerCase());
         
         const status = getStockStatus(d);
+        const inventoryMeta = getDrugInventoryMeta(d);
         const alertMeta = getAlertMeta(d);
         const isLowStockVisible = alertMeta.lowStockCondition && !alertMeta.lowMuted;
-        const matchStock = stockFilter === 'all' || (stockFilter === 'low' && isLowStockVisible) || (stockFilter === 'in' && status.label === 'In Stock');
+        const matchStock = stockFilter === 'all' || (stockFilter === 'low' && isLowStockVisible) || (stockFilter === 'in' && inventoryMeta.healthy);
 
         const expStatus = getExpiryStatus(d.expiry);
         const matchExp = expiryFilter === 'all' ||
@@ -840,12 +842,12 @@ export default function PharmacyPage() {
         return meta.lowStockCondition && !meta.lowMuted;
     }).length;
     const expiringSoonCount = drugs.filter(d => {
-        const status = getExpiryStatus(d.expiry);
+        const inventoryMeta = getDrugInventoryMeta(d);
         const meta = getAlertMeta(d);
-        return (status.label === '< 30 Days' || status.label === '< 90 Days') && !meta.expiryMuted;
+        return (inventoryMeta.expired || inventoryMeta.expiringSoon) && !meta.expiryMuted;
     }).length;
-    const goodStockCount = drugs.filter(d => getStockStatus(d).label === 'In Stock').length;
-    const outOfStockCount = drugs.filter(d => d.stock <= 0).length;
+    const goodStockCount = drugs.filter(d => getDrugInventoryMeta(d).healthy).length;
+    const outOfStockCount = drugs.filter(d => getDrugInventoryMeta(d).outOfStock).length;
     const walkInSalesCount = todayOrders.filter(o => !o.patientUhid || String(o.patientUhid).trim() === '').length;
     const criticalPendingCount = queueCount;
     const openPharmacyCharges = state.unbilledCharges.filter(c => c.sourceType === 'pharmacy' && c.status === 'pending');
@@ -975,22 +977,7 @@ export default function PharmacyPage() {
                 >
                     <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500 opacity-[0.08] rounded-full blur-3xl pointer-events-none"></div>
                     <div className="relative z-10 h-[180px] md:h-[220px] flex items-center justify-center py-5 md:py-6 px-4">
-                        <span className="absolute left-[8%] top-[14%] material-icons-outlined text-[26px] text-cyan-500/80 rotate-[-14deg] pointer-events-none">biotech</span>
-                        <span className="absolute left-[16%] bottom-[12%] material-icons-outlined text-[22px] text-emerald-500/80 rotate-[8deg] pointer-events-none">vaccines</span>
-                        <span className="absolute left-[26%] top-[8%] material-icons-outlined text-[20px] text-sky-500/75 rotate-[22deg] pointer-events-none">monitor_heart</span>
-                        <span className="absolute left-[33%] bottom-[6%] material-icons-outlined text-[24px] text-teal-500/70 rotate-[-10deg] pointer-events-none">health_and_safety</span>
-                        <span className="absolute right-[9%] top-[13%] material-icons-outlined text-[26px] text-fuchsia-500/80 rotate-[15deg] pointer-events-none">surgical</span>
-                        <span className="absolute right-[14%] bottom-[14%] material-icons-outlined text-[22px] text-violet-500/80 rotate-[-18deg] pointer-events-none">healing</span>
-                        <span className="absolute right-[24%] top-[7%] material-icons-outlined text-[20px] text-indigo-500/70 rotate-[-8deg] pointer-events-none">ecg_heart</span>
-                        <span className="absolute right-[30%] bottom-[5%] material-icons-outlined text-[24px] text-rose-500/70 rotate-[14deg] pointer-events-none">medication</span>
-                        <span className="absolute left-[44%] top-[3%] material-icons-outlined text-[18px] text-cyan-500/65 rotate-[10deg] pointer-events-none">anesthesia</span>
-                        <span className="absolute right-[43%] bottom-[2%] material-icons-outlined text-[18px] text-emerald-500/65 rotate-[-12deg] pointer-events-none">emergency</span>
-                        <img
-                            src="/pharmacy-banner.svg"
-                            alt="Pharmacy insights visual"
-                            className="h-[112%] md:h-[118%] w-auto max-w-full object-contain mx-auto bg-transparent mix-blend-multiply"
-                            loading="lazy"
-                        />
+                        <OpenSourceBannerVisual variant="pharmacy" className="rounded-[28px]" />
                     </div>
                 </section>
                 <section>

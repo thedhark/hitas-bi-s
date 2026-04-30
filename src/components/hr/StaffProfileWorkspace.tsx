@@ -3,7 +3,7 @@ import { skipNextBackendStateSync, useDataStore, type StaffMember } from '../../
 import { FormInput, FormSelect } from '../ui/form';
 import Pagination from '../ui/Pagination';
 import { readFileAsDataUrl } from '../../utils/mediaFiles';
-import { markAttendance as markAttendanceRequest, updateStaff as updateStaffRequest } from '../../utils/api';
+import { markAttendance as markAttendanceRequest, updateStaff as updateStaffRequest, updateStaffAvatar as updateStaffAvatarRequest } from '../../utils/api';
 
 export const currentStatusStyle: Record<string, { label: string; color: string; icon: string }> = {
     idle: { label: 'Idle', color: 'bg-slate-100 text-slate-700', icon: 'pause_circle' },
@@ -115,7 +115,6 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
 
     const cStatus = staff.currentStatus || 'available';
     const cStyle = currentStatusStyle[cStatus] || currentStatusStyle.available;
-    const reportingManager = state.staff.find(member => member.id === staff.reportingManagerId);
 
     const markAttendance = async (status: 'Present' | 'Absent') => {
         const now = new Date();
@@ -180,7 +179,10 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
         if (!file) return;
         const avatarDataUrl = await readFileAsDataUrl(file);
         try {
-            const savedStaff = await updateStaffRequest(staff.id, { ...staff, avatar: avatarDataUrl } as unknown as Record<string, unknown>);
+            const savedStaff = await updateStaffAvatarRequest(staff.id, {
+                avatar: avatarDataUrl,
+                mimeType: file.type || 'application/octet-stream'
+            });
             skipNextBackendStateSync();
             dispatch({ type: 'UPDATE_STAFF', payload: savedStaff });
         } catch {
@@ -352,7 +354,6 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                 {!isEditingProfile ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-3 text-sm">
                         <div className="rounded-lg border border-border-light p-3"><p className="text-xs text-text-muted">Department</p><p className="font-semibold text-text-main">{staff.department}</p></div>
-                        <div className="rounded-lg border border-border-light p-3"><p className="text-xs text-text-muted">Reporting Manager</p><p className="font-semibold text-text-main">{reportingManager?.name || staff.reportingManagerId || '--'}</p></div>
                         <div className="rounded-lg border border-border-light p-3"><p className="text-xs text-text-muted">Shift</p><p className="font-semibold text-text-main uppercase">{staff.shift} ({staff.shiftStart || '--'} - {staff.shiftEnd || '--'})</p></div>
                         <div className="rounded-lg border border-border-light p-3"><p className="text-xs text-text-muted">Join Date</p><p className="font-semibold text-text-main">{staff.joinDate || '--'}</p></div>
                         <div className="rounded-lg border border-border-light p-3"><p className="text-xs text-text-muted">Phone</p><p className="font-semibold text-text-main">{staff.phone || '--'}</p></div>
@@ -395,7 +396,7 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                             <FormInput type="time" value={profileDraft.shiftStart} onChange={e => setProfileDraft(prev => ({ ...prev, shiftStart: e.target.value }))} />
                             <FormInput type="time" value={profileDraft.shiftEnd} onChange={e => setProfileDraft(prev => ({ ...prev, shiftEnd: e.target.value }))} />
                         </div>
-                        <FormInput placeholder="Staff Number" value={profileDraft.staffNo} onChange={e => setProfileDraft(prev => ({ ...prev, staffNo: e.target.value }))} />
+                        <FormInput placeholder="Staff Number" maxLength={8} value={profileDraft.staffNo} onChange={e => setProfileDraft(prev => ({ ...prev, staffNo: e.target.value.toUpperCase().slice(0, 8) }))} />
                         <FormInput placeholder="Registration Number" value={profileDraft.registrationNo} onChange={e => setProfileDraft(prev => ({ ...prev, registrationNo: e.target.value }))} />
                     </div>
                 )}

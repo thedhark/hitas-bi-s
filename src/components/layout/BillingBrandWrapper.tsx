@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import OpenSourceBannerVisual from '../common/OpenSourceBannerVisual';
 import { useDataStore } from '../../context/dataStore';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -27,7 +28,7 @@ const withAlpha = (hex: string, alpha: number) => {
     return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
 };
 
-interface BillingFinanceWrapperProps {
+interface BillingBrandWrapperProps {
     children: ReactNode;
     joinWithContent?: boolean;
     radiusClassName?: string;
@@ -37,7 +38,7 @@ interface BillingFinanceWrapperProps {
     containerClassName?: string;
 }
 
-export default function BillingFinanceWrapper({
+export default function BillingBrandWrapper({
     children,
     joinWithContent = false,
     radiusClassName,
@@ -45,7 +46,7 @@ export default function BillingFinanceWrapper({
     visual,
     showGlow = true,
     containerClassName
-}: BillingFinanceWrapperProps) {
+}: BillingBrandWrapperProps) {
     const { state } = useDataStore();
     const config = state.hospitalConfig;
     const primaryColor = normalizeHex(config?.primaryColor || '#10B981', '#10B981');
@@ -62,6 +63,7 @@ export default function BillingFinanceWrapper({
     );
     const radiusClass = radiusClassName || 'rounded-xl';
     const sectionRadiusClass = joinWithContent ? `rounded-t-xl rounded-b-none border-b-0` : radiusClass;
+    const resolvedVisual = visual ?? <OpenSourceBannerVisual variant="billing" />;
 
     return (
         <>
@@ -80,7 +82,7 @@ export default function BillingFinanceWrapper({
                     ></div>
                 )}
                 <div className={`relative z-10 h-[60px] md:h-[80px] flex items-center justify-center py-2 md:py-3 px-4 ${visualClassName || ''}`}>
-                    {visual}
+                    {resolvedVisual}
                 </div>
             </section>
             {children}

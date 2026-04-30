@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import { useDataStore } from '../../context/dataStore';
 
 const pageTitles: Record<string, string> = {
   '/': 'Dashboard',
@@ -10,7 +11,7 @@ const pageTitles: Record<string, string> = {
     '/patients': 'Patients',
     '/appointments': 'Appointments',
     '/consultation': 'Consultation',
-    '/billing': 'Billing & Finance',
+    '/billing': 'Billing',
     '/pharmacy': 'Pharmacy',
     '/labs': 'Labs',
     '/labs/templates': 'Lab Templates',
@@ -26,17 +27,18 @@ const pageTitles: Record<string, string> = {
     '/audit': 'Audit Log',
 };
 
-const resolvePageTitle = (pathname: string) => {
+const resolvePageTitle = (pathname: string, fallbackTitle: string) => {
     const direct = pageTitles[pathname];
     if (direct) return direct;
     if (pathname.startsWith('/patients/')) return 'Patient Portfolio';
     if (pathname.startsWith('/hr/')) return 'Staff Profile';
     if (pathname.startsWith('/beds/')) return 'Bed Dashboard';
     if (pathname.startsWith('/intelligence/')) return 'Intelligence';
-    return 'Shishuraksha';
+    return fallbackTitle;
 };
 
 export default function MainLayout() {
+    const { state } = useDataStore();
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [isSidebarAnimating, setIsSidebarAnimating] = useState(false);
@@ -56,7 +58,22 @@ export default function MainLayout() {
         );
     };
 
-    const title = resolvePageTitle(location.pathname);
+    const title = resolvePageTitle(location.pathname, state.hospitalConfig?.name || 'Hospital Workspace');
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia('(min-width: 768px)');
+        const handleDesktopMode = (event: MediaQueryListEvent | MediaQueryList) => {
+            if (event.matches) {
+                setMobileOpen(false);
+            }
+        };
+
+        handleDesktopMode(mediaQuery);
+        const listener = (event: MediaQueryListEvent) => handleDesktopMode(event);
+        mediaQuery.addEventListener('change', listener);
+
+        return () => mediaQuery.removeEventListener('change', listener);
+    }, []);
 
     return (
         <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible bg-bg-light">
@@ -85,7 +102,7 @@ export default function MainLayout() {
             )}
 
             <main className="flex-1 overflow-y-scroll overflow-x-hidden print:overflow-visible bg-bg-light">
-                <div className="print:hidden">
+                <div className={`print:hidden ${mobileOpen ? 'hidden md:block' : 'block'}`}>
                     <Header
                         title={title}
                         onMobileMenuToggle={() => setMobileOpen(true)}

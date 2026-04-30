@@ -8,6 +8,7 @@ import { sumInvoiceTotals } from '../utils/analyticsSelectors';
 import { FormInput, FormSelect } from '../components/ui/form';
 import Pagination from '../components/ui/Pagination';
 import AssetRegistryWorkspace from '../components/assets/AssetRegistryWorkspace';
+import { getDrugInventoryMeta } from '../utils/inventoryStatus';
 
 type Section = 'revenue' | 'resources' | 'clinical' | 'assets' | 'workforce' | 'feed';
 type Severity = 'all' | 'info' | 'warning' | 'critical';
@@ -442,10 +443,8 @@ export default function IntelligencePage() {
 
     const revenueData = useMemo(() => {
         const filteredInvoices = state.invoices.filter((inv) => isDateWithinBounds(inv.date, intelligenceBounds));
-        const filteredExpenses = state.internalExpenses.filter((exp) => isDateWithinBounds(exp.date, intelligenceBounds));
         const filteredUnbilledCharges = state.unbilledCharges.filter((charge) => isDateWithinBounds(charge.date, intelligenceBounds));
         const invoiceTotal = sumInvoiceTotals(filteredInvoices, { settledOnly: true });
-        const expenseTotal = filteredExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
         const pendingBills = filteredInvoices.filter((inv) => inv.status !== 'settled').reduce((sum, inv) => sum + (inv.total || 0), 0);
         const openInvoices = filteredInvoices.filter((inv) => inv.status !== 'settled').length;
         const unbilled = filteredUnbilledCharges.filter((charge) => charge.status === 'pending').reduce((sum, charge) => sum + (charge.amount || 0), 0);
@@ -479,7 +478,7 @@ export default function IntelligencePage() {
         const monthsElapsed = new Date().getMonth() + 1;
         const perMonth = monthsElapsed > 0 ? monthly.reduce((sum, row) => sum + row.total, 0) / monthsElapsed : 0;
 
-        const monthlyIncomeExpense = MONTH_NAMES.map((month, idx) => {
+        const monthlyIncome = MONTH_NAMES.map((month, idx) => {
             const start = new Date(currentYear, idx, 1);
             const end = new Date(currentYear, idx + 1, 1);
 
@@ -491,14 +490,7 @@ export default function IntelligencePage() {
                 })
                 .reduce((sum, inv) => sum + (inv.total || 0), 0);
 
-            const expense = filteredExpenses
-                .filter((exp) => {
-                    const d = new Date(exp.date);
-                    return d >= start && d < end;
-                })
-                .reduce((sum, exp) => sum + (exp.amount || 0), 0);
-
-            return { month, income, expense, total: income };
+            return { month, income, total: income };
         });
 
         return {
@@ -507,15 +499,13 @@ export default function IntelligencePage() {
             labRevenue: labs,
             surgeryRevenue: surgeries,
             pendingBills,
-            netCashFlow: invoiceTotal - expenseTotal,
             openInvoices,
-            totalExpenses: expenseTotal,
             revenuePerMonth: perMonth,
             unbilled,
             monthly,
-            monthlyIncomeExpense,
+            monthlyIncome,
         };
-    }, [state.invoices, state.internalExpenses, state.unbilledCharges, intelligenceBounds]);
+    }, [state.invoices, state.unbilledCharges, intelligenceBounds]);
 
     const revenueSeries = [
         { key: 'consultations', label: 'Consultations', color: '#3b82f6' },
@@ -534,7 +524,6 @@ export default function IntelligencePage() {
             labs: 0,
             surgeries: 0,
             income: 0,
-            expense: 0,
             total: 0,
         });
 
@@ -547,13 +536,12 @@ export default function IntelligencePage() {
                 surgeries: row.surgeries || 0,
                 total: row.total || 0,
             }));
-            const incomeExpense = revenueData.monthlyIncomeExpense.map((row) => ({
+            const incomeTrend = revenueData.monthlyIncome.map((row) => ({
                 label: row.month,
                 income: row.income || 0,
-                expense: row.expense || 0,
                 total: row.total || 0,
             }));
-            return { distribution, incomeExpense };
+            return { distribution, incomeTrend };
         }
 
         if (revenueViewMode === 'Quarterly') {
@@ -578,23 +566,18 @@ export default function IntelligencePage() {
                     total: consultations + pharmacy + labs + surgeries,
                 };
             });
-            const incomeExpense = quarters.map((q) => {
-                const slice = revenueData.monthlyIncomeExpense.slice(q.from, q.to + 1);
+            const incomeTrend = quarters.map((q) => {
+                const slice = revenueData.monthlyIncome.slice(q.from, q.to + 1);
                 const income = slice.reduce((sum, m) => sum + (m.income || 0), 0);
-                const expense = slice.reduce((sum, m) => sum + (m.expense || 0), 0);
-                return { label: q.label, income, expense, total: income };
+                return { label: q.label, income, total: income };
             });
-            return { distribution, incomeExpense };
+            return { distribution, incomeTrend };
         }
 
         if (revenueViewMode === 'Yearly') {
             const yearsSet = new Set<number>();
             settledInvoices.forEach((inv) => {
                 const d = new Date(inv.date);
-                if (!Number.isNaN(d.getTime())) yearsSet.add(d.getFullYear());
-            });
-            state.internalExpenses.forEach((exp) => {
-                const d = new Date(exp.date);
                 if (!Number.isNaN(d.getTime())) yearsSet.add(d.getFullYear());
             });
             const years = Array.from(yearsSet).sort((a, b) => a - b).slice(-5);
@@ -613,85 +596,71 @@ export default function IntelligencePage() {
                     });
                 });
                 row.total = row.consultations + row.pharmacy + row.labs + row.surgeries;
-                row.expense = state.internalExpenses
-                    .filter((exp) => {
-                        const d = new Date(exp.date);
-                        return !Number.isNaN(d.getTime()) && d.getFullYear() === year && d >= intelligenceBounds.start && d < intelligenceBounds.end;
-                    })
-                    .reduce((sum, exp) => sum + (exp.amount || 0), 0);
                 return row;
             });
-            const incomeExpense = distribution.map((row) => ({
+            const incomeTrend = distribution.map((row) => ({
                 label: row.label,
                 income: row.income,
-                expense: row.expense,
                 total: row.income,
             }));
-            return { distribution, incomeExpense };
+            return { distribution, incomeTrend };
         }
 
-        return { distribution: [], incomeExpense: [] };
-    }, [state.invoices, state.internalExpenses, revenueData.monthly, revenueData.monthlyIncomeExpense, revenueViewMode, intelligenceBounds]);
+        return { distribution: [], incomeTrend: [] };
+    }, [state.invoices, revenueData.monthly, revenueData.monthlyIncome, revenueViewMode, intelligenceBounds]);
     const revenueDistributionTotal = revenueSectionData.distribution.reduce((sum, row) => sum + (row.total || 0), 0);
     const resourceData = useMemo(() => {
         const filteredDrugs = state.drugs.filter((drug) => {
             if (!drug.expiry) return true;
-            return isDateWithinBounds(drug.expiry, intelligenceBounds);
+            const inventoryMeta = getDrugInventoryMeta(drug);
+            return inventoryMeta.expired || isDateWithinBounds(drug.expiry, intelligenceBounds);
         });
         const filteredPurchaseOrders = state.purchaseOrders.filter((po) => isDateWithinBounds(po.date, intelligenceBounds));
         const filteredLabOrders = state.labOrders.filter((order) => isDateWithinBounds(order.date, intelligenceBounds));
         const skuCount = filteredDrugs.length;
         const totalUnits = filteredDrugs.reduce((sum, drug) => sum + (drug.stock || 0), 0);
-        const lowStock = filteredDrugs.filter((drug) => drug.stock > 0 && drug.stock <= drug.reorderLevel).length;
-        const outOfStock = filteredDrugs.filter((drug) => drug.stock <= 0).length;
+        const classifiedDrugs = filteredDrugs.map((drug) => ({ drug, meta: getDrugInventoryMeta(drug) }));
+        const lowStock = classifiedDrugs.filter(({ meta }) => meta.lowStock).length;
+        const outOfStock = classifiedDrugs.filter(({ meta }) => meta.outOfStock).length;
         const stockoutRate = skuCount ? (outOfStock / skuCount) * 100 : 0;
         const now = Date.now();
-        const expiringSoon = filteredDrugs.filter((drug) => {
-            const ts = new Date(drug.expiry).getTime();
-            if (Number.isNaN(ts)) return false;
-            const days = (ts - now) / 86400000;
-            return days >= 0 && days <= 30;
-        }).length;
-        const expiredLoss = filteredDrugs
-            .filter((drug) => {
-                const ts = new Date(drug.expiry).getTime();
-                return !Number.isNaN(ts) && ts < now;
+        const expiringSoon = classifiedDrugs.filter(({ meta }) => meta.expiringIn30Days).length;
+        const atRiskInventory = classifiedDrugs.filter(({ meta }) => meta.expired || meta.expiringSoon).length;
+        const expiredLoss = classifiedDrugs
+            .filter(({ meta }) => meta.expired)
+            .reduce((sum, { drug }) => sum + (drug.stock || 0) * (drug.incomingPrice || drug.price || 0), 0);
+        const deadStockValue = classifiedDrugs
+            .filter(({ drug, meta }) => {
+                const days = meta.expiry.daysUntilExpiry;
+                return !meta.expired && !meta.outOfStock && (drug.stock || 0) > (drug.reorderLevel || 0) * 1.5 && days !== null && days >= 0 && days <= 90;
             })
-            .reduce((sum, drug) => sum + (drug.stock || 0) * (drug.incomingPrice || drug.price || 0), 0);
-        const deadStockValue = filteredDrugs
-            .filter((drug) => {
-                const ts = new Date(drug.expiry).getTime();
-                if (Number.isNaN(ts)) return false;
-                const days = (ts - now) / 86400000;
-                return (drug.stock || 0) > (drug.reorderLevel || 0) * 1.5 && days >= 0 && days <= 90;
-            })
-            .reduce((sum, drug) => sum + (drug.stock || 0) * (drug.incomingPrice || drug.price || 0), 0);
-        const healthy = skuCount ? Math.round(((skuCount - lowStock - outOfStock) / skuCount) * 100) : 100;
+            .reduce((sum, { drug }) => sum + (drug.stock || 0) * (drug.incomingPrice || drug.price || 0), 0);
+        const healthyCount = classifiedDrugs.filter(({ meta }) => meta.healthy).length;
+        const healthy = skuCount ? Math.round((healthyCount / skuCount) * 100) : 100;
         const pendingPOs = filteredPurchaseOrders.filter((po) => po.status === 'Pending').length;
         const pendingLabs = filteredLabOrders.filter(isLabOrderPending).length;
         const inventoryValue = filteredDrugs.reduce((sum, drug) => sum + (drug.stock || 0) * (drug.price || 0), 0);
         const purchaseValue = filteredPurchaseOrders.reduce((sum, po) => sum + (po.totalCost || 0), 0);
         const stockTurnover = inventoryValue > 0 ? Math.round((purchaseValue / inventoryValue) * 100) : 0;
-        const reorderPending = filteredDrugs.filter((drug) => (drug.stock || 0) <= (drug.reorderLevel || 0)).length;
+        const reorderPending = classifiedDrugs.filter(({ meta }) => meta.lowStock || meta.outOfStock).length;
 
         const monthly = MONTH_NAMES.map((month) => ({ month, purchase: 0, expiryExposure: 0 }));
         filteredPurchaseOrders.forEach((po) => {
             const idx = monthIndex(po.date);
             if (idx >= 0) monthly[idx].purchase += po.totalCost || 0;
         });
-        filteredDrugs.forEach((drug) => {
+        classifiedDrugs.forEach(({ drug, meta }) => {
             const idx = monthIndex(drug.expiry);
-            if (idx >= 0) monthly[idx].expiryExposure += (drug.stock || 0) * (drug.incomingPrice || drug.price || 0);
+            if (idx >= 0 && (meta.expired || meta.expiringSoon)) monthly[idx].expiryExposure += (drug.stock || 0) * (drug.incomingPrice || drug.price || 0);
         });
 
-        const atRiskAssets = filteredDrugs
-            .map((drug) => {
-                const expiryTs = new Date(drug.expiry).getTime();
-                const daysToExpiry = Number.isNaN(expiryTs) ? null : Math.ceil((expiryTs - now) / 86400000);
-                const lowInventory = (drug.stock || 0) > 0 && (drug.stock || 0) <= (drug.reorderLevel || 0);
-                const outInventory = (drug.stock || 0) <= 0;
-                const expiring = daysToExpiry !== null && daysToExpiry >= 0 && daysToExpiry <= 30;
-                const severity = outInventory || (daysToExpiry !== null && daysToExpiry <= 7) ? 'critical' : lowInventory || expiring ? 'warning' : 'ok';
+        const atRiskAssets = classifiedDrugs
+            .map(({ drug, meta }) => {
+                const daysToExpiry = meta.expiry.daysUntilExpiry;
+                const lowInventory = meta.lowStock;
+                const outInventory = meta.outOfStock;
+                const expiring = meta.expiringSoon || meta.expired;
+                const severity = outInventory || meta.expired || (daysToExpiry !== null && daysToExpiry <= 7) ? 'critical' : lowInventory || expiring ? 'warning' : 'ok';
                 return { ...drug, daysToExpiry, lowInventory, outInventory, expiring, severity };
             })
             .filter((drug) => drug.lowInventory || drug.outInventory || drug.expiring)
@@ -722,6 +691,8 @@ export default function IntelligencePage() {
             outOfStock,
             stockoutRate,
             expiringSoon,
+            atRiskInventory,
+            healthyCount,
             healthy,
             pendingPOs,
             pendingLabs,
@@ -1053,8 +1024,8 @@ export default function IntelligencePage() {
                 <div className="space-y-4 animate-in fade-in slide-in-from-bottom-8 duration-1000">
                     <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <Kpi label="Institute Revenue" value={money(revenueData.totalRevenue)} icon="account_balance_wallet" hint="Gross collections across all billing streams" tone="emerald" />
-                        <Kpi label="Expenses" value={money(revenueData.totalExpenses)} icon="payments" hint="Total internal and operational expenses" tone="rose" />
-                        <Kpi label="Net Cash Flow" value={money(revenueData.netCashFlow)} icon="account_balance" hint="Net realized after expenses and payouts" tone="blue" />
+                        <Kpi label="Unbilled Exposure" value={money(revenueData.unbilled)} icon="pending_actions" hint="Pending billable charges not yet settled" tone="rose" />
+                        <Kpi label="Realized Revenue" value={money(revenueData.totalRevenue)} icon="account_balance" hint="Settled billing revenue in the selected period" tone="blue" />
                         <Kpi label="Open Invoices" value={String(revenueData.openInvoices)} icon="receipt_long" hint="Unsettled invoices pending collection" tone="amber" />
                         <Kpi label="Revenue / Month" value={money(revenueData.revenuePerMonth)} icon="trending_up" hint="Average monthly billing throughput" tone="slate" />
                         <Kpi label="Pharmacy" value={money(revenueData.pharmacyRevenue)} icon="medication" hint="Medication sales and dispensation revenue" tone="indigo" />
@@ -1129,11 +1100,11 @@ export default function IntelligencePage() {
                             </div>
                         </Panel>
 
-                        <Panel title="Income Vs Expense" subtitle="Matched against the same selected period" icon="monitoring">
+                        <Panel title="Settled Income Trend" subtitle="Matched against the same selected period" icon="monitoring">
                             <div className="mb-5 space-y-3">
                                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Net Cash Flow</p>
-                                    <p className="mt-2 text-xl font-black text-slate-900 tabular-nums">{money(revenueData.netCashFlow)}</p>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Settled Income</p>
+                                    <p className="mt-2 text-xl font-black text-slate-900 tabular-nums">{money(revenueData.totalRevenue)}</p>
                                 </div>
                                 <div className="rounded-2xl border border-rose-200/80 bg-rose-50 px-4 py-3">
                                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-rose-500">Unbilled Exposure</p>
@@ -1143,7 +1114,7 @@ export default function IntelligencePage() {
 
                             <div className="h-[340px] rounded-2xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/70 px-2 py-3">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <ComposedChart data={revenueSectionData.incomeExpense} margin={{ top: 10, right: 14, left: 0, bottom: 8 }}>
+                                    <ComposedChart data={revenueSectionData.incomeTrend} margin={{ top: 10, right: 14, left: 0, bottom: 8 }}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
                                         <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }} dy={8} />
                                         <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }} tickFormatter={money} />
@@ -1152,7 +1123,6 @@ export default function IntelligencePage() {
                                             contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: TOOLTIP_SHADOW_LG }}
                                         />
                                         <Bar dataKey="income" name="Income" fill="#0f172a" radius={[8, 8, 0, 0]} barSize={26} />
-                                        <Line type="monotone" dataKey="expense" name="Expense" stroke="#ef4444" strokeWidth={3} dot={{ r: 3, fill: '#ef4444' }} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
@@ -1168,7 +1138,7 @@ export default function IntelligencePage() {
                         <Kpi label="Low Stock" value={String(resourceData.lowStock)} icon="warning" hint="SKUs below configured reorder threshold" tone="amber" />
                         <Kpi label="Out Of Stock" value={String(resourceData.outOfStock)} icon="remove_circle" hint="SKUs currently unavailable for dispensing" tone="rose" />
                         <Kpi label="Inventory Value" value={money(resourceData.inventoryValue)} icon="trending_up" hint="Current valuation of stocked inventory" tone="blue" />
-                        <Kpi label="Expiring < 30D" value={String(resourceData.expiringSoon)} icon="schedule" hint="Batches requiring fast rotation or return" tone="indigo" />
+                        <Kpi label="Expiring < 30D" value={String(resourceData.expiringSoon)} icon="schedule" hint="Batches due within 30 days only" tone="indigo" />
                         <Kpi label="Expiry Loss" value={money(resourceData.expiredLoss)} icon="warning" hint="Expired stock loss" tone="rose" />
                         <Kpi label="Dead Stock" value={money(resourceData.deadStockValue)} icon="inventory" hint="Slow-moving stock value" tone="amber" />
                         <Kpi label="Purchase Value" value={money(resourceData.purchaseValue)} icon="shopping_cart" hint="Purchases in current filter" tone="blue" />
@@ -1296,9 +1266,9 @@ export default function IntelligencePage() {
                         <Panel title="Inventory Health Status" subtitle="Availability and stock posture" icon="analytics">
                             <div className="space-y-4 pt-4">
                                 {[
-                                    { label: 'Optimum Stock', value: Math.max(0, resourceData.skuCount - resourceData.lowStock - resourceData.outOfStock), color: 'bg-emerald-500', icon: <CheckCircle2 size={16} /> },
+                                    { label: 'Optimum Stock', value: resourceData.healthyCount, color: 'bg-emerald-500', icon: <CheckCircle2 size={16} /> },
                                     { label: 'Low Inventory', value: resourceData.lowStock, color: 'bg-amber-400', icon: <AlertCircle size={16} /> },
-                                    { label: 'Critical / Zero', value: resourceData.outOfStock, color: 'bg-rose-500', icon: <Box size={16} /> },
+                                    { label: 'Critical / At Risk', value: resourceData.outOfStock + resourceData.atRiskInventory, color: 'bg-rose-500', icon: <Box size={16} /> },
                                 ].map((row) => {
                                     const share = resourceData.skuCount ? Math.round((row.value / resourceData.skuCount) * 100) : 0;
                                     return (

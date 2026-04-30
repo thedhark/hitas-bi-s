@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FormField, FormInput, FormRow, FormSearchSelect, FormSelect, FormTextarea } from '../components/ui/form';
 import EmptyState from '../components/ui/EmptyState';
+import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import PrintableLabReport from '../components/ui/PrintableLabReport';
-import { createConsultation, createLabOrder, createPharmacyOrder, createUnbilledCharge, updateAppointment, updatePatient } from '../utils/api';
+import { addPatientDocument, createConsultation, createLabOrder, createPharmacyOrder, createUnbilledCharge, getPatientDocuments, updateAppointment } from '../utils/api';
 import { bytesToSizeLabel, readFileAsDataUrl } from '../utils/mediaFiles';
 import { genId, getPatientHistory, skipNextBackendStateSync, useDataStore, type LabOrder, type PatientUploadedDocument } from '../context/dataStore';
 import ClinicalWorkspaceHeader from '../components/common/ClinicalWorkspaceHeader';
@@ -99,6 +100,7 @@ export default function PatientProfilePage() {
     const [selectedLabOrder, setSelectedLabOrder] = useState<LabOrder | null>(null);
     const [printLabOrder, setPrintLabOrder] = useState<LabOrder | null>(null);
     const [selectedDocument, setSelectedDocument] = useState<PatientUploadedDocument | null>(null);
+    const [storedDocuments, setStoredDocuments] = useState<PatientUploadedDocument[]>([]);
     const [documentDraft, setDocumentDraft] = useState<{ name: string; category: PatientUploadedDocument['category']; sizeLabel: string; mimeType?: string; fileDataUrl?: string; notes: string }>({
         name: '',
         category: 'lab-report',
@@ -201,7 +203,47 @@ export default function PatientProfilePage() {
         () => state.invoices.filter((invoice) => invoice.patientUhid === (patient?.uhid || '')),
         [state.invoices, patient?.uhid]
     );
-    const uploadedDocuments = patient.uploadedDocuments || [];
+    const uploadedDocuments = useMemo(
+        () => [...storedDocuments, ...(patient.uploadedDocuments || [])],
+        [patient.uploadedDocuments, storedDocuments]
+    );
+    const normalizePatientDocument = (document: Record<string, unknown>): PatientUploadedDocument => ({
+        id: String(document.id || ''),
+        name: String(document.name || 'Document'),
+        category: (document.category || 'other') as PatientUploadedDocument['category'],
+        sizeLabel: String(document.sizeLabel || ''),
+        mimeType: document.mimeType ? String(document.mimeType) : undefined,
+        fileDataUrl: document.fileDataUrl ? String(document.fileDataUrl) : undefined,
+        fileUrl: document.fileUrl ? String(document.fileUrl) : undefined,
+        uploadedOn: String(document.uploadedOn || ''),
+        notes: document.notes ? String(document.notes) : undefined,
+    });
+
+    useEffect(() => {
+        let cancelled = false;
+        if (!patient?.id) {
+            setStoredDocuments([]);
+            return;
+        }
+
+        const loadDocuments = async () => {
+            try {
+                const documents = await getPatientDocuments(patient.id);
+                if (!cancelled) {
+                    setStoredDocuments(documents.map((document) => normalizePatientDocument(document)));
+                }
+            } catch {
+                if (!cancelled) {
+                    setStoredDocuments([]);
+                }
+            }
+        };
+
+        loadDocuments();
+        return () => {
+            cancelled = true;
+        };
+    }, [patient?.id]);
 
     const docTiles = useMemo(() => {
         return [
@@ -587,6 +629,8 @@ export default function PatientProfilePage() {
         }
     };
 
+    const selectedDocumentUrl = selectedDocument?.fileUrl || selectedDocument?.fileDataUrl || '';
+
     const handleOpenPatientDocument = (doc: PatientDocumentRecord) => {
         if (doc.sourceType === 'lab-order' && doc.labOrderId) {
             const order = history.labOrders.find((item) => item.id === doc.labOrderId) || null;
@@ -633,12 +677,8 @@ export default function PatientProfilePage() {
         };
 
         try {
-            const savedPatient = await updatePatient(patient.id, {
-                ...patient,
-                uploadedDocuments: [nextDocument, ...uploadedDocuments],
-            });
-            skipNextBackendStateSync();
-            dispatch({ type: 'UPDATE_PATIENT', payload: savedPatient });
+            const savedDocument = await addPatientDocument(patient.id, nextDocument as unknown as Record<string, unknown>);
+            setStoredDocuments((current) => [normalizePatientDocument(savedDocument as Record<string, unknown>), ...current]);
             setDocumentDraft({
                 name: '',
                 category: 'lab-report',
@@ -655,28 +695,13 @@ export default function PatientProfilePage() {
 
     if (printLabOrder) {
         return (
-            <div className="min-h-screen bg-slate-100 print:bg-white py-6 print:py-0">
-                <div className="fixed top-4 right-4 z-50 print:hidden flex gap-2">
-                    <button
-                        onClick={() => window.print()}
-                        className="px-4 py-2 bg-primary text-white rounded-lg shadow-lg flex items-center gap-2 font-semibold hover:bg-primary-dark transition-colors"
-                    >
-                        <span className="material-icons-outlined text-lg">print</span>
-                        Print
-                    </button>
-                    <button
-                        onClick={() => setPrintLabOrder(null)}
-                        className="px-4 py-2 bg-white border border-slate-200 text-slate-800 rounded-lg shadow-lg font-semibold hover:bg-slate-50 transition-colors"
-                    >
-                        Back
-                    </button>
-                </div>
+            <PrintPreviewFrame title="Lab Report Preview" onClose={() => setPrintLabOrder(null)}>
                 <PrintableLabReport
                     order={printLabOrder}
                     patient={patient}
                     doctorName={(state.staff || []).find(s => s.id === printLabOrder.doctorStaffId || s.id === printLabOrder.doctorId)?.name || printLabOrder.doctorId}
                 />
-            </div>
+            </PrintPreviewFrame>
         );
     }
 
@@ -1128,27 +1153,27 @@ export default function PatientProfilePage() {
                             </div>
                         )}
 
-                        {selectedDocument.fileDataUrl && selectedDocument.mimeType?.startsWith('image/') && (
+                        {selectedDocumentUrl && selectedDocument.mimeType?.startsWith('image/') && (
                             <div className="rounded-2xl border border-border-light bg-slate-50 p-4 flex justify-center">
-                                <img src={selectedDocument.fileDataUrl} alt={selectedDocument.name} className="max-h-[72vh] w-auto rounded-xl border border-border-light bg-white" />
+                                <img src={selectedDocumentUrl} alt={selectedDocument.name} className="max-h-[72vh] w-auto rounded-xl border border-border-light bg-white" />
                             </div>
                         )}
 
-                        {selectedDocument.fileDataUrl && selectedDocument.mimeType === 'application/pdf' && (
+                        {selectedDocumentUrl && selectedDocument.mimeType === 'application/pdf' && (
                             <div className="rounded-2xl border border-border-light bg-slate-50 overflow-hidden">
-                                <iframe title={selectedDocument.name} src={selectedDocument.fileDataUrl} className="w-full h-[75vh] bg-white" />
+                                <iframe title={selectedDocument.name} src={selectedDocumentUrl} className="w-full h-[75vh] bg-white" />
                             </div>
                         )}
 
-                        {selectedDocument.fileDataUrl && !selectedDocument.mimeType?.startsWith('image/') && selectedDocument.mimeType !== 'application/pdf' && (
+                        {selectedDocumentUrl && !selectedDocument.mimeType?.startsWith('image/') && selectedDocument.mimeType !== 'application/pdf' && (
                             <div className="rounded-2xl border border-border-light bg-slate-50 p-5">
                                 <p className="text-sm text-text-main">Preview is not available for this file type inside the app, but the file is stored and can still be opened in a new tab.</p>
                             </div>
                         )}
 
-                        {selectedDocument.fileDataUrl && (
+                        {selectedDocumentUrl && (
                             <div className="flex justify-end">
-                                <a href={selectedDocument.fileDataUrl} target="_blank" rel="noreferrer" className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark">
+                                <a href={selectedDocumentUrl} target="_blank" rel="noreferrer" className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark">
                                     Open In New Tab
                                 </a>
                             </div>
