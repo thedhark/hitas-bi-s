@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { genId, skipNextBackendStateSync, type BedOccupancyRecord, useDataStore } from '../context/dataStore';
 import { FormCustomSelect, FormField, FormInput, FormSearchSelect, FormSelect } from '../components/ui/form';
 import { useToast } from '../components/ui/Toast';
 import { calculateDispenseQty } from '../utils/pharmacy';
 import { assignBed, createPharmacyOrder, createUnbilledCharge, dischargeBedPatient, releaseBed, reserveBed, transferBed, updatePatient as updatePatientRequest } from '../utils/api';
+import { toLocalIsoDate } from '../utils/dates';
+import { isDoctorRosterMember } from '../utils/roles';
 
 export default function BedPatientDashboardPage() {
     const { wardId, bedId } = useParams();
@@ -53,6 +55,9 @@ export default function BedPatientDashboardPage() {
     const [reserveForm, setReserveForm] = useState({ reason: '', expiresAt: '' });
     const [assignPatientUhid, setAssignPatientUhid] = useState('');
     const [dischargeWarning, setDischargeWarning] = useState<string | null>(null);
+    const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
+    const [showActionMenu, setShowActionMenu] = useState(false);
+    const actionMenuRef = useRef<HTMLDivElement | null>(null);
 
     const bedNotes = useMemo(() => {
         if (!patient?.medicalHistory) return [];
@@ -130,22 +135,49 @@ export default function BedPatientDashboardPage() {
         setShowTransferForm(false);
         setShowReserveForm(false);
         setDischargeWarning(null);
+        setShowDischargeConfirm(false);
     };
     const backToBeds = () => {
         closeOverlays();
+        setShowActionMenu(false);
         navigate('/beds');
+    };
+
+    const openReserveEditor = () => {
+        setReserveForm({
+            reason: bed.reservationReason || '',
+            expiresAt: bed.reservationExpiresAt
+                ? new Date(new Date(bed.reservationExpiresAt).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+                : ''
+        });
+        setShowReserveForm(true);
+        setShowActionMenu(false);
     };
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            const hasOpenOverlay = showVitalsForm || showMedForm || showNoteForm || showTransferForm || showReserveForm || !!dischargeWarning;
+            const hasOpenOverlay = showVitalsForm || showMedForm || showNoteForm || showTransferForm || showReserveForm || showDischargeConfirm || !!dischargeWarning;
             if (event.key === 'Escape' && !hasOpenOverlay) {
                 backToBeds();
+            }
+            if (event.key === 'Escape') {
+                setShowActionMenu(false);
             }
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [showVitalsForm, showMedForm, showNoteForm, showTransferForm, showReserveForm, dischargeWarning]);
+    }, [showVitalsForm, showMedForm, showNoteForm, showTransferForm, showReserveForm, showDischargeConfirm, dischargeWarning]);
+
+    useEffect(() => {
+        if (!showActionMenu) return;
+        const handlePointerDown = (event: MouseEvent) => {
+            if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
+                setShowActionMenu(false);
+            }
+        };
+        window.addEventListener('mousedown', handlePointerDown);
+        return () => window.removeEventListener('mousedown', handlePointerDown);
+    }, [showActionMenu]);
 
     useEffect(() => {
         dispatch({ type: 'CLEAR_EXPIRED_BED_RESERVATIONS' });
@@ -191,10 +223,22 @@ export default function BedPatientDashboardPage() {
             return;
         }
 
+        setShowDischargeConfirm(true);
+    };
+
+    const confirmDischarge = async () => {
+        if (!patient) return;
         try {
-            await dischargeBedPatient({ wardId: ward.id, bedId: bed.id, patientUhid: patient.uhid });
+            const response = await dischargeBedPatient({ wardId: ward.id, bedId: bed.id, patientUhid: patient.uhid });
             skipNextBackendStateSync();
-            dispatch({ type: 'DISCHARGE_PATIENT_WORKFLOW', payload: { patientUhid: patient.uhid } });
+            dispatch({
+                type: 'DISCHARGE_PATIENT_WORKFLOW',
+                payload: {
+                    patientUhid: patient.uhid,
+                    dischargeDate: String((response.patient as { dischargeDate?: string })?.dischargeDate || toLocalIsoDate())
+                }
+            });
+            setShowDischargeConfirm(false);
             backToBeds();
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to discharge patient.', 'error');
@@ -329,7 +373,7 @@ export default function BedPatientDashboardPage() {
         }
 
         const orderId = genId('PHR', state.hospitalConfig.hospitalCode);
-        const linkedDoctor = state.staff.find((member) => member.role === 'Doctor' && member.name === (patient.doctor || bed.doctorName));
+        const linkedDoctor = state.staff.find((member) => isDoctorRosterMember(member) && member.name === (patient.doctor || bed.doctorName));
         const prescribedQty = calculateDispenseQty(medForm.frequency, medForm.duration.trim());
         const totalAmount = (Number(selectedDrug.price) || 0) * prescribedQty;
 
@@ -415,6 +459,86 @@ export default function BedPatientDashboardPage() {
                         >
                             Print
                         </button>
+                        <div className="relative" ref={actionMenuRef}>
+                            <button
+                                type="button"
+                                onClick={() => setShowActionMenu(prev => !prev)}
+                                className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50"
+                                aria-label="Open bed actions"
+                                title="More actions"
+                            >
+                                <span className="material-icons-outlined text-xl">more_vert</span>
+                            </button>
+                            {showActionMenu && (
+                                <div className="absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_-24px_rgba(15,23,42,0.45)]">
+                                    <div className="border-b border-slate-100 px-4 py-3">
+                                        <p className="text-[10px] font-black uppercase tracking-[0.24em] text-slate-400">Building Actions</p>
+                                    </div>
+                                    <div className="p-2">
+                                        <button
+                                            onClick={backToBeds}
+                                            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                        >
+                                            <span className="material-icons-outlined text-base">arrow_back</span>
+                                            Back to Bed Board
+                                        </button>
+                                        {isOccupied ? (
+                                            <>
+                                                <button
+                                                    onClick={() => {
+                                                        setShowTransferForm(true);
+                                                        setShowActionMenu(false);
+                                                    }}
+                                                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-blue-700 hover:bg-blue-50"
+                                                >
+                                                    <span className="material-icons-outlined text-base">swap_horiz</span>
+                                                    Transfer Patient
+                                                </button>
+                                                <button
+                                                    onClick={() => {
+                                                        setShowActionMenu(false);
+                                                        void handleDischarge();
+                                                    }}
+                                                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-700 hover:bg-red-50"
+                                                >
+                                                    <span className="material-icons-outlined text-base">logout</span>
+                                                    Discharge Patient
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                {bed.status === 'occupied' ? (
+                                                    <button
+                                                        onClick={markBedAvailable}
+                                                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                                                    >
+                                                        <span className="material-icons-outlined text-base">restart_alt</span>
+                                                        Reset Bed to Available
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        onClick={openReserveEditor}
+                                                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-amber-700 hover:bg-amber-50"
+                                                    >
+                                                        <span className="material-icons-outlined text-base">event_available</span>
+                                                        {bed.status === 'reserved' ? 'Edit Reservation' : 'Reserve Bed'}
+                                                    </button>
+                                                )}
+                                                {bed.status === 'reserved' && (
+                                                    <button
+                                                        onClick={markBedAvailable}
+                                                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                                    >
+                                                        <span className="material-icons-outlined text-base">event_busy</span>
+                                                        Release Reservation
+                                                    </button>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -458,37 +582,9 @@ export default function BedPatientDashboardPage() {
                             Confirm Occupancy
                         </button>
                     </div>
-                    <div className="mt-5 flex flex-wrap gap-2">
-                        <button onClick={backToBeds} className="px-4 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg hover:bg-gray-50">
-                            Back to Bed Board
-                        </button>
-                        {bed.status === 'occupied' && (
-                            <button onClick={markBedAvailable} className="ui-btn ui-btn-primary px-4 py-2 text-xs">
-                                Reset Bed to Available
-                            </button>
-                        )}
-                        {bed.status !== 'occupied' && (
-                            <button
-                                onClick={() => {
-                                    setReserveForm({
-                                        reason: bed.reservationReason || '',
-                                        expiresAt: bed.reservationExpiresAt
-                                            ? new Date(new Date(bed.reservationExpiresAt).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-                                            : ''
-                                    });
-                                    setShowReserveForm(true);
-                                }}
-                                className="px-4 py-2 text-xs font-bold bg-amber-600 text-white rounded-lg hover:bg-amber-700"
-                            >
-                                {bed.status === 'reserved' ? 'Edit Reservation' : 'Reserve Bed'}
-                            </button>
-                        )}
-                        {bed.status === 'reserved' && (
-                            <button onClick={markBedAvailable} className="px-4 py-2 text-xs font-bold bg-slate-700 text-white rounded-lg hover:bg-slate-800">
-                                Release Reservation
-                            </button>
-                        )}
-                    </div>
+                    <p className="mt-5 text-xs font-semibold text-slate-500">
+                        Open the three-dot menu in the header to manage reserve, release, and bed board actions for this bed.
+                    </p>
                 </div>
             ) : (
                 <div className="space-y-6">
@@ -510,20 +606,9 @@ export default function BedPatientDashboardPage() {
                                 <div className="flex justify-between"><span className="text-slate-500">Attending</span><span className="font-bold text-slate-800">{bed.doctorName || '-'}</span></div>
                                 <div className="flex justify-between"><span className="text-slate-500">Diagnosis</span><span className="font-bold text-slate-800">{patient?.diagnosis || '-'}</span></div>
                             </div>
-                            <div className="mt-5 grid grid-cols-2 gap-2">
-                                <button
-                                    onClick={() => setShowTransferForm(true)}
-                                    className="px-3 py-2 text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100"
-                                >
-                                    Transfer
-                                </button>
-                                <button
-                                    onClick={handleDischarge}
-                                    className="px-3 py-2 text-xs font-bold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100"
-                                >
-                                    Discharge
-                                </button>
-                            </div>
+                            <p className="mt-5 text-xs font-semibold text-slate-500">
+                                Use the three-dot menu in the header for patient transfer and discharge actions.
+                            </p>
                         </div>
 
                         <div className="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm">
@@ -852,6 +937,25 @@ export default function BedPatientDashboardPage() {
                         <p className="text-sm text-slate-700">{dischargeWarning}</p>
                         <div className="mt-5 flex justify-end">
                             <button onClick={() => setDischargeWarning(null)} className="px-4 py-2 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700">Acknowledge</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showDischargeConfirm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center">
+                    <div className="absolute inset-0 bg-slate-900/40" onClick={() => setShowDischargeConfirm(false)} />
+                    <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-100">
+                        <h3 className="text-sm font-black text-red-700 uppercase tracking-widest mb-3">Confirm Discharge</h3>
+                        <p className="text-sm text-slate-700">
+                            Discharge <span className="font-bold text-slate-900">{patient?.name}</span> from {ward.name} / Bed #{bed.number}?
+                        </p>
+                        <p className="mt-2 text-xs text-slate-500">
+                            This will mark the patient as discharged and release the bed.
+                        </p>
+                        <div className="mt-5 flex justify-end gap-3">
+                            <button onClick={() => setShowDischargeConfirm(false)} className="px-4 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg hover:bg-gray-50">Cancel</button>
+                            <button onClick={() => void confirmDischarge()} className="px-4 py-2 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700">Confirm Discharge</button>
                         </div>
                     </div>
                 </div>

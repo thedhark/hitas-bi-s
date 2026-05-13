@@ -8,16 +8,30 @@ interface ModalProps {
     footer?: ReactNode;
     size?: 'sm' | 'md' | 'lg' | 'full';
     className?: string;
+    closeOnBackdrop?: boolean;
+    closeOnEscape?: boolean;
+    hideCloseButton?: boolean;
 }
 
-export default function Modal({ open, onClose, title, children, footer, size = 'md', className = '' }: ModalProps) {
+export default function Modal({
+    open,
+    onClose,
+    title,
+    children,
+    footer,
+    size = 'md',
+    className = '',
+    closeOnBackdrop = true,
+    closeOnEscape = true,
+    hideCloseButton = false
+}: ModalProps) {
     // Close on Escape
     useEffect(() => {
-        if (!open) return;
+        if (!open || !closeOnEscape) return;
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [open, onClose]);
+    }, [closeOnEscape, open, onClose]);
 
     // Lock background scrolling while modal is open.
     useEffect(() => {
@@ -48,20 +62,22 @@ export default function Modal({ open, onClose, title, children, footer, size = '
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 md:p-6">
             {/* Backdrop */}
-            <div className="absolute inset-0 bg-black/35" onClick={onClose}></div>
+            <div className="absolute inset-0 bg-black/35" onClick={closeOnBackdrop ? onClose : undefined}></div>
 
             {/* Panel */}
             <div className={`relative w-full ${widthClass} ${panelHeightClass} flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl animate-in ${className}`}>
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-border-light px-6 py-4 bg-white">
                     <h2 className="text-lg font-bold tracking-tight text-slate-900">{title}</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                    >
-                        <span className="material-icons-outlined text-xl">close</span>
-                    </button>
+                    {!hideCloseButton && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        >
+                            <span className="material-icons-outlined text-xl">close</span>
+                        </button>
+                    )}
                 </div>
 
                 {/* Body */}

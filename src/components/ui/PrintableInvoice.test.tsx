@@ -1,22 +1,31 @@
 import { render, screen } from '@testing-library/react';
 import PrintableInvoice from './PrintableInvoice';
 
-vi.mock('../../context/dataStore', () => ({
-  useDataStore: () => ({
-    state: {
-      hospitalConfig: {
-        name: 'Test Hospital',
-        subtitle: 'Invoice',
-        address: '123 Test Street',
-        phone: '9999999999',
-        email: 'billing@test.com',
-        gstin: 'GSTIN-TEST',
-        primaryColor: '#10B981',
-        accentColor: '#E91E6D',
+vi.mock('../../context/dataStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../context/dataStore')>();
+  return {
+    ...actual,
+    useDataStore: () => ({
+      state: {
+        currentUser: {
+          tenantName: 'Tenant Print Hospital',
+          tenantCode: 'TPH',
+        },
+        hospitalConfig: {
+          name: 'Shishuraksha Hospital',
+          hospitalCode: 'SR',
+          subtitle: 'Pediatric & Women Care',
+          address: '123 Test Street',
+          phone: '9999999999',
+          email: 'billing@test.com',
+          gstin: 'GSTIN-TEST',
+          primaryColor: '#10B981',
+          accentColor: '#E91E6D',
+        },
       },
-    },
-  }),
-}));
+    }),
+  };
+});
 
 describe('PrintableInvoice', () => {
   beforeEach(() => {
@@ -35,7 +44,13 @@ describe('PrintableInvoice', () => {
           invoiceId: 'INV-100',
           patientName: 'Ananya Test',
           uhid: 'UH-100',
+          patientPhone: '9876543210',
+          patientSex: 'F',
+          patientAge: 29,
           date: '2026-04-19',
+          doctorName: 'Dr. Kumar',
+          department: 'General',
+          visitType: 'OP',
           paymentMode: 'Cash',
           billedBy: 'UI Admin',
           lineItems: [
@@ -56,12 +71,21 @@ describe('PrintableInvoice', () => {
     );
 
     expect(window.print).not.toHaveBeenCalled();
+    expect(screen.getByText('Tenant Print Hospital')).toBeInTheDocument();
     expect(screen.getByText('INV-100')).toBeInTheDocument();
     expect(screen.getByText('Ananya Test')).toBeInTheDocument();
     expect(screen.getByText(/UHID:/)).toHaveTextContent('UHID: UH-100');
+    expect(screen.getByText(/Phone:/)).toHaveTextContent('Phone: 9876543210');
+    expect(screen.getByText(/Sex:/)).toHaveTextContent('Sex: Female');
+    expect(screen.getByText(/Age:/)).toHaveTextContent('Age: 29');
+    expect(screen.getByText(/Department:/)).toHaveTextContent('Department: General');
     expect(screen.getByText('Consultation')).toBeInTheDocument();
     expect(screen.getByText('Net Payable')).toBeInTheDocument();
-    expect(screen.getByText('Rs 525.00')).toBeInTheDocument();
+    expect(screen.getByText('CGST%')).toBeInTheDocument();
+    expect(screen.getByText('SGST%')).toBeInTheDocument();
+    expect(screen.getByText('Expiry')).toBeInTheDocument();
+    expect(screen.getByText('Description')).toBeInTheDocument();
+    expect(screen.getAllByText('Rs 525.00').length).toBeGreaterThan(0);
   });
 
   it('closes the window when autoClose is enabled', () => {

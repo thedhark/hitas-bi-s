@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FormField, FormInput, FormRow, FormSearchSelect, FormSelect, FormTextarea } from '../components/ui/form';
 import EmptyState from '../components/ui/EmptyState';
 import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
@@ -8,11 +8,14 @@ import Modal from '../components/ui/Modal';
 import PrintableLabReport from '../components/ui/PrintableLabReport';
 import { addPatientDocument, createConsultation, createLabOrder, createPharmacyOrder, createUnbilledCharge, getPatientDocuments, updateAppointment } from '../utils/api';
 import { bytesToSizeLabel, readFileAsDataUrl } from '../utils/mediaFiles';
-import { genId, getPatientHistory, skipNextBackendStateSync, useDataStore, type LabOrder, type PatientUploadedDocument } from '../context/dataStore';
+import { genId, getPatientHistory, skipNextBackendStateSync, useDataStore, type LabOrder, type Patient, type PatientUploadedDocument } from '../context/dataStore';
 import ClinicalWorkspaceHeader from '../components/common/ClinicalWorkspaceHeader';
 import ClinicalWorkspaceTabs from '../components/common/ClinicalWorkspaceTabs';
 import { LAB_TEMPLATE_CATALOG } from '../data/labTemplateCatalog';
 import { getLabOrderLifecycleLabel, isLabOrderHistoryItem, isLabOrderPending, isLabOrderVerified } from '../utils/labWorkflow';
+import { calculateDispenseQty } from '../utils/pharmacy';
+import { toLocalIsoDate } from '../utils/dates';
+import { downloadUrlAsFile } from '../utils/downloads';
 
 type ProfileTab = 'clinical-path' | 'assessments' | 'investigations' | 'medications' | 'documents' | 'ledger';
 type HistoryMode = 'current' | 'full';
@@ -48,6 +51,14 @@ interface StructuredLabResultRow {
     notes: string;
 }
 
+type PatientProfileRouteState = {
+    uploadDocument?: {
+        category?: PatientUploadedDocument['category'];
+        name?: string;
+        notes?: string;
+    };
+};
+
 const tabs: Array<{ id: ProfileTab; label: string; icon: string }> = [
     { id: 'clinical-path', label: 'Clinical Path', icon: 'timeline' },
     { id: 'assessments', label: 'Assessments', icon: 'fact_check' },
@@ -56,6 +67,8 @@ const tabs: Array<{ id: ProfileTab; label: string; icon: string }> = [
     { id: 'documents', label: 'Documents', icon: 'folder' },
     { id: 'ledger', label: 'Ledger', icon: 'account_balance_wallet' },
 ];
+
+const FINANCIAL_LEDGER_ROLES = new Set(['Admin', 'Super Admin']);
 
 const frequencyOptions = [
     { value: '1-0-0', label: 'Once Daily (Morning) - 1-0-0' },
@@ -74,14 +87,51 @@ const formatPatientAge = (age?: number) => (typeof age === 'number' && age > 0 ?
 export default function PatientProfilePage() {
     const { uhid } = useParams<{ uhid: string }>();
     const navigate = useNavigate();
+    const location = useLocation();
     const [searchParams] = useSearchParams();
     const { state, dispatch } = useDataStore();
     const { addToast } = useToast();
+    const canViewFinancialLedger = FINANCIAL_LEDGER_ROLES.has(state.currentUser?.role || '');
 
-    const patient = useMemo(() => state.patients.find((p) => p.uhid === uhid) || null, [state.patients, uhid]);
-    const history = useMemo(() => (patient ? getPatientHistory(state, patient.uhid) : null), [patient, state]);
+    const patient = useMemo(() => {
+        const matchedPatient = state.patients.find((p) => p.uhid === uhid);
+        if (matchedPatient) return matchedPatient;
+        const fallbackAppointment = state.appointments
+            .filter((appointment) => appointment.uhid === uhid)
+            .sort((left, right) => {
+                const leftTime = new Date(`${left.date || ''} ${left.time || ''}`).getTime();
+                const rightTime = new Date(`${right.date || ''} ${right.time || ''}`).getTime();
+                return (Number.isFinite(rightTime) ? rightTime : 0) - (Number.isFinite(leftTime) ? leftTime : 0);
+            })[0];
+        if (!fallbackAppointment || !uhid) return null;
+        const fallbackPatient: Patient = {
+            id: fallbackAppointment.patientId || `APT-PATIENT-${uhid}`,
+            uhid,
+            journeyId: fallbackAppointment.journeyId,
+            name: fallbackAppointment.patient || 'Unknown Patient',
+            age: 0,
+            gender: 'F',
+            phone: fallbackAppointment.patientPhone || '',
+            email: fallbackAppointment.patientEmail || '',
+            bloodGroup: '',
+            ward: '',
+            bed: '',
+            admitDate: fallbackAppointment.date || toLocalIsoDate(),
+            doctorStaffId: fallbackAppointment.doctorStaffId,
+            doctorStaffIds: fallbackAppointment.doctorStaffId ? [fallbackAppointment.doctorStaffId] : [],
+            doctor: fallbackAppointment.doctor || '',
+            diagnosis: fallbackAppointment.type || 'Consultation',
+            status: 'outpatient',
+            vitals: { bp: '', pulse: '', temp: '', spo2: '' },
+            uploadedDocuments: [],
+        };
+        return fallbackPatient;
+    }, [state.appointments, state.patients, uhid]);
+    const history = useMemo(() => (uhid ? getPatientHistory(state, uhid) : null), [state, uhid]);
     const resolveTabFromQuery = (value: string | null): ProfileTab => {
-        const validTabs: ProfileTab[] = ['clinical-path', 'assessments', 'investigations', 'medications', 'documents', 'ledger'];
+        const validTabs: ProfileTab[] = canViewFinancialLedger
+            ? ['clinical-path', 'assessments', 'investigations', 'medications', 'documents', 'ledger']
+            : ['clinical-path', 'assessments', 'investigations', 'medications', 'documents'];
         return validTabs.includes(value as ProfileTab) ? (value as ProfileTab) : 'clinical-path';
     };
 
@@ -91,7 +141,13 @@ export default function PatientProfilePage() {
     useEffect(() => {
         const nextTab = resolveTabFromQuery(searchParams.get('tab'));
         setActiveTab(nextTab);
-    }, [searchParams]);
+    }, [canViewFinancialLedger, searchParams]);
+
+    useEffect(() => {
+        if (!canViewFinancialLedger && activeTab === 'ledger') {
+            setActiveTab('clinical-path');
+        }
+    }, [activeTab, canViewFinancialLedger]);
 
     const [soapForm, setSoapForm] = useState({ subjective: '', objective: '', assessment: '', plan: '' });
     const [labForm, setLabForm] = useState({ testName: '', category: '', urgency: 'routine' as 'routine' | 'urgent' | 'stat', price: 0 });
@@ -109,6 +165,43 @@ export default function PatientProfilePage() {
         fileDataUrl: '',
         notes: '',
     });
+    const [documentUploadHint, setDocumentUploadHint] = useState('');
+
+    useEffect(() => {
+        const routeState = (location.state || {}) as PatientProfileRouteState;
+        const uploadDocument = routeState.uploadDocument;
+        if (!uploadDocument) return;
+        setActiveTab('documents');
+        setDocumentDraft((prev) => ({
+            ...prev,
+            name: uploadDocument.name || prev.name,
+            category: uploadDocument.category || 'lab-report',
+            notes: uploadDocument.notes || prev.notes,
+        }));
+        setDocumentUploadHint('Lab record context loaded. Choose the PDF, image, or document file and upload it into this patient portfolio.');
+        navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }, [location.pathname, location.search, location.state, navigate]);
+    const latestConsultation = useMemo(() => {
+        const consultations = history?.consultations || [];
+        return [...consultations].sort((left, right) => {
+            const leftTime = new Date(String(left.date || '')).getTime();
+            const rightTime = new Date(String(right.date || '')).getTime();
+            return (Number.isFinite(rightTime) ? rightTime : 0) - (Number.isFinite(leftTime) ? leftTime : 0);
+        })[0] || null;
+    }, [history?.consultations]);
+
+    useEffect(() => {
+        if (!latestConsultation) {
+            setSoapForm({ subjective: '', objective: '', assessment: '', plan: '' });
+            return;
+        }
+        setSoapForm({
+            subjective: String(latestConsultation.soap?.subjective || latestConsultation.chiefComplaint || ''),
+            objective: String(latestConsultation.soap?.objective || ''),
+            assessment: String(latestConsultation.soap?.assessment || ''),
+            plan: String(latestConsultation.soap?.plan || ''),
+        });
+    }, [latestConsultation?.id]);
 
     const parseDate = (value?: string) => {
         if (!value) return null;
@@ -168,6 +261,33 @@ export default function PatientProfilePage() {
                 subtitle: `${formatDate(c.date)} | Clinical assessment committed`,
                 date: c.date,
             })),
+            ...history.labOrders.map((l) => ({
+                id: `lab-${l.id}`,
+                kind: 'Investigation',
+                icon: 'science',
+                accent: 'from-cyan-500 to-sky-500',
+                title: l.testName || 'Lab Order',
+                subtitle: `${formatDate(l.date)} | ${String(l.status || 'ordered').replace(/-/g, ' ')}`,
+                date: l.date,
+            })),
+            ...history.pharmacyOrders.map((m) => ({
+                id: `rx-${m.id}`,
+                kind: 'Medication Order',
+                icon: 'medication',
+                accent: 'from-emerald-500 to-lime-500',
+                title: `${m.items?.length || 0} medicine item(s)`,
+                subtitle: `${formatDate(m.date)} | ${String(m.status || 'pending').replace(/-/g, ' ')}`,
+                date: m.date,
+            })),
+            ...history.surgeries.map((s) => ({
+                id: `sur-${s.id}`,
+                kind: 'Surgery',
+                icon: 'medical_services',
+                accent: 'from-rose-500 to-orange-500',
+                title: s.type || 'Surgery',
+                subtitle: `${formatDate(s.date)} | ${String(s.status || 'scheduled').replace(/-/g, ' ')}`,
+                date: s.date,
+            })),
         ];
 
         const filtered = historyMode === 'full' ? events : events.filter((e) => isCurrentItem(e.date));
@@ -176,7 +296,7 @@ export default function PatientProfilePage() {
             const bTime = parseDate(b.date)?.getTime() || 0;
             return bTime - aTime;
         });
-    }, [history.appointments, history.consultations, historyMode]);
+    }, [history.appointments, history.consultations, history.labOrders, history.pharmacyOrders, history.surgeries, historyMode]);
 
     const labOrdersView = useMemo(() => {
         if (historyMode === 'full') return history.labOrders;
@@ -246,7 +366,7 @@ export default function PatientProfilePage() {
     }, [patient?.id]);
 
     const docTiles = useMemo(() => {
-        return [
+        const tiles = [
             {
                 id: 'soap',
                 title: 'Clinical SOAP Notes',
@@ -271,16 +391,21 @@ export default function PatientProfilePage() {
                 count: history.pharmacyOrders.length,
                 description: 'Medication orders shared to pharmacy',
             },
-            {
+        ];
+
+        if (canViewFinancialLedger) {
+            tiles.push({
                 id: 'billing',
                 title: 'Financial Documents',
                 icon: 'receipt_long',
                 accent: 'from-amber-500 to-orange-500',
                 count: history.unbilledCharges.length + patientInvoices.length,
                 description: 'Ledger references, billing links, and invoice documents',
-            },
-        ];
-    }, [history.consultations.length, history.labOrders, history.pharmacyOrders.length, history.unbilledCharges.length, patientInvoices.length]);
+            });
+        }
+
+        return tiles;
+    }, [canViewFinancialLedger, history.consultations.length, history.labOrders, history.pharmacyOrders.length, history.unbilledCharges.length, patientInvoices.length]);
 
     const patientDocuments = useMemo(() => {
         const docs: PatientDocumentRecord[] = [];
@@ -324,31 +449,33 @@ export default function PatientProfilePage() {
             });
         });
 
-        history.unbilledCharges.forEach((item) => {
-            docs.push({
-                id: `DOC-LED-${item.id}`,
-                title: 'Ledger Entry',
-                date: item.date,
-                status: String(item.status || 'pending').toUpperCase(),
-                summary: `${item.description} - Rs ${Number(item.amount || 0).toFixed(2)}`,
-                icon: 'receipt_long',
-                tab: 'ledger',
-                sourceType: 'generated',
+        if (canViewFinancialLedger) {
+            history.unbilledCharges.forEach((item) => {
+                docs.push({
+                    id: `DOC-LED-${item.id}`,
+                    title: 'Ledger Entry',
+                    date: item.date,
+                    status: String(item.status || 'pending').toUpperCase(),
+                    summary: `${item.description} - Rs ${Number(item.amount || 0).toFixed(2)}`,
+                    icon: 'receipt_long',
+                    tab: 'ledger',
+                    sourceType: 'generated',
+                });
             });
-        });
 
-        patientInvoices.forEach((item) => {
-            docs.push({
-                id: `DOC-INV-${item.id}`,
-                title: `Invoice ${item.id}`,
-                date: item.date,
-                status: String(item.status || 'draft').toUpperCase(),
-                summary: `Total Rs ${Number(item.total || 0).toFixed(2)}`,
-                icon: 'request_quote',
-                tab: 'ledger',
-                sourceType: 'generated',
+            patientInvoices.forEach((item) => {
+                docs.push({
+                    id: `DOC-INV-${item.id}`,
+                    title: `Invoice ${item.id}`,
+                    date: item.date,
+                    status: String(item.status || 'draft').toUpperCase(),
+                    summary: `Total Rs ${Number(item.total || 0).toFixed(2)}`,
+                    icon: 'request_quote',
+                    tab: 'ledger',
+                    sourceType: 'generated',
+                });
             });
-        });
+        }
 
         uploadedDocuments.forEach((item) => {
             docs.push({
@@ -364,7 +491,7 @@ export default function PatientProfilePage() {
         });
 
         return docs.sort((a, b) => (parseDate(b.date)?.getTime() || 0) - (parseDate(a.date)?.getTime() || 0));
-    }, [history.consultations, history.labOrders, history.pharmacyOrders, history.unbilledCharges, patientInvoices, uploadedDocuments]);
+    }, [canViewFinancialLedger, history.consultations, history.labOrders, history.pharmacyOrders, history.unbilledCharges, patientInvoices, uploadedDocuments]);
 
     const activeAppointment = useMemo(() => {
         const activeStatuses = new Set(['scheduled', 'confirmed', 'checked-in', 'waiting', 'in-progress', 'rescheduled']);
@@ -376,6 +503,9 @@ export default function PatientProfilePage() {
                 return bTime - aTime;
             })[0] || null;
     }, [history.appointments]);
+    const shouldShowClinicalPathFooterAction = Boolean(
+        activeAppointment && ['investigations', 'medications', 'documents'].includes(activeTab)
+    );
 
     const labTemplateOptions = useMemo(() => {
         const activeStateTemplates = (state.labTemplates || []).filter((t) => t.status !== 'retired');
@@ -421,44 +551,53 @@ export default function PatientProfilePage() {
             return;
         }
         const orderId = genId('LBO', state.hospitalConfig.hospitalCode);
+        const currentDoctorId = state.currentUser?.staffId || state.currentUser?.id || 'SYSTEM';
         try {
             const savedOrder = await createLabOrder({
                 id: orderId,
                 patientId: patient.id,
                 patientUhid: patient.uhid,
                 journeyId: patient.journeyId,
-                doctorStaffId: state.currentUser?.id || undefined,
-                doctorId: state.currentUser?.id || 'SYSTEM',
+                doctorStaffId: state.currentUser?.staffId || state.currentUser?.id || undefined,
+                doctorId: currentDoctorId,
                 testName: labForm.testName,
                 category: finalCategory,
-                date: new Date().toISOString().split('T')[0],
+                date: toLocalIsoDate(),
                 orderedAt: new Date().toISOString(),
                 urgency: labForm.urgency,
                 status: 'ordered',
                 price: Number(labForm.price) || 0,
                 billingStatus: 'pending',
             });
-            const savedCharge = await createUnbilledCharge({
-                id: orderId,
-                patientId: patient.id,
-                patientUhid: patient.uhid,
-                journeyId: patient.journeyId,
-                date: new Date().toISOString().split('T')[0],
-                description: `Lab Order: ${labForm.testName}`,
-                amount: Number(labForm.price) || 0,
-                sourceType: 'lab',
-                sourceId: orderId,
-                status: 'pending',
-            });
-            skipNextBackendStateSync(2);
+            let savedCharge: any = null;
+            try {
+                savedCharge = await createUnbilledCharge({
+                    id: orderId,
+                    patientId: patient.id,
+                    patientUhid: patient.uhid,
+                    journeyId: patient.journeyId,
+                    doctorId: currentDoctorId,
+                    date: toLocalIsoDate(),
+                    description: `Lab Order: ${labForm.testName}`,
+                    amount: Number(labForm.price) || 0,
+                    sourceType: 'lab',
+                    sourceId: orderId,
+                    status: 'pending',
+                });
+            } catch (billingError) {
+                addToast(billingError instanceof Error ? billingError.message : 'Investigation ordered, but billing entry could not be created.', 'info');
+            }
+            skipNextBackendStateSync(savedCharge ? 2 : 1);
             dispatch({
                 type: 'ADD_LAB_ORDER',
                 payload: savedOrder,
             });
-            dispatch({
-                type: 'ADD_UNBILLED_CHARGE',
-                payload: savedCharge,
-            });
+            if (savedCharge) {
+                dispatch({
+                    type: 'ADD_UNBILLED_CHARGE',
+                    payload: savedCharge,
+                });
+            }
             setLabForm({ testName: '', category: '', urgency: 'routine', price: 0 });
             addToast('Investigation ordered', 'success');
         } catch (error) {
@@ -481,8 +620,10 @@ export default function PatientProfilePage() {
             return;
         }
         const orderId = genId('PHR', state.hospitalConfig.hospitalCode);
+        const currentDoctorId = state.currentUser?.staffId || state.currentUser?.id || 'SYSTEM';
         const items = rxItems.map((r) => {
             const drug = state.drugs.find((d) => d.id === r.drugId);
+            const qty = calculateDispenseQty(r.frequency, r.duration || '');
             return {
                 drugId: r.drugId,
                 name: drug ? `${drug.name} (${drug.generic})` : 'Unknown Medicine',
@@ -490,11 +631,12 @@ export default function PatientProfilePage() {
                 frequency: r.frequency,
                 duration: r.duration || 'As advised',
                 instructions: r.instructions || '',
+                qty,
             };
         });
         const totalAmount = items.reduce((sum, i) => {
             const d = state.drugs.find((drug) => drug.id === i.drugId);
-            return sum + (d?.price || 0);
+            return sum + ((d?.price || 0) * Math.max(1, Number(i.qty || 0)));
         }, 0);
 
         try {
@@ -503,35 +645,43 @@ export default function PatientProfilePage() {
                 patientId: patient.id,
                 patientUhid: patient.uhid,
                 journeyId: patient.journeyId,
-                doctorStaffId: state.currentUser?.id || undefined,
-                doctorId: state.currentUser?.id || 'SYSTEM',
-                date: new Date().toISOString(),
+                doctorStaffId: state.currentUser?.staffId || state.currentUser?.id || undefined,
+                doctorId: currentDoctorId,
+                date: toLocalIsoDate(),
                 items,
                 status: 'pending',
                 billingStatus: 'unbilled',
                 totalAmount,
             });
-            const savedCharge = await createUnbilledCharge({
-                id: orderId,
-                patientId: patient.id,
-                patientUhid: patient.uhid,
-                journeyId: patient.journeyId,
-                date: new Date().toISOString().split('T')[0],
-                description: `Pharmacy e-Prescription (${items.length} items)`,
-                amount: totalAmount,
-                sourceType: 'pharmacy',
-                sourceId: orderId,
-                status: 'pending',
-            });
-            skipNextBackendStateSync(2);
+            let savedCharge: any = null;
+            try {
+                savedCharge = await createUnbilledCharge({
+                    id: orderId,
+                    patientId: patient.id,
+                    patientUhid: patient.uhid,
+                    journeyId: patient.journeyId,
+                    doctorId: currentDoctorId,
+                    date: toLocalIsoDate(),
+                    description: `Pharmacy e-Prescription (${items.length} items)`,
+                    amount: totalAmount,
+                    sourceType: 'pharmacy',
+                    sourceId: orderId,
+                    status: 'pending',
+                });
+            } catch (billingError) {
+                addToast(billingError instanceof Error ? billingError.message : 'Prescription sent, but billing entry could not be created.', 'info');
+            }
+            skipNextBackendStateSync(savedCharge ? 2 : 1);
             dispatch({
                 type: 'ADD_PHARMACY_ORDER',
                 payload: savedOrder,
             });
-            dispatch({
-                type: 'ADD_UNBILLED_CHARGE',
-                payload: savedCharge,
-            });
+            if (savedCharge) {
+                dispatch({
+                    type: 'ADD_UNBILLED_CHARGE',
+                    payload: savedCharge,
+                });
+            }
             setRxItems([]);
             addToast('e-Prescription sent to pharmacy', 'success');
         } catch (error) {
@@ -547,14 +697,27 @@ export default function PatientProfilePage() {
         }
 
         const latestAppointment = [...history.appointments]
-            .sort((a, b) => (parseDate(b.date)?.getTime() || 0) - (parseDate(a.date)?.getTime() || 0))[0];
+            .sort((a, b) => {
+                const leftStamp = new Date(`${a.date || ''} ${a.time || '00:00'}`).getTime();
+                const rightStamp = new Date(`${b.date || ''} ${b.time || '00:00'}`).getTime();
+                return (Number.isFinite(rightStamp) ? rightStamp : 0) - (Number.isFinite(leftStamp) ? leftStamp : 0);
+            })[0];
 
         try {
-            const savedConsultation = await createConsultation({
+            const savedRecord = await createConsultation({
                 id: genId('CON', state.hospitalConfig.hospitalCode),
                 appointmentId: latestAppointment?.id || 'DIRECT',
+                patientId: patient.id,
                 patientUhid: patient.uhid,
-                doctorId: state.currentUser?.id || 'SYSTEM',
+                patientName: patient.name,
+                patientPhone: patient.phone,
+                patientEmail: patient.email,
+                patientAge: patient.age,
+                patientGender: patient.gender,
+                patientBloodGroup: patient.bloodGroup,
+                patientDiagnosis: patient.diagnosis,
+                doctorId: state.currentUser?.staffId || state.currentUser?.id || 'SYSTEM',
+                journeyId: patient.journeyId,
                 date: new Date().toISOString(),
                 chiefComplaint: soapForm.subjective || 'Clinical follow-up',
                 vitals: { ...patient.vitals },
@@ -565,8 +728,20 @@ export default function PatientProfilePage() {
             skipNextBackendStateSync();
             dispatch({
                 type: 'ADD_CONSULTATION',
-                payload: savedConsultation,
+                payload: savedRecord.consultation,
             });
+            if (savedRecord.patient) {
+                dispatch({
+                    type: 'UPDATE_PATIENT',
+                    payload: savedRecord.patient,
+                });
+            }
+            if (savedRecord.appointment) {
+                dispatch({
+                    type: 'UPDATE_APPOINTMENT',
+                    payload: savedRecord.appointment,
+                });
+            }
             setSoapForm({ subjective: '', objective: '', assessment: '', plan: '' });
             addToast('Assessment note committed', 'success');
             return true;
@@ -630,6 +805,19 @@ export default function PatientProfilePage() {
     };
 
     const selectedDocumentUrl = selectedDocument?.fileUrl || selectedDocument?.fileDataUrl || '';
+    const resolveLabDoctorName = (order: LabOrder) =>
+        (state.staff || []).find(s => s.id === order.doctorStaffId || s.id === order.doctorId)?.name || order.doctorId || 'Doctor';
+    const handleDownloadLabReport = (order: LabOrder) => {
+        setPrintLabOrder(order);
+    };
+    const handleDownloadUploadedDocument = (document: PatientUploadedDocument) => {
+        const fileUrl = document.fileUrl || document.fileDataUrl;
+        if (!fileUrl) {
+            addToast('This document does not have a downloadable file attached.', 'error');
+            return;
+        }
+        downloadUrlAsFile(fileUrl, document.name, document.mimeType);
+    };
 
     const handleOpenPatientDocument = (doc: PatientDocumentRecord) => {
         if (doc.sourceType === 'lab-order' && doc.labOrderId) {
@@ -695,11 +883,15 @@ export default function PatientProfilePage() {
 
     if (printLabOrder) {
         return (
-            <PrintPreviewFrame title="Lab Report Preview" onClose={() => setPrintLabOrder(null)}>
+            <PrintPreviewFrame
+                title="Lab Report Preview"
+                onClose={() => setPrintLabOrder(null)}
+                onDownloadPdf={() => window.print()}
+            >
                 <PrintableLabReport
                     order={printLabOrder}
                     patient={patient}
-                    doctorName={(state.staff || []).find(s => s.id === printLabOrder.doctorStaffId || s.id === printLabOrder.doctorId)?.name || printLabOrder.doctorId}
+                    doctorName={resolveLabDoctorName(printLabOrder)}
                 />
             </PrintPreviewFrame>
         );
@@ -743,9 +935,32 @@ export default function PatientProfilePage() {
                     </>
                 }
             />
-            <ClinicalWorkspaceTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+            <ClinicalWorkspaceTabs tabs={canViewFinancialLedger ? tabs : tabs.filter((tab) => tab.id !== 'ledger')} activeTab={activeTab} onChange={setActiveTab} />
 
             <div className="bg-surface-light rounded-2xl border border-border-light shadow-sm p-5 min-h-[70vh] overflow-visible">
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-5">
+                    <div className="rounded-2xl border border-border-light bg-white p-4 shadow-sm xl:col-span-2">
+                        <h3 className="text-xs font-black uppercase tracking-widest text-text-muted mb-3">Patient Summary</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Phone</p><p className="font-semibold text-text-main">{patient.phone || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Email</p><p className="font-semibold text-text-main break-all">{patient.email || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Diagnosis</p><p className="font-semibold text-text-main">{patient.diagnosis || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Registration</p><p className="font-semibold text-text-main">{patient.regDate || '--'}{patient.regTime ? `, ${patient.regTime}` : ''}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Emergency Contact</p><p className="font-semibold text-text-main">{patient.emergencyContactName || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Emergency Phone</p><p className="font-semibold text-text-main">{patient.emergencyContactPhone || '--'}</p></div>
+                            <div className="md:col-span-3"><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Address</p><p className="font-semibold text-text-main">{patient.address || '--'}</p></div>
+                        </div>
+                    </div>
+                    <div className="rounded-2xl border border-border-light bg-white p-4 shadow-sm">
+                        <h3 className="text-xs font-black uppercase tracking-widest text-text-muted mb-3">Clinical Notes</h3>
+                        <div className="space-y-3 text-sm">
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Allergies</p><p className="font-semibold text-text-main">{patient.allergies || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Medical History</p><p className="font-semibold text-text-main">{patient.medicalHistory || '--'}</p></div>
+                            <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Admission</p><p className="font-semibold text-text-main">{patient.admitDate || '--'}{patient.ward ? ` | ${patient.ward}` : ''}{patient.bed ? ` / Bed ${patient.bed}` : ''}</p></div>
+                        </div>
+                    </div>
+                </div>
+
                 {activeTab === 'clinical-path' && (
                     <div className="space-y-5">
                         <div className="flex items-center justify-between">
@@ -788,9 +1003,9 @@ export default function PatientProfilePage() {
                         <div className="flex items-center justify-between gap-3 flex-wrap">
                             <h3 className="text-xl font-black text-text-main">Clinical SOAP Documentation</h3>
                             <div className="flex items-center gap-2">
-                                <button onClick={handleCommitAssessment} className="ui-btn ui-btn-accent px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">Commit Note</button>
+                                <button type="button" onClick={handleCommitAssessment} className="ui-btn ui-btn-accent px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">Commit Note</button>
                                 {activeAppointment && (
-                                    <button onClick={handleCompleteVisit} className="ui-btn ui-btn-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">
+                                    <button type="button" onClick={handleCompleteVisit} className="ui-btn ui-btn-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">
                                         Complete Visit
                                     </button>
                                 )}
@@ -872,7 +1087,7 @@ export default function PatientProfilePage() {
                                 </FormField>
                             </FormRow>
                             <div className="mt-3">
-                                <button onClick={handleAddLabOrder} className="ui-btn ui-btn-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md shadow-primary/20">Order & Send To Lab</button>
+                                <button type="button" onClick={handleAddLabOrder} className="ui-btn ui-btn-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md shadow-primary/20">Order & Send To Lab</button>
                             </div>
                         </div>
                         <div className="space-y-3">
@@ -906,7 +1121,7 @@ export default function PatientProfilePage() {
                     <div className="space-y-5">
                         <div className="flex items-center justify-between">
                             <h3 className="text-xl font-black text-text-main">Medication & e-Prescription</h3>
-                            <button onClick={handleSubmitRx} className="ui-btn ui-btn-accent px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">Send To Pharmacy</button>
+                            <button type="button" onClick={handleSubmitRx} className="ui-btn ui-btn-accent px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md">Send To Pharmacy</button>
                         </div>
                         <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4">
                             <FormRow cols={4}>
@@ -934,7 +1149,7 @@ export default function PatientProfilePage() {
                                 </FormField>
                             </div>
                             <div className="mt-3">
-                                <button onClick={handleAddRx} className="ui-btn ui-btn-secondary px-5 py-2.5 text-xs font-black uppercase tracking-wider border border-primary/30 text-primary hover:bg-primary-light">Add Medication</button>
+                                <button type="button" onClick={handleAddRx} className="ui-btn ui-btn-secondary px-5 py-2.5 text-xs font-black uppercase tracking-wider border border-primary/30 text-primary hover:bg-primary-light">Add Medication</button>
                             </div>
                         </div>
                         <div className="space-y-3">
@@ -947,7 +1162,7 @@ export default function PatientProfilePage() {
                                             <p className="text-sm font-black text-text-main">{drug?.name || 'Unknown medicine'}</p>
                                             <p className="text-xs text-text-muted mt-1">{r.dosage} | {r.frequency} | {r.duration || 'As advised'}</p>
                                         </div>
-                                        <button onClick={() => setRxItems((prev) => prev.filter((_, i) => i !== idx))} className="text-red-500 hover:bg-red-50 rounded p-1.5">
+                                        <button type="button" onClick={() => setRxItems((prev) => prev.filter((_, i) => i !== idx))} className="text-red-500 hover:bg-red-50 rounded p-1.5">
                                             <span className="material-icons-outlined text-sm">delete</span>
                                         </button>
                                     </div>
@@ -996,6 +1211,7 @@ export default function PatientProfilePage() {
                                 <div>
                                     <p className="text-sm font-black text-text-main">Upload External Reports</p>
                                     <p className="text-xs text-text-muted mt-1">Store X-ray, scan, lab PDF, referral note, or other patient documents here.</p>
+                                    {documentUploadHint && <p className="text-xs font-semibold text-cyan-700 mt-2">{documentUploadHint}</p>}
                                 </div>
                                 <span className="px-3 py-1 rounded-full text-[11px] font-black bg-white text-cyan-700 border border-cyan-100">{uploadedDocuments.length} uploaded</span>
                             </div>
@@ -1050,12 +1266,31 @@ export default function PatientProfilePage() {
                                                 <p className="text-xs text-text-muted mt-1">{formatDate(doc.date)} | {doc.status}</p>
                                                 <p className="text-xs text-text-muted mt-1 truncate">{doc.summary}</p>
                                             </div>
-                                            <button
-                                                onClick={() => handleOpenPatientDocument(doc)}
-                                                className="px-3 py-1.5 rounded-lg border border-border-light text-xs font-black uppercase tracking-wider text-text-main hover:bg-white whitespace-nowrap"
-                                            >
-                                                {doc.sourceType === 'uploaded' ? 'Preview' : doc.sourceType === 'lab-order' ? 'View Report' : 'Open'}
-                                            </button>
+                                            <div className="flex items-center gap-2">
+                                                {(doc.sourceType === 'uploaded' || doc.sourceType === 'lab-order') && (
+                                                    <button
+                                                        onClick={() => {
+                                                            if (doc.sourceType === 'uploaded' && doc.uploadedDocument) {
+                                                                handleDownloadUploadedDocument(doc.uploadedDocument);
+                                                                return;
+                                                            }
+                                                            if (doc.sourceType === 'lab-order' && doc.labOrderId) {
+                                                                const order = history.labOrders.find((item) => item.id === doc.labOrderId);
+                                                                if (order) handleDownloadLabReport(order);
+                                                            }
+                                                        }}
+                                                        className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-black uppercase tracking-wider text-emerald-700 hover:bg-emerald-100 whitespace-nowrap"
+                                                    >
+                                                        Download
+                                                    </button>
+                                                )}
+                                                <button
+                                                    onClick={() => handleOpenPatientDocument(doc)}
+                                                    className="px-3 py-1.5 rounded-lg border border-border-light text-xs font-black uppercase tracking-wider text-text-main hover:bg-white whitespace-nowrap"
+                                                >
+                                                    {doc.sourceType === 'uploaded' ? 'Preview' : doc.sourceType === 'lab-order' ? 'View Report' : 'Open'}
+                                                </button>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
@@ -1064,7 +1299,7 @@ export default function PatientProfilePage() {
                     </div>
                 )}
 
-                {activeTab === 'ledger' && (
+                {canViewFinancialLedger && activeTab === 'ledger' && (
                     <div className="space-y-5">
                         <h3 className="text-xl font-black text-text-main">Financial Ledger</h3>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1095,12 +1330,36 @@ export default function PatientProfilePage() {
                         </div>
                     </div>
                 )}
+
+                {shouldShowClinicalPathFooterAction && (
+                    <div className="pt-2">
+                        <div className="flex justify-end">
+                            <div className="flex items-center gap-3 rounded-2xl border border-primary/15 bg-white px-4 py-3 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wider text-text-muted">Visit Action</p>
+                                <button
+                                    type="button"
+                                    onClick={handleCompleteVisit}
+                                    className="ui-btn ui-btn-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-md"
+                                >
+                                    Complete Visit
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
 
             <Modal open={!!selectedLabOrder} onClose={() => setSelectedLabOrder(null)} title={selectedLabOrder ? `Lab Report - ${selectedLabOrder.testName}` : 'Lab Report'} size="full">
                 {selectedLabOrder && (
                     <div className="space-y-4">
-                        <div className="flex justify-end print:hidden">
+                        <div className="flex justify-end gap-2 print:hidden">
+                            <button
+                                onClick={() => handleDownloadLabReport(selectedLabOrder)}
+                                className="px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100 flex items-center gap-2"
+                            >
+                                <span className="material-icons-outlined text-lg">picture_as_pdf</span>
+                                Download PDF
+                            </button>
                             <button
                                 onClick={() => setPrintLabOrder(selectedLabOrder)}
                                 className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2"
@@ -1112,7 +1371,7 @@ export default function PatientProfilePage() {
                         <PrintableLabReport
                             order={selectedLabOrder}
                             patient={patient}
-                            doctorName={(state.staff || []).find(s => s.id === selectedLabOrder.doctorStaffId || s.id === selectedLabOrder.doctorId)?.name || selectedLabOrder.doctorId}
+                            doctorName={resolveLabDoctorName(selectedLabOrder)}
                         />
 
                         {!isLabOrderHistoryItem(selectedLabOrder) && !selectedLabOrder.result && !String(selectedLabOrder.resultDetails || '').trim() && parseStructuredResultRows(selectedLabOrder).length === 0 && (
@@ -1172,7 +1431,14 @@ export default function PatientProfilePage() {
                         )}
 
                         {selectedDocumentUrl && (
-                            <div className="flex justify-end">
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => handleDownloadUploadedDocument(selectedDocument)}
+                                    className="px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100"
+                                >
+                                    Download
+                                </button>
                                 <a href={selectedDocumentUrl} target="_blank" rel="noreferrer" className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark">
                                     Open In New Tab
                                 </a>

@@ -1,0 +1,22 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="barGradient" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#43C2FF"/>
+      <stop offset="1" stop-color="#178DCD"/>
+    </linearGradient>
+    <radialGradient id="bgGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(32 32) rotate(90) scale(28)">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F3F8FF"/>
+    </radialGradient>
+    <filter id="softShadow" x="6" y="6" width="52" height="52" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#178DCD" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <circle cx="32" cy="32" r="28" fill="url(#bgGlow)"/>
+  <g filter="url(#softShadow)">
+    <path d="M20.5 26.5C20.5 24.8431 21.8431 23.5 23.5 23.5H26.5C28.1569 23.5 29.5 24.8431 29.5 26.5V55.5H20.5V26.5Z" fill="url(#barGradient)"/>
+    <path d="M29.5 18.5C29.5 16.8431 30.8431 15.5 32.5 15.5H35.5C37.1569 15.5 38.5 16.8431 38.5 18.5V52.5C38.5 54.1569 37.1569 55.5 35.5 55.5H32.5C30.8431 55.5 29.5 54.1569 29.5 52.5V18.5Z" fill="url(#barGradient)"/>
+    <path d="M38.5 12H44C45.6569 12 47 13.3431 47 15V46.5C47 48.1569 45.6569 49.5 44 49.5H41.5C39.8431 49.5 38.5 48.1569 38.5 46.5V12Z" fill="url(#barGradient)"/>
+  </g>
+</svg>

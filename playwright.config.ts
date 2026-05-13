@@ -21,6 +21,6 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev:test',
     url: frontendUrl,
-    reuseExistingServer: false,
+    reuseExistingServer: true,
   },
 });

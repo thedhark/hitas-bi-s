@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { Fragment, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DataProvider } from './context/dataStore';
 import { ToastProvider } from './components/ui/Toast';
@@ -22,8 +22,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     });
 };
 
+const RootMode = import.meta.env.DEV ? Fragment : StrictMode;
+
 createRoot(document.getElementById('root')!).render(
-    <StrictMode>
+    <RootMode>
         <AppErrorBoundary>
             <DataProvider>
                 <ToastProvider>
@@ -31,5 +33,5 @@ createRoot(document.getElementById('root')!).render(
                 </ToastProvider>
             </DataProvider>
         </AppErrorBoundary>
-    </StrictMode>
+    </RootMode>
 );

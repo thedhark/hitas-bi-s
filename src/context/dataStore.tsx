@@ -4,6 +4,8 @@ import { buildDefaultLabTemplates, type LabTemplate } from '../data/labTemplateC
 import { getBootstrapState } from '../utils/api';
 import { DEFAULT_CONSULTATION_TARIFFS } from '../utils/consultationTariffs';
 import { mergeLabTemplatesWithCatalog, syncTariffItemsWithLabTemplates } from '../utils/labTemplateSync';
+import { DEFAULT_SERVICE_LABELS, resolveServiceLabels, type HospitalServiceLabels } from '../utils/serviceLabels';
+import { subscribeToAuthSync } from '../utils/authSync';
 
 // ─── Types ───────────────────────────────────────────────
 export interface StaffMember {
@@ -89,6 +91,15 @@ export interface PrescriptionItem {
     duration: string;
     instructions: string;
     qty?: number;
+    rate?: number;
+    hsnSac?: string;
+    expiryDate?: string;
+    gstRate?: number;
+    cgstRate?: number;
+    sgstRate?: number;
+    taxAmount?: number;
+    cgstAmount?: number;
+    sgstAmount?: number;
 }
 
 
@@ -174,6 +185,9 @@ export interface Patient {
     ward: string;
     bed: string;
     admitDate: string;
+    dischargeDate?: string;
+    doctorStaffId?: string;
+    doctorStaffIds?: string[];
     doctor: string;
     diagnosis: string;
     status: 'admitted' | 'discharged' | 'ot' | 'critical' | 'outpatient';
@@ -206,6 +220,11 @@ export interface Drug {
     name: string;
     generic: string;
     category: string;
+    hsnSac?: string;
+    tags?: string[];
+    gstRate?: number;
+    cgstRate?: number;
+    sgstRate?: number;
     stock: number;
     unit: string;
     reorderLevel: number;
@@ -228,6 +247,8 @@ export interface Appointment {
     type: string;
     patientPhone?: string;
     patientEmail?: string;
+    patientAge?: number;
+    patientGender?: string;
     notes?: string;
     status: 'scheduled' | 'confirmed' | 'checked-in' | 'waiting' | 'in-progress' | 'completed' | 'cancelled' | 'no-show' | 'rescheduled';
     journeyId?: string;
@@ -393,6 +414,13 @@ export interface InvoiceItem {
     qty?: number;
     rate?: number;
     hsnSac?: string;
+    expiryDate?: string;
+    gstRate?: number;
+    cgstRate?: number;
+    sgstRate?: number;
+    taxAmount?: number;
+    cgstAmount?: number;
+    sgstAmount?: number;
     sourceId?: string;
     sourceType: 'lab' | 'pharmacy' | 'room' | 'consultation' | 'surgery' | 'other';
 }
@@ -464,7 +492,7 @@ export interface Surgery {
     startTime: string;
     endTime: string;
     notes: string;
-    status: 'Scheduled' | 'Completed' | 'In-Progress';
+    status: 'Scheduled' | 'Pre-Op' | 'In-Progress' | 'Post-Op' | 'Completed' | 'Cancelled';
     type?: 'elective' | 'emergency';
     estimatedCost?: number;
     ward?: string;
@@ -549,6 +577,7 @@ export interface WorkspaceSubscription {
     businessLine: BusinessVertical;
     healthcareProducts: HealthcareProduct[];
     seatCount: number;
+    bedCount: number;
     promoCode?: string;
     paymentLink?: string;
     createdAt: string;
@@ -583,7 +612,6 @@ export interface AdminUser {
     joinDate: string;
     avatar?: string;
     department?: string;
-    mfaRequired?: boolean;
     onboardingState?: 'draft' | 'invited' | 'active';
     invitedAt?: string;
     passwordSetRequired?: boolean;
@@ -643,19 +671,22 @@ export interface HospitalConfig {
     gradientEndColor: string;
     gradientUseSecondColor: boolean;
     gradientSyncWithBrand: boolean;
+    disableGradients?: boolean;
     sidebarDesign?: 'gradient-bleed' | 'solid';
     disableShadows?: boolean;
     contact: string;
     posCgstRate?: number;
     posSgstRate?: number;
     posGstRate?: number;
+    serviceLabels?: HospitalServiceLabels;
     securityPolicy?: {
-        mfaRequired: boolean;
         sessionTimeoutMinutes: number;
         passwordMinLength: number;
         lockoutAttempts: number;
         forceSingleSession: boolean;
+        maxActiveSessions: number;
         ipAllowlistEnabled: boolean;
+        ipAllowlist?: string[];
     };
     integrationConfig?: {
         smsEnabled: boolean;
@@ -693,6 +724,81 @@ export interface HospitalConfig {
     };
 }
 
+const DEFAULT_HOSPITAL_NAME = 'Healthcare Facility';
+const DEFAULT_HOSPITAL_CODE = 'SR';
+const DEFAULT_HOSPITAL_SUBTITLE = 'Hospital Workspace';
+const LEGACY_HOSPITAL_NAME_DEFAULTS = new Set(['Healthcare Facility', 'Shishuraksha Hospital', 'Shishu Raksha']);
+const LEGACY_HOSPITAL_CODE_DEFAULTS = new Set(['', 'HITAS', 'SR']);
+const LEGACY_HOSPITAL_SUBTITLE_DEFAULTS = new Set(['', 'Hospital Workspace', 'Pediatric & Women Care']);
+
+const normalizeBrandValue = (value: unknown) => String(value || '').trim();
+
+const isLegacyHospitalDefault = (value: string, defaults: Set<string>) => defaults.has(normalizeBrandValue(value));
+
+const hospitalConfigDefaults: HospitalConfig = {
+    name: DEFAULT_HOSPITAL_NAME,
+    hospitalCode: DEFAULT_HOSPITAL_CODE,
+    subtitle: DEFAULT_HOSPITAL_SUBTITLE,
+    address: '',
+    phone: '',
+    email: '',
+    gstin: '',
+    logo: null,
+    primaryColor: '#10B981',
+    accentColor: '#E91E6D',
+    gradientStartColor: '#10B981',
+    gradientEndColor: '#3B82F6',
+    gradientUseSecondColor: true,
+    gradientSyncWithBrand: false,
+    disableGradients: false,
+    sidebarDesign: 'gradient-bleed',
+    disableShadows: true,
+    contact: '',
+    serviceLabels: DEFAULT_SERVICE_LABELS
+};
+
+export function resolveHospitalConfig(
+    config?: Partial<HospitalConfig> | null,
+    currentUser?: Partial<AdminUser> | null,
+): HospitalConfig {
+    const sourceConfig = config && typeof config === 'object' ? config : {};
+    const tenantName = normalizeBrandValue(currentUser?.tenantName);
+    const tenantCode = normalizeBrandValue(currentUser?.tenantCode).toUpperCase();
+    const currentName = normalizeBrandValue(sourceConfig.name);
+    const currentCode = normalizeBrandValue(sourceConfig.hospitalCode).toUpperCase();
+    const currentSubtitle = normalizeBrandValue(sourceConfig.subtitle);
+
+    const shouldUseTenantName = Boolean(tenantName) && (!currentName || isLegacyHospitalDefault(currentName, LEGACY_HOSPITAL_NAME_DEFAULTS));
+    const shouldUseTenantCode = Boolean(tenantCode) && (!currentCode || isLegacyHospitalDefault(currentCode, LEGACY_HOSPITAL_CODE_DEFAULTS));
+    const resolvedName = shouldUseTenantName ? tenantName : (currentName || DEFAULT_HOSPITAL_NAME);
+    const resolvedCode = shouldUseTenantCode ? tenantCode : (currentCode || DEFAULT_HOSPITAL_CODE);
+    const hasTenantContext = Boolean(tenantName || tenantCode);
+    const resolvedSubtitle = hasTenantContext && isLegacyHospitalDefault(currentSubtitle, LEGACY_HOSPITAL_SUBTITLE_DEFAULTS)
+        ? `Code ${resolvedCode}`
+        : (currentSubtitle || DEFAULT_HOSPITAL_SUBTITLE);
+
+    return {
+        ...hospitalConfigDefaults,
+        ...sourceConfig,
+        name: resolvedName,
+        hospitalCode: resolvedCode,
+        subtitle: resolvedSubtitle,
+        serviceLabels: resolveServiceLabels(sourceConfig),
+    };
+}
+
+export function buildHospitalBackupFileName(
+    config?: Partial<HospitalConfig> | null,
+    currentUser?: Partial<AdminUser> | null,
+    date = new Date(),
+) {
+    const resolvedConfig = resolveHospitalConfig(config, currentUser);
+    const codeToken = normalizeBrandValue(resolvedConfig.hospitalCode);
+    const nameToken = normalizeBrandValue(resolvedConfig.name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const token = (codeToken || nameToken || 'hospital').toLowerCase();
+    return `${token}_backup_${date.toISOString().slice(0, 10)}.json`;
+}
+
 export interface TariffItem {
     id: string;
     name: string;
@@ -727,6 +833,8 @@ export interface TariffItem {
     discountPercent?: number;
     markupPercent?: number;
     taxSlab?: '0' | '5' | '12' | '18' | '28';
+    cgstRate?: number;
+    sgstRate?: number;
     genderScope?: 'All' | 'Male' | 'Female' | 'Pediatric' | 'Neonate';
     ageMinYears?: number;
     ageMaxYears?: number;
@@ -748,59 +856,6 @@ export interface Department {
     color?: string;
 }
 
-export const DEFAULT_CLINICAL_DEPARTMENTS: Department[] = [
-    { id: 'SR-DEPT-001', name: 'General Medicine', type: 'Clinical', floor: 'OPD Wing', phoneExt: '101', status: 'Active', color: '#3B82F6' },
-    { id: 'SR-DEPT-002', name: 'Pediatrics', type: 'Clinical', floor: 'Pediatric Wing', phoneExt: '102', status: 'Active', color: '#10B981' },
-    { id: 'SR-DEPT-003', name: 'Neonatology', type: 'Clinical', floor: 'NICU', phoneExt: '103', status: 'Active', color: '#06B6D4' },
-    { id: 'SR-DEPT-004', name: 'Obstetrics and Gynecology', type: 'Clinical', floor: 'Women Care', phoneExt: '104', status: 'Active', color: '#E91E6D' },
-    { id: 'SR-DEPT-005', name: 'Dermatology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '105', status: 'Active', color: '#EC4899' },
-    { id: 'SR-DEPT-006', name: 'ENT', type: 'Clinical', floor: 'OPD Wing', phoneExt: '106', status: 'Active', color: '#F97316' },
-    { id: 'SR-DEPT-007', name: 'Ophthalmology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '107', status: 'Active', color: '#6366F1' },
-    { id: 'SR-DEPT-008', name: 'Orthopedics', type: 'Clinical', floor: 'OPD Wing', phoneExt: '108', status: 'Active', color: '#0EA5E9' },
-    { id: 'SR-DEPT-009', name: 'General Surgery', type: 'Clinical', floor: 'OT Block', phoneExt: '109', status: 'Active', color: '#0284C7' },
-    { id: 'SR-DEPT-010', name: 'Anesthesia', type: 'Clinical', floor: 'OT Block', phoneExt: '110', status: 'Active', color: '#8B5CF6' },
-    { id: 'SR-DEPT-011', name: 'Emergency Medicine', type: 'Clinical', floor: 'Ground Floor', phoneExt: '111', status: 'Active', color: '#DC2626' },
-    { id: 'SR-DEPT-012', name: 'Critical Care and ICU', type: 'Clinical', floor: 'Critical Care', phoneExt: '112', status: 'Active', color: '#4F46E5' },
-    { id: 'SR-DEPT-013', name: 'Cardiology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '113', status: 'Active', color: '#EF4444' },
-    { id: 'SR-DEPT-014', name: 'Neurology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '114', status: 'Active', color: '#7C3AED' },
-    { id: 'SR-DEPT-015', name: 'Neurosurgery', type: 'Clinical', floor: 'Super Specialty', phoneExt: '115', status: 'Active', color: '#6D28D9' },
-    { id: 'SR-DEPT-016', name: 'Nephrology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '116', status: 'Active', color: '#0891B2' },
-    { id: 'SR-DEPT-017', name: 'Urology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '117', status: 'Active', color: '#2563EB' },
-    { id: 'SR-DEPT-018', name: 'Gastroenterology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '118', status: 'Active', color: '#65A30D' },
-    { id: 'SR-DEPT-019', name: 'Pulmonology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '119', status: 'Active', color: '#059669' },
-    { id: 'SR-DEPT-020', name: 'Endocrinology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '120', status: 'Active', color: '#D97706' },
-    { id: 'SR-DEPT-021', name: 'Diabetology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '121', status: 'Active', color: '#EA580C' },
-    { id: 'SR-DEPT-022', name: 'Oncology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '122', status: 'Active', color: '#BE123C' },
-    { id: 'SR-DEPT-023', name: 'Hematology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '123', status: 'Active', color: '#B91C1C' },
-    { id: 'SR-DEPT-024', name: 'Rheumatology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '124', status: 'Active', color: '#9333EA' },
-    { id: 'SR-DEPT-025', name: 'Psychiatry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '125', status: 'Active', color: '#64748B' },
-    { id: 'SR-DEPT-026', name: 'Dentistry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '126', status: 'Active', color: '#14B8A6' },
-    { id: 'SR-DEPT-027', name: 'Physiotherapy', type: 'Clinical', floor: 'Rehab Wing', phoneExt: '127', status: 'Active', color: '#22C55E' },
-    { id: 'SR-DEPT-028', name: 'Radiology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '128', status: 'Active', color: '#0F766E' },
-    { id: 'SR-DEPT-029', name: 'Pathology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '129', status: 'Active', color: '#F59E0B' },
-    { id: 'SR-DEPT-030', name: 'Duty Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '130', status: 'Active', color: '#475569' },
-    { id: 'SR-DEPT-031', name: 'PG Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '131', status: 'Active', color: '#1D4ED8' },
-    { id: 'SR-DEPT-032', name: 'Nursing Services', type: 'Clinical', floor: 'Clinical Services', phoneExt: '132', status: 'Active', color: '#16A34A' },
-];
-
-export const DEFAULT_DEPARTMENTS: Department[] = [
-    ...DEFAULT_CLINICAL_DEPARTMENTS,
-    { id: 'SR-DEPT-033', name: 'Laboratory', type: 'Support', floor: 'Diagnostics', phoneExt: '201', status: 'Active', color: '#14B8A6' },
-    { id: 'SR-DEPT-034', name: 'Pharmacy', type: 'Support', floor: 'Ground Floor', phoneExt: '202', status: 'Active', color: '#F59E0B' },
-    { id: 'SR-DEPT-035', name: 'Blood Bank', type: 'Support', floor: 'Diagnostics', phoneExt: '203', status: 'Active', color: '#DC2626' },
-    { id: 'SR-DEPT-036', name: 'Operation Theatre', type: 'Support', floor: 'OT Block', phoneExt: '204', status: 'Active', color: '#7C3AED' },
-    { id: 'SR-DEPT-037', name: 'CSSD', type: 'Support', floor: 'Services Block', phoneExt: '205', status: 'Active', color: '#64748B' },
-    { id: 'SR-DEPT-038', name: 'Biomedical Engineering', type: 'Support', floor: 'Services Block', phoneExt: '206', status: 'Active', color: '#475569' },
-    { id: 'SR-DEPT-039', name: 'Human Resources', type: 'Administrative', floor: 'Admin Block', phoneExt: '301', status: 'Active', color: '#64748B' },
-    { id: 'SR-DEPT-040', name: 'Administration', type: 'Administrative', floor: 'Admin Block', phoneExt: '302', status: 'Active', color: '#2563EB' },
-    { id: 'SR-DEPT-041', name: 'Billing and Accounts', type: 'Administrative', floor: 'Admin Block', phoneExt: '303', status: 'Active', color: '#16A34A' },
-    { id: 'SR-DEPT-042', name: 'Front Office', type: 'Administrative', floor: 'Ground Floor', phoneExt: '304', status: 'Active', color: '#0EA5E9' },
-    { id: 'SR-DEPT-043', name: 'Medical Records', type: 'Administrative', floor: 'Admin Block', phoneExt: '305', status: 'Active', color: '#9333EA' },
-    { id: 'SR-DEPT-044', name: 'Maintenance', type: 'Support', floor: 'Services Block', phoneExt: '401', status: 'Active', color: '#F97316' },
-    { id: 'SR-DEPT-045', name: 'Housekeeping', type: 'Support', floor: 'Services Block', phoneExt: '402', status: 'Active', color: '#22C55E' },
-    { id: 'SR-DEPT-046', name: 'Security', type: 'Support', floor: 'Ground Floor', phoneExt: '403', status: 'Active', color: '#111827' },
-];
-
 const APP_SUPER_ADMIN_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'full', reports: 'full' };
 const FULL_ACCESS_PERMISSIONS: ModulePermissions = { dashboard: 'full', patients: 'full', appointments: 'full', billing: 'full', gstBilling: 'full', pharmacy: 'full', services: 'full', labs: 'full', beds: 'full', surgeries: 'full', hr: 'full', settings: 'full', reports: 'full' };
 const CONSULTANCY_PERMISSIONS: ModulePermissions = { dashboard: 'none', patients: 'edit', appointments: 'edit', billing: 'none', gstBilling: 'none', pharmacy: 'order', services: 'order', labs: 'order', beds: 'view', surgeries: 'order', hr: 'none', settings: 'none', reports: 'view' };
@@ -815,6 +870,7 @@ export const CORE_PERMISSION_ROLES: AdminUser['role'][] = [
     'Super Admin',
     'Admin',
     'Consultancy',
+    'Doctor',
     'Nursing',
     'Pharmacy',
     'Lab',
@@ -962,8 +1018,9 @@ type Action =
     | { type: 'UPDATE_SUBSCRIPTION'; payload: WorkspaceSubscription }
     | { type: 'LOGIN_USER'; payload: AdminUser }
     | { type: 'LOGOUT_USER' }
-    | { type: 'LOAD_STATE'; payload: AppState }
+    | { type: 'LOAD_STATE'; payload: AppState; clearCurrentUserOnNull?: boolean }
     | { type: 'ADD_LEAVE_REQUEST'; payload: LeaveRequest }
+    | { type: 'UPDATE_LEAVE_REQUEST'; payload: LeaveRequest }
     | { type: 'UPDATE_LEAVE_STATUS'; payload: { id: string; status: LeaveRequest['status'] } }
     | { type: 'UPDATE_SALARY_STRUCTURE'; payload: { staffId: string; structure: SalaryStructure } }
     | { type: 'ADD_LAB_RESULT'; payload: LabResult }
@@ -979,6 +1036,7 @@ type Action =
     | { type: 'ADD_CONSULTATION'; payload: Consultation }
     | { type: 'ADD_INVOICE'; payload: Invoice }
     | { type: 'UPDATE_INVOICE'; payload: Invoice }
+    | { type: 'DELETE_INVOICE'; payload: string }
     | { type: 'ADD_SURGERY'; payload: Surgery }
     | { type: 'UPDATE_SURGERY'; payload: Surgery }
     | { type: 'ADD_ASSET'; payload: Asset }
@@ -1007,7 +1065,7 @@ type Action =
     | { type: 'TOGGLE_LAB_TEMPLATE_FAVORITE'; payload: { templateId: string } }
     | { type: 'ADD_LAB_TEMPLATE_RECENT'; payload: { templateId: string } }
     | { type: 'REMOVE_LAB_TEMPLATE_META'; payload: { templateId: string } }
-    | { type: 'DISCHARGE_PATIENT_WORKFLOW'; payload: { patientUhid: string } };
+    | { type: 'DISCHARGE_PATIENT_WORKFLOW'; payload: { patientUhid: string; dischargeDate?: string } };
 
 // ─── Reducer ─────────────────────────────────────────────
 const IP_PATIENT_STATUSES: Patient['status'][] = ['admitted', 'critical', 'ot'];
@@ -1082,21 +1140,6 @@ const syncWardBedsWithPatients = (state: AppState): AppState => {
 
 export function normalizeStateShape(rawState: Partial<AppState>): AppState {
     const currentUser = (rawState.currentUser || null) as AdminUser | null;
-    const rawHospitalConfig = rawState.hospitalConfig && typeof rawState.hospitalConfig === 'object'
-        ? rawState.hospitalConfig
-        : {};
-    const shouldUseTenantNameFallback = !String((rawHospitalConfig as Partial<HospitalConfig>).name || '').trim();
-    const shouldUseTenantCodeFallback = !String((rawHospitalConfig as Partial<HospitalConfig>).hospitalCode || '').trim();
-    const hospitalConfigFromTenantContext = {
-        ...(rawHospitalConfig || {}),
-        ...(shouldUseTenantNameFallback && String(currentUser?.tenantName || '').trim()
-            ? { name: String(currentUser?.tenantName || '').trim() }
-            : {}),
-        ...(shouldUseTenantCodeFallback && String(currentUser?.tenantCode || '').trim()
-            ? { hospitalCode: String(currentUser?.tenantCode || '').trim() }
-            : {}),
-    };
-
     const merged = {
         ...defaultState,
         ...rawState,
@@ -1104,10 +1147,7 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
             ...defaultState.subscription,
             ...(rawState.subscription || {}),
         },
-        hospitalConfig: {
-            ...defaultHospitalConfig,
-            ...hospitalConfigFromTenantContext,
-        },
+        hospitalConfig: resolveHospitalConfig(rawState.hospitalConfig, currentUser),
         surgeryTemplateMeta: {
             ...defaultState.surgeryTemplateMeta,
             ...(rawState.surgeryTemplateMeta || {}),
@@ -1134,20 +1174,20 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
         wards: Array.isArray(merged.wards) ? merged.wards : defaultState.wards,
         operationTheatres: Array.isArray(merged.operationTheatres) ? merged.operationTheatres : defaultState.operationTheatres,
         patients: Array.isArray(merged.patients) ? merged.patients : defaultState.patients,
-        drugs: Array.isArray(merged.drugs) ? merged.drugs : defaultState.drugs,
+        drugs: Array.isArray(merged.drugs) ? merged.drugs.map(drug => normalizeDrugRecord(drug as Partial<Drug> & Record<string, unknown>)) : defaultState.drugs,
         appointments: Array.isArray(merged.appointments) ? merged.appointments : defaultState.appointments,
         departments: Array.isArray(merged.departments) ? merged.departments : defaultState.departments,
         accessRequests: Array.isArray(merged.accessRequests) ? merged.accessRequests : defaultState.accessRequests,
         userInvites: Array.isArray(merged.userInvites) ? merged.userInvites : defaultState.userInvites,
         leaveRequests: Array.isArray(merged.leaveRequests) ? merged.leaveRequests : defaultState.leaveRequests,
         labResults: Array.isArray(merged.labResults) ? merged.labResults : defaultState.labResults,
-        labOrders: Array.isArray(merged.labOrders) ? merged.labOrders : defaultState.labOrders,
+        labOrders: Array.isArray(merged.labOrders) ? merged.labOrders.map(order => normalizeLabOrderRecord(order as Partial<LabOrder> & Record<string, unknown>)) : defaultState.labOrders,
         pharmacyOrders: Array.isArray(merged.pharmacyOrders) ? merged.pharmacyOrders : defaultState.pharmacyOrders,
         pharmacyReturns: Array.isArray(merged.pharmacyReturns) ? merged.pharmacyReturns : defaultState.pharmacyReturns,
         purchaseOrders: Array.isArray(merged.purchaseOrders) ? merged.purchaseOrders : defaultState.purchaseOrders,
         consultations: Array.isArray(merged.consultations) ? merged.consultations : defaultState.consultations,
         invoices: Array.isArray(merged.invoices) ? merged.invoices : defaultState.invoices,
-        surgeries: Array.isArray(merged.surgeries) ? merged.surgeries : defaultState.surgeries,
+        surgeries: Array.isArray(merged.surgeries) ? merged.surgeries.map(surgery => normalizeSurgeryRecord(surgery as Partial<Surgery> & Record<string, unknown>)) : defaultState.surgeries,
         unbilledCharges: Array.isArray(merged.unbilledCharges) ? merged.unbilledCharges : defaultState.unbilledCharges,
         ledgerTransactions: Array.isArray(merged.ledgerTransactions) ? merged.ledgerTransactions : defaultState.ledgerTransactions,
         hospitalAssets: Array.isArray(merged.hospitalAssets) ? merged.hospitalAssets : defaultState.hospitalAssets,
@@ -1175,12 +1215,14 @@ export function normalizeStateShape(rawState: Partial<AppState>): AppState {
     };
 
     const existingDepartments = Array.isArray(normalized.departments) ? normalized.departments : [];
-    const byName = new Set(existingDepartments.map(dept => dept.name.trim().toLowerCase()));
-    const departments = [
-        ...existingDepartments,
-        ...DEFAULT_DEPARTMENTS.filter(dept => !byName.has(dept.name.trim().toLowerCase())),
-    ];
-    return syncWardBedsWithPatients({ ...normalized, departments });
+    const seenDepartmentNames = new Set<string>();
+    const dedupedExistingDepartments = existingDepartments.filter((department) => {
+        const key = department.name.trim().toLowerCase();
+        if (!key || seenDepartmentNames.has(key)) return false;
+        seenDepartmentNames.add(key);
+        return true;
+    });
+    return syncWardBedsWithPatients({ ...normalized, departments: dedupedExistingDepartments });
 }
 
 function mergeDefaultConsultationTariffs(tariffMaster: TariffItem[] = []) {
@@ -1192,6 +1234,152 @@ function mergeDefaultConsultationTariffs(tariffMaster: TariffItem[] = []) {
         return !existingKeys.has(key);
     });
     return [...tariffMaster, ...missingDefaults];
+}
+
+function normalizeDrugRecord(rawDrug: Partial<Drug> & Record<string, unknown>): Drug {
+    const normalizedTags = Array.isArray(rawDrug.tags)
+        ? rawDrug.tags.map((tag) => String(tag || '').trim()).filter(Boolean)
+        : typeof rawDrug.tags === 'string'
+            ? String(rawDrug.tags)
+                .split(',')
+                .map((tag) => tag.trim())
+                .filter(Boolean)
+            : [];
+
+    return {
+        id: String(rawDrug.id || ''),
+        name: String(rawDrug.name || '').trim(),
+        generic: String(rawDrug.generic || rawDrug.name || '').trim(),
+        category: String(rawDrug.category || '').trim(),
+        hsnSac: String(rawDrug.hsnSac || rawDrug.hsn_sac || '').trim(),
+        tags: normalizedTags,
+        gstRate: Number(rawDrug.gstRate ?? rawDrug.gst_rate ?? 5),
+        cgstRate: Number(rawDrug.cgstRate ?? rawDrug.cgst_rate ?? (Number(rawDrug.gstRate ?? rawDrug.gst_rate ?? 5) / 2)),
+        sgstRate: Number(rawDrug.sgstRate ?? rawDrug.sgst_rate ?? (Number(rawDrug.gstRate ?? rawDrug.gst_rate ?? 5) / 2)),
+        stock: Number(rawDrug.stock || 0),
+        unit: String(rawDrug.unit || 'units').trim(),
+        reorderLevel: Number(rawDrug.reorderLevel || 0),
+        price: Number(rawDrug.price ?? rawDrug.mrp ?? 0),
+        incomingPrice: Number(rawDrug.incomingPrice ?? 0),
+        expiry: String(rawDrug.expiry || rawDrug.expiryDate || '').trim(),
+        supplier: String(rawDrug.supplier || '').trim(),
+        batchNo: String(rawDrug.batchNo || '').trim(),
+    };
+}
+
+function normalizeLabOrderRecord(rawLabOrder: Partial<LabOrder> & Record<string, unknown>): LabOrder {
+    const rawStatus = String(rawLabOrder.status || 'ordered').trim().toLowerCase();
+    const normalizedStatus: LabOrder['status'] =
+        rawStatus === 'sample-collected' || rawStatus === 'processing' || rawStatus === 'completed' || rawStatus === 'delivered'
+            ? rawStatus
+            : 'ordered';
+
+    const rawUrgency = String(rawLabOrder.urgency || 'routine').trim().toLowerCase();
+    const normalizedUrgency: LabOrder['urgency'] =
+        rawUrgency === 'urgent' || rawUrgency === 'stat' ? rawUrgency : 'routine';
+
+    const rawBillingStatus = String(rawLabOrder.billingStatus || 'pending').trim().toLowerCase();
+    const normalizedBillingStatus: LabOrder['billingStatus'] =
+        rawBillingStatus === 'billed' || rawBillingStatus === 'waived' ? rawBillingStatus : 'pending';
+
+    return {
+        id: String(rawLabOrder.id || ''),
+        patientId: rawLabOrder.patientId ? String(rawLabOrder.patientId) : undefined,
+        patientUhid: String(rawLabOrder.patientUhid || '').trim().toUpperCase(),
+        doctorStaffId: rawLabOrder.doctorStaffId ? String(rawLabOrder.doctorStaffId) : undefined,
+        doctorId: String(rawLabOrder.doctorId || rawLabOrder.doctorStaffId || rawLabOrder.doctor || '').trim(),
+        appointmentId: rawLabOrder.appointmentId ? String(rawLabOrder.appointmentId) : undefined,
+        journeyId: rawLabOrder.journeyId ? String(rawLabOrder.journeyId) : undefined,
+        testName: String(rawLabOrder.testName || '').trim(),
+        category: String(rawLabOrder.category || 'General').trim() || 'General',
+        date: String(rawLabOrder.date || '').trim(),
+        orderedAt: String(rawLabOrder.orderedAt || '').trim(),
+        urgency: normalizedUrgency,
+        status: normalizedStatus,
+        price: Number(rawLabOrder.price || 0),
+        billingStatus: normalizedBillingStatus,
+        result: rawLabOrder.result ? String(rawLabOrder.result) : undefined,
+        resultDetails: rawLabOrder.resultDetails ? String(rawLabOrder.resultDetails) : undefined,
+        resultStructuredData: rawLabOrder.resultStructuredData ? String(rawLabOrder.resultStructuredData) : undefined,
+        resultStructuredEnteredAt: rawLabOrder.resultStructuredEnteredAt ? String(rawLabOrder.resultStructuredEnteredAt) : undefined,
+        resultStructuredEnteredBy: rawLabOrder.resultStructuredEnteredBy ? String(rawLabOrder.resultStructuredEnteredBy) : undefined,
+        orderNo: rawLabOrder.orderNo ? String(rawLabOrder.orderNo) : undefined,
+        accessionNo: rawLabOrder.accessionNo ? String(rawLabOrder.accessionNo) : undefined,
+        sampleCollectedBy: rawLabOrder.sampleCollectedBy ? String(rawLabOrder.sampleCollectedBy) : undefined,
+        sampleCollectedAt: rawLabOrder.sampleCollectedAt ? String(rawLabOrder.sampleCollectedAt) : undefined,
+        processingStartedAt: rawLabOrder.processingStartedAt ? String(rawLabOrder.processingStartedAt) : undefined,
+        resultVerifiedBy: rawLabOrder.resultVerifiedBy ? String(rawLabOrder.resultVerifiedBy) : undefined,
+        resultVerifiedAt: rawLabOrder.resultVerifiedAt ? String(rawLabOrder.resultVerifiedAt) : undefined,
+        deliveredBy: rawLabOrder.deliveredBy ? String(rawLabOrder.deliveredBy) : undefined,
+        deliveredAt: rawLabOrder.deliveredAt ? String(rawLabOrder.deliveredAt) : undefined,
+        specimenStatus: rawLabOrder.specimenStatus as LabOrder['specimenStatus'],
+        specimenRejectionReason: rawLabOrder.specimenRejectionReason ? String(rawLabOrder.specimenRejectionReason) : undefined,
+        recollectionRequestedAt: rawLabOrder.recollectionRequestedAt ? String(rawLabOrder.recollectionRequestedAt) : undefined,
+        recollectionRequestedBy: rawLabOrder.recollectionRequestedBy ? String(rawLabOrder.recollectionRequestedBy) : undefined,
+        criticalResult: Boolean(rawLabOrder.criticalResult),
+        criticalAlertStatus: rawLabOrder.criticalAlertStatus as LabOrder['criticalAlertStatus'],
+        criticalAlertNote: rawLabOrder.criticalAlertNote ? String(rawLabOrder.criticalAlertNote) : undefined,
+        criticalAlertBy: rawLabOrder.criticalAlertBy ? String(rawLabOrder.criticalAlertBy) : undefined,
+        criticalAlertAt: rawLabOrder.criticalAlertAt ? String(rawLabOrder.criticalAlertAt) : undefined,
+        resultEnteredAt: rawLabOrder.resultEnteredAt ? String(rawLabOrder.resultEnteredAt) : undefined,
+        provisionalDiagnosis: rawLabOrder.provisionalDiagnosis ? String(rawLabOrder.provisionalDiagnosis) : undefined,
+        clinicalNotes: rawLabOrder.clinicalNotes ? String(rawLabOrder.clinicalNotes) : undefined,
+        collectionStatus: rawLabOrder.collectionStatus as LabOrder['collectionStatus'],
+        expectedCollection: rawLabOrder.expectedCollection ? String(rawLabOrder.expectedCollection) : undefined,
+        fasting: Boolean(rawLabOrder.fasting),
+        acceptedAt: rawLabOrder.acceptedAt ? String(rawLabOrder.acceptedAt) : undefined,
+        acceptedBy: rawLabOrder.acceptedBy ? String(rawLabOrder.acceptedBy) : undefined,
+        technicianNote: rawLabOrder.technicianNote ? String(rawLabOrder.technicianNote) : undefined,
+        sharedWithDoctor: Boolean(rawLabOrder.sharedWithDoctor),
+        templateId: rawLabOrder.templateId ? String(rawLabOrder.templateId) : undefined,
+        templateName: rawLabOrder.templateName ? String(rawLabOrder.templateName) : undefined,
+        templateVersion: rawLabOrder.templateVersion ? Number(rawLabOrder.templateVersion) : undefined,
+        templateSnapshot: rawLabOrder.templateSnapshot ? String(rawLabOrder.templateSnapshot) : undefined,
+        resultSharedAt: rawLabOrder.resultSharedAt ? String(rawLabOrder.resultSharedAt) : undefined,
+        resultSharedBy: rawLabOrder.resultSharedBy ? String(rawLabOrder.resultSharedBy) : undefined,
+        resultSharedStatus: rawLabOrder.resultSharedStatus as LabOrder['resultSharedStatus'],
+        resultSharedChannels: Array.isArray(rawLabOrder.resultSharedChannels) ? rawLabOrder.resultSharedChannels as LabOrder['resultSharedChannels'] : undefined,
+        resultShareLog: Array.isArray(rawLabOrder.resultShareLog) ? rawLabOrder.resultShareLog as LabOrder['resultShareLog'] : undefined,
+    };
+}
+
+function normalizeSurgeryRecord(rawSurgery: Partial<Surgery> & Record<string, unknown>): Surgery {
+    const rawStatus = String(rawSurgery.status || 'Scheduled').trim().toLowerCase();
+    const normalizedStatus: Surgery['status'] =
+        rawStatus === 'completed'
+            ? 'Completed'
+            : rawStatus === 'post-op'
+                ? 'Post-Op'
+                : rawStatus === 'in-progress'
+                    ? 'In-Progress'
+                    : rawStatus === 'pre-op'
+                        ? 'Pre-Op'
+                        : rawStatus === 'cancelled'
+                            ? 'Cancelled'
+                            : 'Scheduled';
+
+    return {
+        id: String(rawSurgery.id || ''),
+        patientId: rawSurgery.patientId ? String(rawSurgery.patientId) : undefined,
+        patientUhid: String(rawSurgery.patientUhid || '').trim().toUpperCase(),
+        patientName: rawSurgery.patientName ? String(rawSurgery.patientName) : undefined,
+        procedure: String(rawSurgery.procedure || '').trim(),
+        surgeonStaffId: rawSurgery.surgeonStaffId ? String(rawSurgery.surgeonStaffId) : undefined,
+        surgeon: String(rawSurgery.surgeon || '').trim(),
+        appointmentId: rawSurgery.appointmentId ? String(rawSurgery.appointmentId) : undefined,
+        journeyId: rawSurgery.journeyId ? String(rawSurgery.journeyId) : undefined,
+        anesthetist: rawSurgery.anesthetist ? String(rawSurgery.anesthetist) : undefined,
+        ot: rawSurgery.ot ? String(rawSurgery.ot) : undefined,
+        date: String(rawSurgery.date || '').trim(),
+        startTime: String(rawSurgery.startTime || rawSurgery.time || '09:00').trim(),
+        endTime: String(rawSurgery.endTime || '').trim(),
+        notes: String(rawSurgery.notes || '').trim(),
+        status: normalizedStatus,
+        type: rawSurgery.type === 'emergency' ? 'emergency' : 'elective',
+        estimatedCost: Number(rawSurgery.estimatedCost || 0),
+        ward: rawSurgery.ward ? String(rawSurgery.ward) : undefined,
+        bed: rawSurgery.bed ? String(rawSurgery.bed) : undefined,
+    };
 }
 
 export function appReducer(state: AppState, action: Action): AppState {
@@ -1254,6 +1442,13 @@ export function appReducer(state: AppState, action: Action): AppState {
         // Leave Requests
         case 'ADD_LEAVE_REQUEST':
             return { ...state, leaveRequests: [action.payload, ...state.leaveRequests] };
+        case 'UPDATE_LEAVE_REQUEST':
+            return {
+                ...state,
+                leaveRequests: state.leaveRequests.map(lr =>
+                    lr.id === action.payload.id ? action.payload : lr
+                )
+            };
         case 'UPDATE_LEAVE_STATUS':
             return {
                 ...state,
@@ -1322,6 +1517,8 @@ export function appReducer(state: AppState, action: Action): AppState {
             }
         case 'UPDATE_INVOICE':
             return { ...state, invoices: state.invoices.map(i => i.id === action.payload.id ? action.payload : i) };
+        case 'DELETE_INVOICE':
+            return { ...state, invoices: state.invoices.filter(i => i.id !== action.payload) };
         case 'ADD_SURGERY':
             return { ...state, surgeries: [action.payload, ...state.surgeries] };
         case 'UPDATE_SURGERY':
@@ -1606,8 +1803,8 @@ export function appReducer(state: AppState, action: Action): AppState {
             return { ...state, patients: state.patients.filter(p => p.id !== action.payload) };
             
         case 'DISCHARGE_PATIENT_WORKFLOW': {
-            const { patientUhid } = action.payload as { patientUhid: string };
-            const updatedPatients = state.patients.map(p => p.uhid === patientUhid ? { ...p, status: 'discharged' as const, ward: '', bed: '' } : p);
+            const { patientUhid, dischargeDate } = action.payload as { patientUhid: string; dischargeDate?: string };
+            const updatedPatients = state.patients.map(p => p.uhid === patientUhid ? { ...p, status: 'discharged' as const, ward: '', bed: '', dischargeDate: dischargeDate || p.dischargeDate || new Date().toLocaleDateString('en-CA') } : p);
             const updatedWards = state.wards.map(w => {
                 const updatedBeds = w.beds.map(b => {
                     if (b.patientUhid === patientUhid) {
@@ -1673,11 +1870,16 @@ export function appReducer(state: AppState, action: Action): AppState {
             return { ...state, hospitalConfig: action.payload };
 
         // State Loading
-        case 'LOAD_STATE':
+        case 'LOAD_STATE': {
+            const hasCurrentUser = Object.prototype.hasOwnProperty.call(action.payload, 'currentUser');
+            const shouldClearCurrentUser = action.clearCurrentUserOnNull ?? false;
             return normalizeStateShape({
                 ...action.payload,
-                currentUser: action.payload.currentUser ?? state.currentUser
+                currentUser: hasCurrentUser
+                    ? action.payload.currentUser ?? (shouldClearCurrentUser ? null : state.currentUser)
+                    : state.currentUser
             });
+        }
 
         case 'UPDATE_GLOBAL_PERMISSIONS':
             return {
@@ -1808,29 +2010,12 @@ const defaultSubscription: WorkspaceSubscription = {
     businessLine: 'healthcare',
     healthcareProducts: ['hospital'],
     seatCount: 5,
+    bedCount: 5,
     paymentLink: '',
     createdAt: nowIso()
 };
 
-const defaultHospitalConfig: HospitalConfig = {
-    name: 'Shishuraksha Hospital',
-    hospitalCode: 'SR',
-    subtitle: 'Pediatric & Women Care',
-    address: '',
-    phone: '',
-    email: '',
-    gstin: '',
-    logo: null,
-    primaryColor: '#10B981',
-    accentColor: '#E91E6D',
-    gradientStartColor: '#10B981',
-    gradientEndColor: '#3B82F6',
-    gradientUseSecondColor: true,
-    gradientSyncWithBrand: false,
-    sidebarDesign: 'gradient-bleed',
-    disableShadows: true,
-    contact: ''
-};
+const defaultHospitalConfig: HospitalConfig = hospitalConfigDefaults;
 
 const defaultState: AppState = syncWardBedsWithPatients({
     currentUser: null,
@@ -1844,7 +2029,7 @@ const defaultState: AppState = syncWardBedsWithPatients({
     admins: [],
     accessRequests: [],
     userInvites: [],
-    departments: DEFAULT_DEPARTMENTS,
+    departments: [],
     hospitalConfig: defaultHospitalConfig,
     leaveRequests: [],
     labResults: [],
@@ -1884,8 +2069,16 @@ interface DataContextType {
 
 const DataContext = createContext<DataContextType | null>(null);
 
+let pendingBackendStateSyncSkips = 0;
+
 export function skipNextBackendStateSync(count = 1) {
-    void count;
+    pendingBackendStateSyncSkips += Math.max(0, Math.floor(count));
+}
+
+function consumePendingBackendStateSyncSkip() {
+    if (pendingBackendStateSyncSkips <= 0) return false;
+    pendingBackendStateSyncSkips -= 1;
+    return true;
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -1894,19 +2087,81 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     // 1. Initial Load from Backend
     useEffect(() => {
+        let isDisposed = false;
+
         const fetchInitialState = async () => {
             try {
                 const data = await getBootstrapState();
+                if (isDisposed) return;
                 dispatch({ type: 'LOAD_STATE', payload: data as AppState });
             } catch (err) {
                 console.error('Backend bootstrap failed. Domain state is required for persistent data.', err);
             } finally {
+                if (isDisposed) return;
                 setIsBootstrapping(false);
             }
         };
 
         fetchInitialState();
+        return () => {
+            isDisposed = true;
+        };
     }, []);
+
+    useEffect(() => {
+        if (isBootstrapping) return undefined;
+
+        let cancelled = false;
+
+        const syncAuthState = async (reason?: 'login' | 'logout' | 'expired' | 'refresh') => {
+            try {
+                const data = await getBootstrapState();
+                if (cancelled) return;
+                dispatch({
+                    type: 'LOAD_STATE',
+                    payload: data as AppState,
+                    clearCurrentUserOnNull: reason !== 'login' && reason !== 'refresh'
+                });
+            } catch (error) {
+                if (cancelled) return;
+                console.error('Auth sync failed.', error);
+            }
+        };
+
+        const unsubscribe = subscribeToAuthSync((reason) => {
+            if (consumePendingBackendStateSyncSkip()) {
+                return;
+            }
+            void syncAuthState(reason);
+        });
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                void syncAuthState();
+            }
+        };
+
+        const handleFocus = () => {
+            void syncAuthState();
+        };
+
+        const intervalId = window.setInterval(() => {
+            if (document.visibilityState === 'visible' && state.currentUser) {
+                void syncAuthState();
+            }
+        }, 60_000);
+
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('focus', handleFocus);
+
+        return () => {
+            cancelled = true;
+            unsubscribe();
+            window.clearInterval(intervalId);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('focus', handleFocus);
+        };
+    }, [isBootstrapping, state.currentUser]);
 
     return (
         <DataContext.Provider value={{ state, dispatch, isBootstrapping }}>
@@ -2028,20 +2283,18 @@ export const genInvoiceId = (invoices: Invoice[] = [], hospitalCode: string = 'S
 export const genStaffNo = (existingStaff: StaffMember[] = [], hospitalCode: string = 'SR') => {
     void hospitalCode;
     const matchingSequences = existingStaff
-        .map(member => String(member.staffNo || member.id || '').trim().toUpperCase())
+        .map(member => String(member.staffNo || '').trim().toUpperCase())
         .map(code => {
-            const compactMatch = code.match(/^ST(\d{5,6})$/);
+            const compactCode = code.replace(/[^A-Z0-9]/g, '');
+            const compactMatch = compactCode.match(/^ET0*(\d+)$/);
             if (compactMatch) return Number.parseInt(compactMatch[1], 10);
-
-            const legacyMatch = code.match(/(?:^|-)ST(?:-\d{4})?-(\d{1,6})$/);
-            if (legacyMatch) return Number.parseInt(legacyMatch[1], 10);
 
             return null;
         })
         .filter((value): value is number => value !== null && Number.isFinite(value));
 
     const nextSequence = Math.max(0, ...(matchingSequences.length ? matchingSequences : [0])) + 1;
-    return `ST${String(nextSequence).padStart(5, '0')}`;
+    return `ET${nextSequence}`;
 };
 
 export const getPatientByUHID = (state: AppState, uhid: string) => {

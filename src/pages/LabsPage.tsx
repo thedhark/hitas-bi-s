@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useDataStore, genId, skipNextBackendStateSync, type LabOrder, type TariffItem } from '../context/dataStore';
+import { useState, useMemo, useEffect, useRef, type MouseEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useDataStore, genBusinessCode, genId, skipNextBackendStateSync, type AdminUser, type LabOrder, type PatientUploadedDocument, type StaffMember, type TariffItem } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
@@ -10,8 +10,11 @@ import PrintableLabReport from '../components/ui/PrintableLabReport';
 import { FormField, FormInput, FormCustomSelect, FormTextarea, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useToast } from '../components/ui/Toast';
 import { usePermissions } from '../context/permissions';
-import { createLabOrder, createUnbilledCharge, updateLabOrder as updateLabOrderRequest } from '../utils/api';
+import { addPatientDocument, createLabOrder, createUnbilledCharge, getNextGeneratedId, updateLabOrder as updateLabOrderRequest } from '../utils/api';
+import { bytesToSizeLabel, readFileAsDataUrl } from '../utils/mediaFiles';
 import { LAB_TEMPLATE_CATALOG } from '../data/labTemplateCatalog';
+import { toLocalIsoDate } from '../utils/dates';
+import { buildLabReportTemplateSections, type LabReportTemplateSection } from '../utils/labReportTemplateContent';
 import { buildLabTemplateFromTariffItem, findMatchingLabTemplate, normalizeLabText, syncLabTestOptionWithTemplate, type LabTestOption } from '../utils/labTemplateSync';
 import {
     isLabOrderAccepted,
@@ -24,6 +27,7 @@ import {
     isLabOrderTodayItem,
     isLabOrderVerified
 } from '../utils/labWorkflow';
+import { isDoctorScopedRole } from '../utils/roles';
 
 // Test records are sourced directly from global store
 
@@ -52,6 +56,10 @@ const getUrgencyLabel = (urgency?: string) => {
     if (key === 'urgent') return 'urgent';
     return 'routine';
 };
+const hasLabResultContent = (order: LabOrder) =>
+    !!String(order.result || '').trim() ||
+    !!String(order.resultDetails || '').trim() ||
+    !!String(order.resultStructuredData || '').trim();
 const asIsoDateKey = (value?: string) => {
     const input = String(value || '').trim();
     if (!input) return '';
@@ -67,28 +75,10 @@ const toMinutesFromOrder = (order: LabOrder) => {
     return Math.max(0, Math.round((Date.now() - orderedMs) / 60000));
 };
 const average = (values: number[]) => values.length ? values.reduce((sum, val) => sum + val, 0) / values.length : 0;
-type LabDashboardCategory = 'hematology' | 'biochemistry' | 'microbiology' | 'pathology' | 'other';
-const classifyLabDashboardCategory = (order: LabOrder): LabDashboardCategory => {
-    const text = `${order.category || ''} ${order.testName || ''}`.toLowerCase();
-    if (/micro|culture|sensitivity|afb|gram|widal/.test(text)) return 'microbiology';
-    if (/pathology|histo|cyto|biopsy|pap|fnac/.test(text)) return 'pathology';
-    if (/biochem|chemistry|lft|kft|renal|liver|glucose|hba1c|electrolyte/.test(text)) return 'biochemistry';
-    if (/hemat|cbc|coag|esr|platelet|hemoglobin/.test(text)) return 'hematology';
-    return 'other';
-};
-
 type SvcTab = 'dashboard' | 'today' | 'queue' | 'history';
 const PER_PAGE = 10;
 type LabWorkflowStage = 'collect-sample' | 'start-processing' | 'verify-result' | 'deliver-report';
 type LabQualityAction = 'reject-sample' | 'request-recollection' | 'flag-critical' | 'ack-critical';
-type LocalLabCalendarEvent = {
-    id: string;
-    title: string;
-    date: string;
-    time: string;
-    kind: 'appointment' | 'report' | 'followup' | 'maintenance';
-    status: 'pending' | 'confirmed' | 'completed';
-};
 type ResultShareChannel = 'doctor-dashboard' | 'sms' | 'email' | 'whatsapp' | 'lis';
 const RESULT_CHANNEL_LABELS: Record<ResultShareChannel, string> = {
   'doctor-dashboard': 'Doctor Insights',
@@ -114,15 +104,24 @@ type StructuredResultPayload = {
     templateId?: string;
     templateName?: string;
     rows: StructuredResultRow[];
+    templateSections?: LabReportTemplateSection[];
     interpretation?: string;
     notes?: string;
     enteredAt: string;
     enteredBy: string;
 };
+type LabDoctorDirectoryEntry = {
+    id: string;
+    name: string;
+    role?: string;
+    staff?: StaffMember;
+    admin?: AdminUser;
+};
 
 export default function LabsPage() {
     const { state, dispatch } = useDataStore();
     const navigate = useNavigate();
+    const location = useLocation();
     const { create: canCreate, update: canUpdate } = usePermissions('labs');
     const showAddTest = false;
     const [search, setSearch] = useState('');
@@ -136,6 +135,7 @@ export default function LabsPage() {
     const [todayPage, setTodayPage] = useState(1);
     const [queuePage, setQueuePage] = useState(1);
     const [historyPage, setHistoryPage] = useState(1);
+    const [isCreatingLabOrders, setIsCreatingLabOrders] = useState(false);
     const { addToast } = useToast();
 
     // Lab Order Form State
@@ -153,6 +153,7 @@ export default function LabsPage() {
     const [orderFormCollectionStatus, setOrderFormCollectionStatus] = useState('pending');
     const [orderFormExpectedCollection, setOrderFormExpectedCollection] = useState('');
     const [orderFormFasting, setOrderFormFasting] = useState(false);
+    const [nextLabOrderPreview, setNextLabOrderPreview] = useState('');
     const [showTestForm, setShowTestForm] = useState(false);
     const [testForm, setTestForm] = useState<Partial<TariffItem>>({ category: 'lab', type: 'fixed', status: 'active' });
     const [testRefRanges, setTestRefRanges] = useState<Array<{ gender: 'All' | 'Male' | 'Female' | 'Pediatric' | 'Neonate'; minAge?: number; maxAge?: number; range?: string }>>([
@@ -173,17 +174,6 @@ export default function LabsPage() {
     const [qualityTarget, setQualityTarget] = useState<LabOrder | null>(null);
     const [qualityAction, setQualityAction] = useState<LabQualityAction | null>(null);
     const [qualityNote, setQualityNote] = useState('');
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
-    const [showCalendarModal, setShowCalendarModal] = useState(false);
-    const [calendarModalTab, setCalendarModalTab] = useState<'events' | 'create'>('events');
-    const [localCalendarEvents, setLocalCalendarEvents] = useState<LocalLabCalendarEvent[]>([]);
-    const [calendarForm, setCalendarForm] = useState({
-        title: '',
-        time: '09:00',
-        kind: 'followup' as LocalLabCalendarEvent['kind'],
-        status: 'pending' as LocalLabCalendarEvent['status'],
-    });
     const [shareTarget, setShareTarget] = useState<LabOrder | null>(null);
     const [shareNote, setShareNote] = useState('');
     const [shareChannels, setShareChannels] = useState<Record<ResultShareChannel, boolean>>({
@@ -193,8 +183,85 @@ export default function LabsPage() {
         whatsapp: false,
         lis: false
     });
+    const [uploadTarget, setUploadTarget] = useState<LabOrder | null>(null);
+    const [isUploadingLabDocument, setIsUploadingLabDocument] = useState(false);
+    const [uploadDraft, setUploadDraft] = useState<{
+        name: string;
+        category: PatientUploadedDocument['category'];
+        sizeLabel: string;
+        mimeType?: string;
+        fileDataUrl?: string;
+        notes: string;
+    }>({
+        name: '',
+        category: 'lab-report',
+        sizeLabel: '',
+        mimeType: '',
+        fileDataUrl: '',
+        notes: '',
+    });
+    const detailsPanelRef = useRef<HTMLDivElement | null>(null);
 
     const getActorName = () => state.currentUser?.name || state.currentUser?.id || 'Lab User';
+    const doctorDirectory = useMemo<LabDoctorDirectoryEntry[]>(() => {
+        const byKey = new Map<string, LabDoctorDirectoryEntry>();
+        const addDoctor = (entry: LabDoctorDirectoryEntry) => {
+            const id = String(entry.id || '').trim();
+            const name = String(entry.name || '').trim();
+            if (!id || !name) return;
+            const keys = [
+                id.toLowerCase(),
+                name.toLowerCase(),
+            ];
+            if (entry.admin?.staffId) keys.push(String(entry.admin.staffId).trim().toLowerCase());
+            if (keys.some(key => byKey.has(key))) return;
+            const saved = { ...entry, id, name };
+            keys.forEach(key => byKey.set(key, saved));
+        };
+
+        (state.staff || [])
+            .filter(member => member.status !== 'archived' && (isDoctorScopedRole(member.role) || String(member.name || '').trim().startsWith('Dr.')))
+            .forEach(member => addDoctor({
+                id: member.id,
+                name: member.name,
+                role: member.role,
+                staff: member
+            }));
+
+        (state.admins || [])
+            .filter(user => user.status === 'active' && isDoctorScopedRole(user.role))
+            .forEach(user => addDoctor({
+                id: user.staffId || user.id,
+                name: user.name,
+                role: user.role,
+                admin: user
+            }));
+
+        return Array.from(new Set(byKey.values()))
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }, [state.staff, state.admins]);
+
+    const findDoctorDirectoryEntry = (doctorRef: string) => {
+        const normalizedRef = String(doctorRef || '').trim().toLowerCase();
+        if (!normalizedRef || normalizedRef === 'external' || normalizedRef === 'direct') return null;
+        return doctorDirectory.find(entry =>
+            entry.id.toLowerCase() === normalizedRef ||
+            entry.name.toLowerCase() === normalizedRef ||
+            String(entry.admin?.id || '').trim().toLowerCase() === normalizedRef ||
+            String(entry.admin?.staffId || '').trim().toLowerCase() === normalizedRef ||
+            String(entry.staff?.id || '').trim().toLowerCase() === normalizedRef
+        ) || null;
+    };
+    const refreshLabOrderPreview = async () => {
+        try {
+            const nextId = await getNextGeneratedId('lab-order');
+            setNextLabOrderPreview(nextId);
+            return nextId;
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to generate lab order id.', 'error');
+            return '';
+        }
+    };
     const buildAccessionNo = (order: LabOrder) => {
         const source = (order.orderNo || order.id || 'LAB').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-8);
         const stamp = new Date().toISOString().replace(/\D/g, '').slice(8, 14);
@@ -220,17 +287,23 @@ export default function LabsPage() {
         });
         setActionMenuOpen(orderId);
     };
+    const openTestDetails = (order: LabOrder) => {
+        setSelectedTest(current => current?.id === order.id ? { ...current, ...order } : order);
+        setActionMenuOpen(null);
+    };
     const resolveDoctorStaff = (order: LabOrder) => {
         if (order.doctorStaffId) {
-            const byStaffId = (state.staff || []).find(s => s.id === order.doctorStaffId);
+            const byStaffId = findDoctorDirectoryEntry(order.doctorStaffId);
             if (byStaffId) return byStaffId;
         }
         const doctorRef = String(order.doctorId || '').trim();
         if (!doctorRef || doctorRef.toLowerCase() === 'external' || doctorRef.toLowerCase() === 'direct') return null;
-        const byId = (state.staff || []).find(s => s.id === doctorRef);
-        if (byId) return byId;
-        const refLower = doctorRef.toLowerCase();
-        return (state.staff || []).find(s => String(s.name || '').toLowerCase() === refLower) || null;
+        return findDoctorDirectoryEntry(doctorRef);
+    };
+    const resolveReportPatient = (order: LabOrder) =>
+        (state.patients || []).find(p => p.uhid === order.patientUhid) || null;
+    const handleDownloadLabReportPdf = (order: LabOrder) => {
+        setPrintTarget(order);
     };
     const upsertDoctorNotificationTask = (
         order: LabOrder,
@@ -250,7 +323,7 @@ export default function LabsPage() {
             createdAt: now.toISOString(),
             title,
             description: `${description} [LAB:${order.id}]`,
-            date: now.toISOString().split('T')[0],
+            date: toLocalIsoDate(now),
             startTime: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
             endTime: '',
             type: 'Task' as const,
@@ -282,7 +355,10 @@ export default function LabsPage() {
             const rows = Array.isArray(parsed.rows)
                 ? parsed.rows.map(row => createResultRow(row)).filter(row => row.parameter || row.value || row.referenceRange || row.unit || row.notes)
                 : [];
-            if (rows.length === 0) return null;
+            const templateSections = Array.isArray(parsed.templateSections)
+                ? parsed.templateSections as LabReportTemplateSection[]
+                : [];
+            if (rows.length === 0 && templateSections.length === 0) return null;
             return {
                 schemaVersion: 1,
                 orderId: String(parsed.orderId || ''),
@@ -290,6 +366,7 @@ export default function LabsPage() {
                 templateId: parsed.templateId || undefined,
                 templateName: parsed.templateName || undefined,
                 rows,
+                templateSections,
                 interpretation: String(parsed.interpretation || ''),
                 notes: String(parsed.notes || ''),
                 enteredAt: String(parsed.enteredAt || ''),
@@ -318,34 +395,6 @@ export default function LabsPage() {
         if (numericValue < parsedRange.min) return 'low';
         if (numericValue > parsedRange.max) return 'high';
         return 'normal';
-    };
-    const buildDefaultRowsForTest = (testName: string): StructuredResultRow[] => {
-        const test = normalizeLabText(testName);
-        if (test.includes('cbc') || test.includes('blood count')) {
-            return [
-                createResultRow({ parameter: 'Hemoglobin', unit: 'g/dL', referenceRange: '12-16' }),
-                createResultRow({ parameter: 'WBC', unit: 'x10^3/uL', referenceRange: '4-10' }),
-                createResultRow({ parameter: 'RBC', unit: 'x10^6/uL', referenceRange: '4.2-5.9' }),
-                createResultRow({ parameter: 'Platelets', unit: 'x10^3/uL', referenceRange: '150-450' })
-            ];
-        }
-        if (test.includes('lft') || test.includes('liver')) {
-            return [
-                createResultRow({ parameter: 'Total Bilirubin', unit: 'mg/dL', referenceRange: '0.2-1.2' }),
-                createResultRow({ parameter: 'AST (SGOT)', unit: 'U/L', referenceRange: '10-40' }),
-                createResultRow({ parameter: 'ALT (SGPT)', unit: 'U/L', referenceRange: '7-56' }),
-                createResultRow({ parameter: 'Alkaline Phosphatase', unit: 'U/L', referenceRange: '44-147' })
-            ];
-        }
-        if (test.includes('kft') || test.includes('renal')) {
-            return [
-                createResultRow({ parameter: 'Urea', unit: 'mg/dL', referenceRange: '15-40' }),
-                createResultRow({ parameter: 'Creatinine', unit: 'mg/dL', referenceRange: '0.6-1.3' }),
-                createResultRow({ parameter: 'Sodium', unit: 'mmol/L', referenceRange: '135-145' }),
-                createResultRow({ parameter: 'Potassium', unit: 'mmol/L', referenceRange: '3.5-5.1' })
-            ];
-        }
-        return [createResultRow({ parameter: 'Parameter 1' })];
     };
     const findTemplateForTest = (testName: string, category?: string) => {
         return findMatchingLabTemplate({ testName, category }, state.labTemplates || []);
@@ -480,6 +529,22 @@ export default function LabsPage() {
             report: blocks.filter(Boolean).join('\n\n')
         };
     };
+    const buildReportTemplateContext = (order: LabOrder, template?: NonNullable<ReturnType<typeof findTemplateForTest>> | null) => {
+        const patient = (state.patients || []).find(p => p.uhid === order.patientUhid || p.id === order.patientId);
+        const doctor = resolveDoctorStaff(order);
+        return {
+            patient_name: patient?.name || '',
+            patient_uhid: order.patientUhid || '',
+            patient_age: patient?.age ? String(patient.age) : '',
+            patient_gender: patient?.gender || '',
+            ordering_physician: doctor?.name || order.doctorId || '',
+            lab_technician: workflowForm.verifierName || getActorName(),
+            sample_type: template?.sections?.find(section => normalizeLabText(section.label) === 'sample type')?.value || '',
+            collection_date: order.date || '',
+            collection_time: order.orderedAt || '',
+            diagnosis: order.provisionalDiagnosis || ''
+        };
+    };
     const queueResultShare = async (
         order: LabOrder,
         channels: ResultShareChannel[],
@@ -535,6 +600,33 @@ export default function LabsPage() {
         if (order.status === 'completed') return 'deliver-report';
         return null;
     };
+    const getWorkflowStepCopy = (stage: LabWorkflowStage | null) => {
+        if (stage === 'collect-sample') return {
+            title: 'Collect sample',
+            description: 'Enter collector name and sample ID.',
+            button: 'Next: Collect Sample'
+        };
+        if (stage === 'start-processing') return {
+            title: 'Start processing',
+            description: 'Confirm the sample is ready for testing.',
+            button: 'Next: Start Processing'
+        };
+        if (stage === 'verify-result') return {
+            title: 'Fill and verify result',
+            description: 'Enter editable parameter values and publish.',
+            button: 'Next: Fill Results'
+        };
+        if (stage === 'deliver-report') return {
+            title: 'Deliver report',
+            description: 'Share the completed report with doctor/patient.',
+            button: 'Next: Deliver Report'
+        };
+        return {
+            title: 'Workflow complete',
+            description: 'This report has no pending workflow step.',
+            button: 'Workflow Complete'
+        };
+    };
     const persistUpdatedOrder = async (updated: LabOrder) => {
         const savedOrder = await updateLabOrderRequest(updated.id, updated as unknown as Record<string, unknown>);
         skipNextBackendStateSync();
@@ -542,53 +634,117 @@ export default function LabsPage() {
         if (selectedTest?.id === savedOrder.id) setSelectedTest(savedOrder);
         return savedOrder;
     };
-    const openWorkflowModal = (order: LabOrder) => {
+    const saveLabOrderThroughDelivery = async (sourceOrder: LabOrder, finalOrder: LabOrder) => {
+        const statusPath: LabOrder['status'][] = ['ordered', 'sample-collected', 'processing', 'completed', 'delivered'];
+        const currentIndex = statusPath.indexOf(String(sourceOrder.status || 'ordered') as LabOrder['status']);
+        const startIndex = currentIndex >= 0 ? currentIndex : 0;
+        let savedOrder: LabOrder = sourceOrder;
+        for (let index = startIndex + 1; index < statusPath.length; index += 1) {
+            const status = statusPath[index];
+            const payload: LabOrder = {
+                ...(status === 'completed' || status === 'delivered' ? finalOrder : savedOrder),
+                id: savedOrder.id,
+                status,
+                sampleCollectedAt: savedOrder.sampleCollectedAt || finalOrder.sampleCollectedAt,
+                sampleCollectedBy: savedOrder.sampleCollectedBy || finalOrder.sampleCollectedBy,
+                accessionNo: savedOrder.accessionNo || finalOrder.accessionNo,
+                processingStartedAt: savedOrder.processingStartedAt || finalOrder.processingStartedAt
+            };
+            savedOrder = await persistUpdatedOrder(payload);
+        }
+        if (sourceOrder.status === 'delivered') {
+            savedOrder = await persistUpdatedOrder(finalOrder);
+        }
+        return savedOrder;
+    };
+    const completeAndDeliverOrder = async (order: LabOrder, options?: { result?: string; details?: string; silent?: boolean }) => {
         if (!canUpdate) {
-            addToast('You have view-only access for Lab Queue actions', 'error');
-            return;
+            addToast('You have view-only access for scheduled test actions', 'error');
+            return null;
         }
-        const stage = getWorkflowStage(order);
-        if (!stage) {
-            addToast('No workflow action pending for this order', 'info');
-            return;
-        }
-        setForcedWorkflowStage(null);
+        const nowIso = new Date().toISOString();
         const actor = getActorName();
-        const template = order.templateId
-            ? (state.labTemplates || []).find(t => t.id === order.templateId) || findTemplateForTest(order.testName, order.category)
-            : findTemplateForTest(order.testName, order.category);
-        const linkedOrder = template ? {
+        const completedOrder: LabOrder = {
             ...order,
-            templateId: order.templateId || template.id,
-            templateName: order.templateName || template.testName,
-            templateVersion: order.templateVersion || template.version,
-            templateSnapshot: order.templateSnapshot || serializeTemplateSnapshot(template)
-        } : order;
-        const persistedStructured = parseStructuredPayload(order.resultStructuredData);
-        const templateRows = buildRowsFromTemplate(template);
-        const seededRows =
-            persistedStructured?.rows?.length ? persistedStructured.rows :
-            templateRows.length ? templateRows :
-            buildDefaultRowsForTest(order.testName);
-        setWorkflowTarget(linkedOrder);
-        setResultRows(seededRows);
-        setWorkflowForm({
-            collectorName: order.sampleCollectedBy || actor,
+            status: 'completed',
+            sampleCollectedAt: order.sampleCollectedAt || nowIso,
+            sampleCollectedBy: order.sampleCollectedBy || actor,
             accessionNo: order.accessionNo || buildAccessionNo(order),
-            verifierName: order.resultVerifiedBy || actor,
-            deliveredBy: order.deliveredBy || actor,
-            templateId: linkedOrder.templateId || '',
+            processingStartedAt: order.processingStartedAt || nowIso,
+            result: String(options?.result || order.result || '').trim() || `${order.testName} result completed`,
+            resultDetails: String(options?.details || order.resultDetails || '').trim() || undefined,
+            resultEnteredAt: order.resultEnteredAt || nowIso,
+            resultVerifiedBy: order.resultVerifiedBy || actor,
+            resultVerifiedAt: order.resultVerifiedAt || nowIso,
+            sharedWithDoctor: false
+        };
+        const deliveredOrder: LabOrder = {
+            ...completedOrder,
+            status: 'delivered',
+            deliveredBy: completedOrder.deliveredBy || actor,
+            deliveredAt: completedOrder.deliveredAt || nowIso,
+            sharedWithDoctor: false
+        };
+        const savedDeliveredOrder = await saveLabOrderThroughDelivery(order, deliveredOrder);
+        const savedOrder = await queueResultShare(
+            savedDeliveredOrder,
+            getAutoShareChannels(),
+            { silent: true, note: 'Auto-shared after workflow delivery' }
+        );
+        upsertDoctorNotificationTask(
+            savedOrder,
+            'delivered',
+            `Lab Report Delivered: ${savedOrder.testName}`,
+            `Delivered report for ${savedOrder.patientUhid}. Please review and acknowledge.`,
+            savedOrder.urgency === 'stat' ? 'High' : 'Medium'
+        );
+        setSelectedTest(savedOrder);
+        setActiveTab('history');
+        if (!options?.silent) addToast('Workflow completed and moved to Past Services', 'success');
+        return savedOrder;
+    };
+    const openWorkflowModal = (order: LabOrder, forcedStage?: LabWorkflowStage) => {
+        if (!canUpdate) {
+            addToast('You have view-only access for scheduled test actions', 'error');
+            return;
+        }
+        const stage = forcedStage || getWorkflowStage(order);
+        if (!stage) {
+            addToast('No pending workflow step for this order', 'info');
+            return;
+        }
+        const linkedTemplate =
+            getTemplateById(order.templateId) ||
+            findTemplateForTest(order.testName, order.category);
+        const structured = parseStructuredPayload(order.resultStructuredData);
+        const rows =
+            structured?.rows?.length
+                ? structured.rows
+                : stage === 'verify-result'
+                    ? buildRowsFromTemplate(linkedTemplate)
+                    : [];
+
+        setWorkflowForm({
+            collectorName: order.sampleCollectedBy || getActorName(),
+            accessionNo: order.accessionNo || buildAccessionNo(order),
+            verifierName: order.resultVerifiedBy || getActorName(),
+            deliveredBy: order.deliveredBy || getActorName(),
+            templateId: linkedTemplate?.id || order.templateId || '',
             resultSummary: String(order.result || ''),
-            resultDetails: persistedStructured?.interpretation || String(order.resultDetails || '')
+            resultDetails: structured?.interpretation || String(order.resultDetails || '')
         });
+        setResultRows(rows.length ? rows : stage === 'verify-result' ? [createResultRow()] : []);
+        setWorkflowTarget(order);
+        setForcedWorkflowStage(forcedStage || null);
+        setActionMenuOpen(null);
     };
     const openFillResultsModal = (order: LabOrder) => {
         if (!canUpdate) {
-            addToast('You have view-only access for Lab Queue actions', 'error');
+            addToast('You have view-only access for scheduled test actions', 'error');
             return;
         }
         const template = order.templateId
-            ? (state.labTemplates || []).find(t => t.id === order.templateId) || findTemplateForTest(order.testName, order.category)
+            ? getTemplateById(order.templateId) || findTemplateForTest(order.testName, order.category)
             : findTemplateForTest(order.testName, order.category);
         navigate('/labs/templates', {
             state: {
@@ -597,10 +753,129 @@ export default function LabsPage() {
                 templateId: order.templateId || template?.id || ''
             }
         });
-        if (template) {
-            addToast(`Opening template: ${template.testName}`, 'success');
-        } else {
-            addToast('No linked template found. Opening Lab Templates so you can select/map one.', 'info');
+        addToast(template ? `Opening ${template.testName} in Lab Templates` : 'Opening Lab Templates so you can select/map one.', template ? 'success' : 'info');
+    };
+    const resetUploadDraft = () => {
+        setUploadDraft({
+            name: '',
+            category: 'lab-report',
+            sizeLabel: '',
+            mimeType: '',
+            fileDataUrl: '',
+            notes: '',
+        });
+    };
+
+    const buildUploadNotes = (order: LabOrder) =>
+        `Lab order ${order.orderNo || order.id}${order.templateName ? ` | Template: ${order.templateName}` : ''}`;
+
+    const openLabRecordUpload = (order: LabOrder) => {
+        if (!canUpdate) {
+            addToast('You have view-only access for lab uploads', 'error');
+            return;
+        }
+        const linkedPatient = (state.patients || []).find(p =>
+            p.uhid === order.patientUhid || (order.patientId && p.id === order.patientId)
+        );
+        if (!linkedPatient && !order.patientId) {
+            addToast('Patient portfolio is not linked to this lab order.', 'error');
+            return;
+        }
+        setUploadTarget(order);
+        setUploadDraft({
+            name: `${order.testName || 'Lab'} Report`,
+            category: 'lab-report',
+            sizeLabel: '',
+            mimeType: '',
+            fileDataUrl: '',
+            notes: buildUploadNotes(order),
+        });
+    };
+
+    const closeLabRecordUpload = () => {
+        if (isUploadingLabDocument) return;
+        setUploadTarget(null);
+        resetUploadDraft();
+    };
+
+    const handleSelectLabDocumentFile = async (file?: File) => {
+        if (!file) return;
+        try {
+            const fileDataUrl = await readFileAsDataUrl(file);
+            setUploadDraft(prev => ({
+                ...prev,
+                name: file.name,
+                sizeLabel: bytesToSizeLabel(file.size),
+                fileDataUrl,
+                mimeType: file.type || 'application/octet-stream',
+            }));
+        } catch {
+            addToast('Failed to read lab record file', 'error');
+        }
+    };
+
+    const normalizeUploadedDocument = (document: Record<string, unknown>): PatientUploadedDocument => ({
+        id: String(document.id || genId('PDOC', state.hospitalConfig.hospitalCode)),
+        name: String(document.name || 'Uploaded Document'),
+        category: (document.category || 'lab-report') as PatientUploadedDocument['category'],
+        sizeLabel: String(document.sizeLabel || '0 B'),
+        mimeType: document.mimeType ? String(document.mimeType) : undefined,
+        fileDataUrl: document.fileDataUrl ? String(document.fileDataUrl) : undefined,
+        fileUrl: document.fileUrl ? String(document.fileUrl) : undefined,
+        uploadedOn: String(document.uploadedOn || new Date().toISOString()),
+        notes: document.notes ? String(document.notes) : undefined,
+    });
+
+    const handleUploadLabRecord = async () => {
+        if (!uploadTarget) return;
+        if (!uploadDraft.name.trim() || !uploadDraft.fileDataUrl) {
+            addToast('Choose a lab record before uploading', 'error');
+            return;
+        }
+        const linkedPatient = (state.patients || []).find(p =>
+            p.uhid === uploadTarget.patientUhid || (uploadTarget.patientId && p.id === uploadTarget.patientId)
+        );
+        const patientId = linkedPatient?.id || uploadTarget.patientId;
+        if (!patientId) {
+            addToast('Patient portfolio is not linked to this lab order.', 'error');
+            return;
+        }
+        const nextDocument: PatientUploadedDocument = {
+            id: genId('PDOC', state.hospitalConfig.hospitalCode),
+            name: uploadDraft.name.trim(),
+            category: uploadDraft.category,
+            sizeLabel: uploadDraft.sizeLabel || '0 B',
+            mimeType: uploadDraft.mimeType || 'application/octet-stream',
+            fileDataUrl: uploadDraft.fileDataUrl,
+            uploadedOn: new Date().toISOString(),
+            notes: uploadDraft.notes.trim() || undefined,
+        };
+
+        setIsUploadingLabDocument(true);
+        try {
+            const savedDocument = normalizeUploadedDocument(await addPatientDocument(patientId, nextDocument as unknown as Record<string, unknown>) as Record<string, unknown>);
+            if (linkedPatient) {
+                skipNextBackendStateSync();
+                dispatch({
+                    type: 'UPDATE_PATIENT',
+                    payload: {
+                        ...linkedPatient,
+                        uploadedDocuments: [savedDocument, ...(linkedPatient.uploadedDocuments || [])],
+                    },
+                });
+            }
+            setUploadTarget(null);
+            resetUploadDraft();
+            const sharedOrder = await completeAndDeliverOrder({
+                ...uploadTarget,
+                result: String(uploadTarget.result || '').trim() || `Uploaded result: ${savedDocument.name}`,
+                resultDetails: String(uploadTarget.resultDetails || '').trim() || `Uploaded lab result document: ${savedDocument.name}`
+            }, { silent: true });
+            if (sharedOrder) addToast('Lab result uploaded, delivered, and moved to Past Services', 'success');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to upload lab record.', 'error');
+        } finally {
+            setIsUploadingLabDocument(false);
         }
     };
     const submitWorkflowModal = async () => {
@@ -692,12 +967,15 @@ export default function LabsPage() {
                 templateId: linkedTemplate?.id || workflowTarget.templateId || undefined,
                 templateName: linkedTemplate?.testName || workflowTarget.templateName || undefined,
                 rows: rowsForSave,
+                templateSections: linkedTemplate
+                    ? buildLabReportTemplateSections(linkedTemplate, buildReportTemplateContext(workflowTarget, linkedTemplate))
+                    : undefined,
                 interpretation,
                 notes: '',
                 enteredAt: nowIso,
                 enteredBy: verifier
             };
-            const updatedOrder: LabOrder = {
+            const completedOrder: LabOrder = {
                 ...workflowTarget,
                 status: 'completed',
                 templateId: linkedTemplate?.id || workflowTarget.templateId,
@@ -714,15 +992,31 @@ export default function LabsPage() {
                 resultVerifiedAt: nowIso,
                 sharedWithDoctor: false
             };
-            const savedOrder = await persistUpdatedOrder(updatedOrder);
+            const savedCompletedOrder = workflowTarget.status === 'completed' || workflowTarget.status === 'delivered'
+                ? completedOrder
+                : await persistUpdatedOrder(completedOrder);
+            const deliveredOrder: LabOrder = {
+                ...savedCompletedOrder,
+                status: 'delivered',
+                deliveredBy: verifier,
+                deliveredAt: nowIso,
+                sharedWithDoctor: false
+            };
+            const savedOrder = await queueResultShare(
+                deliveredOrder,
+                getAutoShareChannels(),
+                { silent: true, note: 'Auto-shared after result publish' }
+            );
             upsertDoctorNotificationTask(
                 savedOrder,
-                'verified',
-                `Lab Result Ready: ${savedOrder.testName}`,
-                `Verified report for ${savedOrder.patientUhid} is ready for review by doctor.`,
+                'delivered',
+                `Lab Report Delivered: ${savedOrder.testName}`,
+                `Published and delivered report for ${savedOrder.patientUhid}. Please review and acknowledge.`,
                 savedOrder.urgency === 'stat' ? 'High' : 'Medium'
             );
-            addToast('Result verified and marked completed', 'success');
+            setSelectedTest(savedOrder);
+            setActiveTab('history');
+            addToast('Result published, delivered, and shared', 'success');
         } else if (stage === 'deliver-report') {
             const structured = parseStructuredPayload(workflowTarget.resultStructuredData);
             const hasStructuredContent = !!structured?.rows?.some(row => row.parameter && row.value);
@@ -888,13 +1182,15 @@ export default function LabsPage() {
         const structuredRows = buildRowsFromTemplate(draft.template);
         const actor = getActorName();
         const nowIso = new Date().toISOString();
-        const payload: StructuredResultPayload | null = structuredRows.length ? {
+        const templateSections = buildLabReportTemplateSections(draft.template, buildReportTemplateContext(order, draft.template));
+        const payload: StructuredResultPayload | null = structuredRows.length || templateSections.length ? {
             schemaVersion: 1,
             orderId: order.id,
             patientUhid: order.patientUhid,
             templateId: draft.template.id,
             templateName: draft.template.testName,
             rows: structuredRows,
+            templateSections,
             interpretation: '',
             notes: '',
             enteredAt: nowIso,
@@ -947,31 +1243,6 @@ export default function LabsPage() {
     };
     const addResultRow = () => setResultRows(prev => [...prev, createResultRow()]);
     const removeResultRow = (rowId: string) => setResultRows(prev => prev.length > 1 ? prev.filter(row => row.id !== rowId) : prev);
-    const submitCalendarEvent = () => {
-        const title = calendarForm.title.trim();
-        if (!title) {
-            addToast('Event title is required', 'error');
-            return;
-        }
-        const nextEvent: LocalLabCalendarEvent = {
-            id: genId('LCE'),
-            title,
-            date: selectedCalendarDate,
-            time: calendarForm.time || '09:00',
-            kind: calendarForm.kind,
-            status: calendarForm.status,
-        };
-        setLocalCalendarEvents(prev => [nextEvent, ...prev]);
-        setCalendarForm({
-            title: '',
-            time: calendarForm.time || '09:00',
-            kind: 'followup',
-            status: 'pending',
-        });
-        setCalendarModalTab('events');
-        addToast('Calendar event added', 'success');
-    };
-
     const LOINC_OPTIONS = [
         { value: '718-7', label: '718-7 Hemoglobin [Mass/volume] in Blood' },
         { value: '4548-4', label: '4548-4 Hemoglobin A1c/Hemoglobin.total in Blood' },
@@ -1115,10 +1386,7 @@ export default function LabsPage() {
             setOrderFormPatientMeta(`${ageLabel} / ${patient.gender === 'F' ? 'Female' : patient.gender === 'M' ? 'Male' : 'Other'}`);
             setOrderFormPhone(patient.phone);
             if (patient.doctor) {
-                const normalizedDoctor = String(patient.doctor).trim().toLowerCase();
-                const mappedDoctor = (state.staff || []).find(member =>
-                    member.id === patient.doctor || String(member.name || '').trim().toLowerCase() === normalizedDoctor
-                );
+                const mappedDoctor = findDoctorDirectoryEntry(patient.doctor);
                 setOrderFormDoctor(mappedDoctor?.id || patient.doctor);
             }
         } else {
@@ -1194,7 +1462,12 @@ export default function LabsPage() {
         dispatch({
             type: 'ADD_TARIFF_ITEM',
             payload: {
-                id: genId('TRF', state.hospitalConfig.hospitalCode),
+                id: genBusinessCode(
+                    (state.tariffMaster || []).map(item => item.id),
+                    'TRF',
+                    state.hospitalConfig.hospitalCode,
+                    { digits: 6 }
+                ),
                 category: 'lab',
                 type: 'fixed',
                 taxPercent,
@@ -1242,6 +1515,7 @@ export default function LabsPage() {
     };
 
     const handleCreateLabOrders = async () => {
+        if (isCreatingLabOrders) return;
         if (!canSubmitLabOrder()) return;
         const normalizedPatientRef = String(orderFormUHID || orderFormPatientName).trim().toLowerCase();
         const selectedPatient = (state.patients || []).find(p =>
@@ -1249,10 +1523,11 @@ export default function LabsPage() {
             p.name.toLowerCase() === normalizedPatientRef
         );
         const resolvedPatientRef = selectedPatient?.uhid || orderFormUHID.trim() || orderFormPatientName.trim() || `LAB-WALKIN-${Date.now()}`;
-        const referringDoctor = state.staff.find(member => member.id === orderFormDoctor || member.name === orderFormDoctor);
+        const referringDoctor = findDoctorDirectoryEntry(orderFormDoctor);
         const resolvedDoctorId = referringDoctor?.id || orderFormDoctor.trim() || 'Direct';
         const savedOrders: LabOrder[] = [];
         const savedCharges: any[] = [];
+        setIsCreatingLabOrders(true);
         try {
             for (const t of orderFormTests) {
                 const matchedTemplate = findMatchingLabTemplate(
@@ -1269,7 +1544,7 @@ export default function LabsPage() {
                     patientId: selectedPatient?.id,
                     journeyId: selectedPatient?.journeyId,
                     patientUhid: resolvedPatientRef,
-                    doctorStaffId: referringDoctor?.id,
+                    doctorStaffId: referringDoctor?.staff?.id || referringDoctor?.admin?.staffId || referringDoctor?.id,
                     doctorId: resolvedDoctorId,
                     testName: t.name,
                     category: t.category || 'General',
@@ -1287,7 +1562,7 @@ export default function LabsPage() {
                     templateName: matchedTemplate?.testName,
                     templateVersion: matchedTemplate?.version,
                     templateSnapshot: matchedTemplate ? serializeTemplateSnapshot(matchedTemplate) : undefined,
-                    date: new Date().toISOString().split('T')[0],
+                    date: toLocalIsoDate(),
                     orderedAt: new Date().toISOString()
                 });
                 savedOrders.push(savedOrder);
@@ -1298,7 +1573,7 @@ export default function LabsPage() {
                         patientId: selectedPatient?.id,
                         patientUhid: resolvedPatientRef,
                         journeyId: selectedPatient?.journeyId,
-                        doctorId: referringDoctor?.id,
+                        doctorId: referringDoctor?.staff?.id || referringDoctor?.admin?.staffId || referringDoctor?.id,
                         date: savedOrder.date,
                         description: `Lab Order: ${savedOrder.testName} | Lab Order ID: ${savedOrder.orderNo || savedOrder.id}`,
                         amount: orderPrice,
@@ -1325,6 +1600,7 @@ export default function LabsPage() {
                 });
             }
             addToast(`${orderFormTests.length} Lab orders created`, 'success');
+            void refreshLabOrderPreview();
             setShowOrder(false);
             setOrderFormUHID('');
             setOrderFormPatientName('');
@@ -1339,8 +1615,15 @@ export default function LabsPage() {
             setOrderFormFasting(false);
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to create lab orders.', 'error');
+        } finally {
+            setIsCreatingLabOrders(false);
         }
     };
+
+    useEffect(() => {
+        if (!showOrder) return;
+        void refreshLabOrderPreview();
+    }, [showOrder]);
 
     // Developer Layout Controls
     const LAB_WIDTH_TOTAL = 92;
@@ -1406,32 +1689,39 @@ export default function LabsPage() {
     const queueSlice = queueOrders.slice((queuePage - 1) * PER_PAGE, queuePage * PER_PAGE);
     const historySlice = historyOrders.slice((historyPage - 1) * PER_PAGE, historyPage * PER_PAGE);
     const workflowStage = workflowTarget ? (forcedWorkflowStage || getWorkflowStage(workflowTarget)) : null;
-    const selectedStructuredResult = selectedTest ? parseStructuredPayload(selectedTest.resultStructuredData) : null;
-    const selectedTemplateSnapshotSections = selectedTest ? parseTemplateSnapshotSections(selectedTest.templateSnapshot) : [];
+    const selectedNextStage = selectedTest ? getWorkflowStage(selectedTest) : null;
+    const selectedNextStepCopy = getWorkflowStepCopy(selectedNextStage);
+    const selectedPatientName = selectedTest ? (state.patients || []).find(p => p.uhid === selectedTest.patientUhid)?.name || 'Unknown' : '';
+    const selectedDoctorName = selectedTest ? resolveDoctorStaff(selectedTest)?.name || (selectedTest.doctorId || 'External') : '';
+    useEffect(() => {
+        if (!selectedTest) return;
+        const timeoutId = window.setTimeout(() => {
+            detailsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 0);
+        return () => window.clearTimeout(timeoutId);
+    }, [selectedTest]);
+    useEffect(() => {
+        const routeState = (location.state || {}) as { orderId?: string; activeTab?: SvcTab };
+        if (routeState.activeTab) setActiveTab(routeState.activeTab);
+        if (!routeState.orderId) return;
+        const order = (state.labOrders || []).find(candidate => candidate.id === routeState.orderId);
+        if (!order) return;
+        setSelectedTest(order);
+        navigate(location.pathname, { replace: true, state: {} });
+    }, [location.pathname, location.state, navigate, state.labOrders]);
     const labTemplateOptions = (state.labTemplates || [])
         .map(template => ({
             value: template.id,
             label: `${template.testName} (${template.category})`
         }))
         .sort((a, b) => a.label.localeCompare(b.label));
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = toLocalIsoDate();
     const allOrders = state.labOrders || [];
     const todayOrders = allOrders.filter(o => asIsoDateKey(o.date) === todayIso);
     const todayQueueOrders = todayOrders.filter(isLabOrderQueueItem);
-    const todayHistoryItems = todayOrders.filter(isLabOrderHistoryItem);
     const todayPending = todayOrders.filter(isLabOrderPending).length;
     const urgentPriorityCount = todayOrders.filter(o => (o.urgency === 'urgent' || o.urgency === 'stat') && isLabOrderPending(o)).length;
     const approvalRequiredCount = todayOrders.filter(o => String(o.result || '').trim() && !isLabOrderVerified(o)).length;
-    const categoryCounts = todayOrders.reduce<Record<LabDashboardCategory, number>>((acc, order) => {
-        const bucket = classifyLabDashboardCategory(order);
-        acc[bucket] += 1;
-        return acc;
-    }, { hematology: 0, biochemistry: 0, microbiology: 0, pathology: 0, other: 0 });
-    const hematologyCount = categoryCounts.hematology;
-    const biochemistryCount = categoryCounts.biochemistry;
-    const microbiologyCount = categoryCounts.microbiology;
-    const pathologyCount = categoryCounts.pathology;
-    const otherSpecialCount = categoryCounts.other;
     const sampleReceived = todayOrders.filter(isLabOrderSampleReceived).length;
     const sampleInQueue = todayQueueOrders.length;
     const sampleCollectedCount = todayOrders.filter(o => String(o.status || '').toLowerCase() === 'sample-collected').length;
@@ -1452,87 +1742,20 @@ export default function LabsPage() {
     const confirmedCount = todayOrders.filter(isLabOrderAccepted).length;
     const visitsTodayCount = walkInsCount + scheduledCount;
     const unbilledCompletedCount = todayOrders.filter(o => isLabOrderHistoryItem(o) && o.billingStatus !== 'billed').length;
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const todayDate = now.getDate();
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const daysInMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
     const verificationReadyCount = todayOrders.filter(o =>
         isLabOrderHistoryItem(o) || !!String(o.result || '').trim() || !!String(o.resultDetails || '').trim()
     ).length;
     const verifiedResultsCount = todayOrders.filter(isLabOrderVerified).length;
     const pendingVerificationCount = Math.max(0, verificationReadyCount - verifiedResultsCount);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const buildEventsForDate = (dateKey: string) => {
-        const dateAppointments = (state.appointments || []).filter(a => asIsoDateKey(a.date) === dateKey);
-        const dateLabOrders = allOrders.filter(o => asIsoDateKey(o.date) === dateKey);
-        return [
-            ...dateAppointments.map(a => ({
-                id: `apt-${a.id}`,
-                title: `${a.patient} - ${a.type}`,
-                time: a.time || '09:00',
-                kind: 'appointment' as const,
-                status: (a.status === 'completed' ? 'completed' : a.status === 'confirmed' ? 'confirmed' : 'pending') as LocalLabCalendarEvent['status'],
-            })),
-            ...dateLabOrders
-                .filter(o => o.status === 'completed' || o.status === 'delivered' || o.status === 'processing')
-                .map(o => ({
-                    id: `lab-${o.id}`,
-                    title: `${o.testName} (${o.status === 'processing' ? 'In Progress' : 'Report'})`,
-                    time: o.orderedAt || '10:00',
-                    kind: (o.status === 'processing' ? 'followup' : 'report') as LocalLabCalendarEvent['kind'],
-                    status: (o.status === 'processing' ? 'pending' : 'completed') as LocalLabCalendarEvent['status'],
-                })),
-            ...localCalendarEvents
-                .filter(e => e.date === dateKey)
-                .map(e => ({
-                    id: `custom-${e.id}`,
-                    title: e.title,
-                    time: e.time,
-                    kind: e.kind,
-                    status: e.status,
-                })),
-        ].sort((a, b) => String(a.time).localeCompare(String(b.time)));
-    };
-    const selectedDateEvents = buildEventsForDate(selectedCalendarDate);
-    const calendarPendingIndicator = selectedDateEvents.filter(e => e.status === 'pending').length;
-    const calendarEventTypeCounts = selectedDateEvents.reduce<Record<LocalLabCalendarEvent['kind'], number>>(
-        (acc, evt) => {
-            acc[evt.kind] += 1;
-            return acc;
-        },
-        { appointment: 0, report: 0, followup: 0, maintenance: 0 }
-    );
-    const eventKindMeta: Record<LocalLabCalendarEvent['kind'], { label: string; icon: string; chipClass: string }> = {
-        appointment: { label: 'Appointment', icon: 'event', chipClass: 'bg-blue-50 text-blue-700 border-blue-200' },
-        report: { label: 'Report', icon: 'description', chipClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-        followup: { label: 'Follow-up', icon: 'assignment_return', chipClass: 'bg-violet-50 text-violet-700 border-violet-200' },
-        maintenance: { label: 'Maintenance', icon: 'build', chipClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-    };
-    const eventKindDotClass: Record<LocalLabCalendarEvent['kind'], string> = {
-        appointment: 'bg-blue-500',
-        report: 'bg-emerald-500',
-        followup: 'bg-violet-500',
-        maintenance: 'bg-amber-500',
-    };
     if (printTarget) {
-        const reportPatient = (state.patients || []).find(p => p.uhid === printTarget.patientUhid) || null;
+        const reportPatient = resolveReportPatient(printTarget);
         const reportDoctor = resolveDoctorStaff(printTarget);
         return (
-            <PrintPreviewFrame title="Lab Report Preview" onClose={() => setPrintTarget(null)}>
+            <PrintPreviewFrame
+                title="Lab Report Preview"
+                onClose={() => setPrintTarget(null)}
+                onDownloadPdf={() => window.print()}
+            >
                 <PrintableLabReport
                     order={printTarget}
                     patient={reportPatient}
@@ -1545,31 +1768,26 @@ export default function LabsPage() {
     return (
         <div className="space-y-4 h-full flex flex-col pb-24">
             <div className="space-y-4 w-full">
-                <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 border border-slate-200/60 shadow-[0_18px_48px_-35px_rgba(15,23,42,0.65)]">
-                    <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500 opacity-[0.08] rounded-full blur-3xl pointer-events-none"></div>
-                    <div className="relative z-10 h-[180px] md:h-[220px] flex items-center justify-center py-5 md:py-6 px-4">
-                        <span className="absolute left-[8%] top-[14%] material-icons-outlined text-[26px] text-cyan-500/80 rotate-[-14deg] pointer-events-none">biotech</span>
-                        <span className="absolute left-[16%] bottom-[12%] material-icons-outlined text-[22px] text-emerald-500/80 rotate-[8deg] pointer-events-none">vaccines</span>
-                        <span className="absolute left-[26%] top-[8%] material-icons-outlined text-[20px] text-sky-500/75 rotate-[22deg] pointer-events-none">monitor_heart</span>
-                        <span className="absolute left-[33%] bottom-[6%] material-icons-outlined text-[24px] text-teal-500/70 rotate-[-10deg] pointer-events-none">health_and_safety</span>
-                        <span className="absolute right-[9%] top-[13%] material-icons-outlined text-[26px] text-fuchsia-500/80 rotate-[15deg] pointer-events-none">surgical</span>
-                        <span className="absolute right-[14%] bottom-[14%] material-icons-outlined text-[22px] text-violet-500/80 rotate-[-18deg] pointer-events-none">healing</span>
-                        <span className="absolute right-[24%] top-[7%] material-icons-outlined text-[20px] text-indigo-500/70 rotate-[-8deg] pointer-events-none">ecg_heart</span>
-                        <span className="absolute right-[30%] bottom-[5%] material-icons-outlined text-[24px] text-rose-500/70 rotate-[14deg] pointer-events-none">medication</span>
-                        <span className="absolute left-[44%] top-[3%] material-icons-outlined text-[18px] text-cyan-500/65 rotate-[10deg] pointer-events-none">anesthesia</span>
-                        <span className="absolute right-[43%] bottom-[2%] material-icons-outlined text-[18px] text-emerald-500/65 rotate-[-12deg] pointer-events-none">emergency</span>
-                        <img
-                            src="/labs-banner.svg"
-          alt="Labs insights visual"
-                            className="h-[112%] md:h-[118%] w-auto max-w-full object-contain mx-auto"
-                            loading="lazy"
-                        />
-                    </div>
-                </section>
                 <section>
                 {/* Tabs + Actions */}
-                <div className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="overflow-x-auto pb-1 min-w-0 xl:flex-1">
+                        <div className="ui-segmented-control min-w-max">
+                            {([
+              { key: 'dashboard' as SvcTab, label: 'Insights', icon: 'insights' },
+                                { key: 'today' as SvcTab, label: "Today's Tests", icon: 'today' },
+                                { key: 'queue' as SvcTab, label: 'Scheduled Tests', icon: 'pending_actions' },
+                                { key: 'history' as SvcTab, label: 'Past Services', icon: 'history' }
+                            ]).map(t => (
+                                <button key={t.key} onClick={() => setActiveTab(t.key)}
+                                    data-active={activeTab === t.key}
+                                    className="ui-segmented-button group">
+                                    <span className="material-icons-outlined text-[18px] transition-colors">{t.icon}</span>{t.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-start gap-2 xl:justify-end xl:pl-4">
                             {showAddTest && (
                                 <button
                                     onClick={() => { setShowTestForm(true); setTestForm({ category: 'lab', type: 'fixed', status: 'active' }); }}
@@ -1602,23 +1820,7 @@ export default function LabsPage() {
                                 </button>
                             )}
                         </div>
-                    <div className="overflow-x-auto pb-1 min-w-0">
-                        <div className="ui-segmented-control min-w-max">
-                            {([
-              { key: 'dashboard' as SvcTab, label: 'Insights', icon: 'insights' },
-                                { key: 'today' as SvcTab, label: 'Today Test', icon: 'today' },
-                                { key: 'queue' as SvcTab, label: `Lab Queue (${queueOrders.length})`, icon: 'pending_actions' },
-                                { key: 'history' as SvcTab, label: 'Past Services', icon: 'history' }
-                            ]).map(t => (
-                                <button key={t.key} onClick={() => setActiveTab(t.key)}
-                                    data-active={activeTab === t.key}
-                                    className="ui-segmented-button group">
-                                    <span className="material-icons-outlined text-[18px] transition-colors">{t.icon}</span>{t.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    </div>
+                </div>
 
                 {activeTab === 'dashboard' && (
                     <div className="mt-4 h-[800px]">
@@ -1629,7 +1831,7 @@ export default function LabsPage() {
                                         <div>
                                             <div className="flex items-end gap-3">
                                                 <h2 className="text-4xl font-black leading-none text-slate-900">{sampleTotal}</h2>
-                                                <p className="text-sm font-bold uppercase tracking-wide text-slate-500 pb-1">Today&apos;s Orders</p>
+                                                <p className="text-sm font-bold uppercase tracking-wide text-slate-500 pb-1">Today&apos;s Tests</p>
                                             </div>
                                             <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black uppercase tracking-wide text-blue-700">Lab Workflow</span>
@@ -1756,13 +1958,13 @@ export default function LabsPage() {
                     </div>
                 )}
 
-                {/* TAB: Today Test */}
+                {/* TAB: Today's Tests */}
                 {activeTab === 'today' && (
                     <div className="bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden flex flex-col mt-4">
                         <div className="h-[64px] px-5 border-b border-border-light flex justify-between items-center">
                             <h3 className="font-bold text-text-main text-lg flex items-center gap-2">
                                 <span className="material-icons-outlined text-primary">science</span>
-                                Lab Today Test
+                                Today's Tests
                                 <span className="text-xs bg-blue-50 status-text-info font-medium px-2.5 py-1 rounded-full ml-2">{activeOrders.length} found</span>
                             </h3>
                             <div className="relative group w-[250px] md:w-[280px]">
@@ -1887,41 +2089,19 @@ export default function LabsPage() {
                                                                         transform: actionMenuPosition.openUp ? 'translateY(calc(-100% - 6px))' : 'translateY(6px)'
                                                                     }}
                                                                 >
-                                                                    <button onClick={(e) => { e.stopPropagation(); setSelectedTest(t); setActionMenuOpen(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
+                                                                    <button onClick={(e) => { e.stopPropagation(); openTestDetails(t); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
                                                                         <span className="material-icons-outlined text-[16px] text-gray-400">visibility</span>View Details
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            openFillResultsModal(t);
-                                                                            setActionMenuOpen(null);
-                                                                        }}
-                                                                        className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors"
-                                                                    >
-                                                                        <span className="material-icons-outlined text-[16px] text-blue-500">edit_note</span>Fill Results
                                                                     </button>
                                                                     {!!String(t.result || '').trim() && (
                                                                         <button
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                openQualityModal(t, 'flag-critical');
+                                                                                openTestDetails(t);
                                                                                 setActionMenuOpen(null);
                                                                             }}
                                                                             className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] status-text-danger hover:bg-red-50 transition-colors"
                                                                         >
                                                                             <span className="material-icons-outlined text-[16px] status-text-danger">notification_important</span>Flag Critical Result
-                                                                        </button>
-                                                                    )}
-                                                                    {!!String(t.result || '').trim() && (
-                                                                        <button
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                openShareModal(t);
-                                                                                setActionMenuOpen(null);
-                                                                            }}
-                                                                            className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-emerald-700 hover:bg-emerald-50 transition-colors"
-                                                                        >
-                                                                            <span className="material-icons-outlined text-[16px] text-emerald-600">send</span>Send Result
                                                                         </button>
                                                                     )}
                                                                     <div className="border-t border-gray-100 my-1" />
@@ -1949,8 +2129,8 @@ export default function LabsPage() {
                                                 <EmptyState
                                                     variant="table"
                                                     icon="science"
-                                                    title="No Active Tests"
-                                                    description="There are no lab tests in progress at the moment."
+                                                    title="No Tests For Today"
+                                                    description="There are no active lab tests scheduled for today."
                                                 />
                                             </td>
                                         </tr>
@@ -1962,13 +2142,13 @@ export default function LabsPage() {
                     </div>
                 )}
 
-                {/* --- TAB: Lab Queue --- */}
+                {/* --- TAB: Scheduled Tests --- */}
                 {activeTab === 'queue' && (
                     <div className="bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden flex flex-col mt-4">
                         <div className="h-[64px] px-5 border-b border-border-light flex justify-between items-center">
                             <h3 className="font-bold text-text-main text-lg flex items-center gap-2">
                                 <span className="material-icons-outlined text-primary">pending_actions</span>
-                                Lab Queue
+                                Scheduled Tests
                                 <span className="text-xs bg-amber-50 status-text-warning font-medium px-2.5 py-1 rounded-full ml-2">{queueOrders.length} found</span>
                             </h3>
                             <div className="flex items-center gap-3">
@@ -2116,8 +2296,8 @@ export default function LabsPage() {
                                                 <EmptyState
                                                     variant="table"
                                                     icon="pending_actions"
-                                                    title="No Queue Items"
-                                                    description="There are no pending lab orders waiting in queue."
+                                                    title="No Scheduled Tests"
+                                                    description="There are no pending scheduled lab tests waiting to be processed."
                                                 />
                                             </td>
                                         </tr>
@@ -2262,27 +2442,18 @@ export default function LabsPage() {
                                                                         transform: actionMenuPosition.openUp ? 'translateY(calc(-100% - 6px))' : 'translateY(6px)'
                                                                     }}
                                                                 >
-                                                                    <button onClick={(e) => { e.stopPropagation(); setSelectedTest(selectedTest?.id === t.id ? null : t as any); setActionMenuOpen(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
+                                                                    <button onClick={(e) => { e.stopPropagation(); openTestDetails(t); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
                                                                         <span className="material-icons-outlined text-[16px] text-gray-400">visibility</span>View Details
                                                                     </button>
                                                                     <button onClick={(e) => { e.stopPropagation(); setPrintTarget(t); setActionMenuOpen(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
                                                                         <span className="material-icons-outlined text-[16px] text-gray-400">description</span>Print Report
                                                                     </button>
+                                                                    <button onClick={(e) => { e.stopPropagation(); handleDownloadLabReportPdf(t); setActionMenuOpen(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-primary hover:bg-primary-light transition-colors">
+                                                                        <span className="material-icons-outlined text-[16px] text-primary">picture_as_pdf</span>Download PDF
+                                                                    </button>
                                                                     <button onClick={(e) => { e.stopPropagation(); setActionMenuOpen(null); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors">
                                                                         <span className="material-icons-outlined text-[16px] text-gray-400">payments</span>Reprint Receipt
                                                                     </button>
-                                                                    {!!String(t.result || '').trim() && (
-                                                                        <button
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                openShareModal(t);
-                                                                                setActionMenuOpen(null);
-                                                                            }}
-                                                                            className="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] text-emerald-700 hover:bg-emerald-50 transition-colors"
-                                                                        >
-                                                                            <span className="material-icons-outlined text-[16px] text-emerald-600">send</span>Send Result
-                                                                        </button>
-                                                                    )}
                                                                 </div>
                                                             </>
                                                         )}
@@ -2315,127 +2486,93 @@ export default function LabsPage() {
 
                 {/* Test Detail with Workflow */}
                 {selectedTest && (
-            <div className="bg-surface-light rounded-xl shadow-none border border-border-light p-5 relative">
+            <div ref={detailsPanelRef} className="bg-surface-light rounded-xl shadow-none border border-border-light p-5 relative">
                         <button onClick={() => setSelectedTest(null)} className="absolute top-4 right-4 p-1 rounded-full hover:bg-gray-100 text-text-muted"><span className="material-icons-outlined">close</span></button>
-                        <h3 className="text-lg font-bold text-text-main mb-4">{selectedTest.testName}</h3>
-                    <div className="flex items-center gap-1 mb-4 overflow-x-auto pb-2">
-                            {Object.entries(statusFlow).map(([key, s], i) => {
-                                                const current = getStatusMeta(selectedTest.status).step;
-                                const active = s.step <= current;
-                                return (
-                                    <div key={key} className="flex items-center">
-                                        <div className="flex flex-col items-center min-w-[80px]">
-                                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${active ? 'bg-primary text-white' : 'bg-gray-200 text-gray-400'}`}>
-                                                {active ? <span className="material-icons-outlined text-sm">check</span> : s.step}
+                        <div className="pr-10">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Lab order</p>
+                            <h3 className="mt-1 text-xl font-bold text-text-main">{selectedTest.testName}</h3>
+                            <p className="mt-1 text-sm text-text-muted">
+                                {selectedPatientName} · {selectedDoctorName} · Ordered {selectedTest.orderedAt || selectedTest.date}
+                            </p>
+                        </div>
+                        <div className="mt-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4">
+                            <div className="rounded-lg border border-border-light bg-white p-4">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current step</p>
+                                        <p className="mt-1 text-lg font-bold text-text-main">{selectedNextStepCopy.title}</p>
+                                        <p className="mt-1 text-sm text-text-muted">{selectedNextStepCopy.description}</p>
+                                    </div>
+                                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${getStatusMeta(selectedTest.status).color}`}>
+                                        {getStatusMeta(selectedTest.status).label}
+                                    </span>
+                                </div>
+                                <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {Object.entries(statusFlow).map(([key, s]) => {
+                                        const current = getStatusMeta(selectedTest.status).step;
+                                        const active = s.step <= current;
+                                        const isNext = s.step === current + 1;
+                                        return (
+                                            <div key={key} className={`rounded-lg border p-3 ${active ? 'border-primary/30 bg-primary-light' : isNext ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
+                                                <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${active ? 'bg-primary text-white' : isNext ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-500'}`}>
+                                                    {active ? <span className="material-icons-outlined text-sm">check</span> : s.step}
+                                                </div>
+                                                <p className="mt-2 text-xs font-semibold text-text-main">{s.label}</p>
                                             </div>
-                                            <p className={`text-[10px] mt-1 font-medium text-center ${active ? 'text-primary' : 'text-text-muted'}`}>{s.label}</p>
-                                        </div>
-                                        {i < Object.keys(statusFlow).length - 1 && <div className={`w-8 h-0.5 ${s.step < current ? 'bg-primary' : 'bg-gray-200'} mt-[-16px]`}></div>}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            {[
-                                { label: 'Patient', value: (state.patients || []).find(p => p.uhid === selectedTest.patientUhid)?.name || 'Unknown' },
-                                { label: 'Doctor', value: resolveDoctorStaff(selectedTest)?.name || (selectedTest.doctorId || 'External') },
-                                { label: 'Ordered', value: selectedTest.orderedAt },
-                                { label: 'Price', value: `${selectedTest.price}` },
-                            ].map(r => (
-                                <div key={r.label} className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-text-muted truncate">{r.label}</p><p className="text-sm font-semibold text-text-main truncate">{r.value}</p></div>
-                            ))}
-                        </div>
-                        {selectedTest.result ? (
-                            <div className="mt-4 status-soft-success rounded-lg p-4">
-                                <p className="text-xs status-text-success font-medium mb-1">Result</p>
-                                <p className="text-sm font-bold text-green-800">{selectedTest.result}</p>
-                                {selectedStructuredResult?.rows?.length ? (
-                                    <div className="mt-2 rounded border border-green-200 bg-white p-2">
-                                        <p className="text-[10px] uppercase tracking-wide text-green-700 font-semibold">Parameter Table</p>
-                                        <div className="mt-1 overflow-x-auto">
-                                            <table className="min-w-[760px] w-full text-[11px]">
-                                                <thead className="bg-green-50 text-green-800 uppercase">
-                                                    <tr>
-                                                        <th className="px-2 py-1 text-left">Parameter</th>
-                                                        <th className="px-2 py-1 text-left">Value</th>
-                                                        <th className="px-2 py-1 text-left">Unit</th>
-                                                        <th className="px-2 py-1 text-left">Range</th>
-                                                        <th className="px-2 py-1 text-left">Flag</th>
-                                                        <th className="px-2 py-1 text-left">Notes</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {selectedStructuredResult.rows.map(row => (
-                                                        <tr key={row.id} className="border-t border-green-100">
-                                                            <td className="px-2 py-1">{row.parameter || '-'}</td>
-                                                            <td className="px-2 py-1">{row.value || '-'}</td>
-                                                            <td className="px-2 py-1">{row.unit || '-'}</td>
-                                                            <td className="px-2 py-1">{row.referenceRange || '-'}</td>
-                                                            <td className="px-2 py-1 uppercase">{row.flag || 'pending'}</td>
-                                                            <td className="px-2 py-1">{row.notes || '-'}</td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        {(selectedStructuredResult.interpretation || '').trim() && (
-                                            <p className="mt-2 text-[11px] text-slate-700"><span className="font-semibold text-slate-800">Interpretation:</span> {selectedStructuredResult.interpretation}</p>
-                                        )}
-                                    </div>
-                                ) : null}
-                                {!selectedStructuredResult?.rows?.length && !!String(selectedTest.resultDetails || '').trim() && (
-                                    <div className="mt-2 rounded border border-green-200 bg-white p-2">
-                                        <p className="text-[10px] uppercase tracking-wide text-green-700 font-semibold">Result Details</p>
-                                        <pre className="text-[11px] whitespace-pre-wrap text-slate-700 mt-1 max-h-36 overflow-y-auto">{selectedTest.resultDetails}</pre>
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="mt-4 status-soft-warning rounded-lg p-4">
-                                <p className="text-xs status-text-warning font-medium mb-2">Technician Actions</p>
-                                <div className="flex gap-2 flex-wrap">
-                                    <input
-                                        type="text"
-                                        placeholder="Enter result..."
-                                        className="flex-1 px-3 py-1.5 border border-amber-200 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
-                                        onKeyDown={async (e) => {
-                                            if (e.key === 'Enter') {
-                                                const val = (e.target as HTMLInputElement).value;
-                                                if (val) {
-                                                    const updated: LabOrder = {
-                                                        ...selectedTest,
-                                                        result: val,
-                                                        resultEnteredAt: new Date().toISOString()
-                                                    };
-                                                    try {
-                                                        await persistUpdatedOrder(updated);
-                                                        addToast('Result saved. Use Fill Results to complete and publish.', 'success');
-                                                    } catch (error) {
-                                                        addToast(error instanceof Error ? error.message : 'Unable to save result.', 'error');
-                                                    }
-                                                }
-                                            }
-                                        }}
-                                    />
-                                    <button
-                                        onClick={() => void applyTemplateDraftToOrder(selectedTest)}
-                                        className="px-3 py-1.5 rounded border border-amber-300 bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200"
-                                    >
-                                        Draft From Template
-                                    </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                    {selectedNextStage === 'verify-result' ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => openFillResultsModal(selectedTest)}
+                                                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"
+                                            >
+                                                <span className="material-icons-outlined text-lg">edit_note</span>Fill Results
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => openLabRecordUpload(selectedTest)}
+                                                className="inline-flex items-center gap-2 rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-sm font-semibold text-cyan-700 hover:bg-cyan-100"
+                                            >
+                                                <span className="material-icons-outlined text-lg">upload_file</span>Upload Results
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => void completeAndDeliverOrder(selectedTest)}
+                                                className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
+                                            >
+                                                <span className="material-icons-outlined text-lg">done_all</span>Complete & Deliver
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled={!selectedNextStage}
+                                            onClick={() => openWorkflowModal(selectedTest)}
+                                            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:bg-slate-300"
+                                        >
+                                            <span className="material-icons-outlined text-lg">arrow_forward</span>{selectedNextStepCopy.button}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
-                        )}
-                        {selectedTemplateSnapshotSections.length > 0 && (
-                            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                                <p className="text-[10px] uppercase tracking-wide text-slate-600 font-semibold">Saved Template View</p>
-                                <div className="mt-2 space-y-2 max-h-64 overflow-y-auto pr-1">
-                                    {selectedTemplateSnapshotSections.map((section, idx) => (
-                                        <pre key={`${selectedTest.id}-template-${idx}`} className="rounded border border-slate-200 bg-white px-3 py-2 text-[11px] whitespace-pre-wrap text-slate-700">{section}</pre>
-                                    ))}
+                            <div className="rounded-lg border border-border-light bg-gray-50 p-4">
+                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Quick details</p>
+                                <div className="mt-3 space-y-3 text-sm">
+                                    <div>
+                                        <p className="text-xs text-text-muted">Accession</p>
+                                        <p className="font-semibold text-text-main">{selectedTest.accessionNo || 'Not assigned'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-text-muted">Template</p>
+                                        <p className="font-semibold text-text-main">{selectedTest.templateName || 'No template linked'}</p>
+                                    </div>
                                 </div>
                             </div>
-                        )}
+                        </div>
                         {selectedTest.criticalResult && (
                             <div className={`mt-4 rounded-lg border p-4 ${selectedTest.criticalAlertStatus === 'acknowledged' ? 'bg-rose-50 border-rose-200' : 'bg-red-50 border-red-200'}`}>
                                 <div className="flex items-center justify-between gap-3">
@@ -2458,49 +2595,13 @@ export default function LabsPage() {
                                 </div>
                             </div>
                         )}
-                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Accession</p>
-                                <p className="font-semibold text-text-main">{selectedTest.accessionNo || 'Not assigned'}</p>
-                            </div>
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Collected By / At</p>
-                                <p className="font-semibold text-text-main">{selectedTest.sampleCollectedBy || 'Pending'}{selectedTest.sampleCollectedAt ? `  |  ${new Date(selectedTest.sampleCollectedAt).toLocaleString()}` : ''}</p>
-                            </div>
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Verified By / At</p>
-                                <p className="font-semibold text-text-main">{selectedTest.resultVerifiedBy || 'Pending'}{selectedTest.resultVerifiedAt ? `  |  ${new Date(selectedTest.resultVerifiedAt).toLocaleString()}` : ''}</p>
-                            </div>
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Delivered By / At</p>
-                                <p className="font-semibold text-text-main">{selectedTest.deliveredBy || 'Pending'}{selectedTest.deliveredAt ? `  |  ${new Date(selectedTest.deliveredAt).toLocaleString()}` : ''}</p>
-                            </div>
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Linked Template</p>
-                                <p className="font-semibold text-text-main">{selectedTest.templateName || 'No template linked'}</p>
-                            </div>
-                            <div className="bg-gray-50 rounded-lg p-3 border border-border-light">
-                                <p className="text-text-muted">Result Shared</p>
-                                <p className="font-semibold text-text-main">
-                                    {selectedTest.resultSharedAt ? new Date(selectedTest.resultSharedAt).toLocaleString() : 'Not shared'}
-                                </p>
-                                <p className="text-[11px] text-slate-500 mt-1">
-                                    {(selectedTest.resultSharedChannels || []).map(channel => RESULT_CHANNEL_LABELS[channel]).join(', ') || '-'}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="mt-4 flex justify-end gap-3">
+                        <div className="mt-4 flex flex-wrap justify-end gap-3">
                             {!!String(selectedTest.result || '').trim() && !selectedTest.criticalResult && (
                                 <button onClick={() => openQualityModal(selectedTest, 'flag-critical')} className="px-5 py-2.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 flex items-center gap-2 transition-all">
                                     <span className="material-icons-outlined text-lg">notification_important</span>Flag Critical
                                 </button>
                             )}
-                            {selectedTest.status !== 'delivered' && (
-                                <button onClick={() => openFillResultsModal(selectedTest)} className="px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-primary-dark flex items-center gap-2 transition-all">
-                                    <span className="material-icons-outlined text-lg">edit_note</span>Fill Results
-                                </button>
-                            )}
-                            {!!String(selectedTest.result || '').trim() && (
+                            {hasLabResultContent(selectedTest) && (
                                 <button
                                     onClick={() => openShareModal(selectedTest)}
                                     className="px-5 py-2.5 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 flex items-center gap-2 transition-all"
@@ -2508,9 +2609,16 @@ export default function LabsPage() {
                                     <span className="material-icons-outlined text-lg">send</span>Send Result
                                 </button>
                             )}
-                            <button onClick={() => setPrintTarget(selectedTest)} className="px-5 py-2.5 bg-white border border-border-light text-text-main text-sm font-semibold rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-all">
-                                <span className="material-icons-outlined text-lg">print</span>Print Report
-                            </button>
+                            {hasLabResultContent(selectedTest) && (
+                                <>
+                                    <button onClick={() => setPrintTarget(selectedTest)} className="px-5 py-2.5 bg-white border border-border-light text-text-main text-sm font-semibold rounded-lg hover:bg-gray-50 flex items-center gap-2 transition-all">
+                                        <span className="material-icons-outlined text-lg">print</span>Print Report
+                                    </button>
+                                    <button onClick={() => handleDownloadLabReportPdf(selectedTest)} className="px-5 py-2.5 bg-primary-light border border-primary/20 text-primary text-sm font-semibold rounded-lg hover:bg-primary/10 flex items-center gap-2 transition-all">
+                                        <span className="material-icons-outlined text-lg">picture_as_pdf</span>Download PDF
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 )}
@@ -2814,15 +2922,99 @@ export default function LabsPage() {
                     </div>
                 )}
             </Modal>
+            <Modal
+                open={!!uploadTarget}
+                onClose={closeLabRecordUpload}
+                title="Upload Lab Record"
+                size="md"
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={closeLabRecordUpload} disabled={isUploadingLabDocument}>Cancel</Button>
+                        <Button
+                            onClick={handleUploadLabRecord}
+                            disabled={!uploadDraft.fileDataUrl || !uploadDraft.name.trim()}
+                            isLoading={isUploadingLabDocument}
+                            loadingLabel="Uploading lab record"
+                        >
+                            Upload From Labs
+                        </Button>
+                    </>
+                }
+            >
+                {uploadTarget && (
+                    <div className="space-y-4">
+                        <div className="rounded-xl border border-cyan-100 bg-cyan-50 p-4">
+                            <p className="text-sm font-black text-text-main">{uploadTarget.testName || 'Lab Record'}</p>
+                            <p className="mt-1 text-xs text-text-muted">UHID: {uploadTarget.patientUhid || '-'} | Order: {uploadTarget.orderNo || uploadTarget.id}</p>
+                            <p className="mt-2 text-xs font-semibold text-cyan-700">This uploads into the patient portfolio without leaving the Labs module.</p>
+                        </div>
+                        <FormField label="Choose File">
+                            <label className="flex h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-cyan-200 bg-white px-4 hover:border-cyan-300">
+                                <span className="truncate text-sm text-text-main">{uploadDraft.fileDataUrl ? uploadDraft.name : 'Select PDF, image, or document'}</span>
+                                <span className="material-icons-outlined text-cyan-700">upload_file</span>
+                                <input
+                                    type="file"
+                                    accept="image/*,.pdf,application/pdf,.doc,.docx"
+                                    className="hidden"
+                                    onChange={(e) => void handleSelectLabDocumentFile(e.target.files?.[0])}
+                                />
+                            </label>
+                        </FormField>
+                        <FormRow cols={2}>
+                            <FormField label="Category">
+                                <FormCustomSelect
+                                    value={uploadDraft.category}
+                                    onChange={value => setUploadDraft(prev => ({ ...prev, category: value as PatientUploadedDocument['category'] }))}
+                                    searchable={false}
+                                    options={[
+                                        { value: 'lab-report', label: 'Lab Report' },
+                                        { value: 'radiology', label: 'Radiology / X-Ray' },
+                                        { value: 'prescription', label: 'Prescription' },
+                                        { value: 'discharge-summary', label: 'Discharge Summary' },
+                                        { value: 'invoice', label: 'Invoice' },
+                                        { value: 'other', label: 'Other' },
+                                    ]}
+                                />
+                            </FormField>
+                            <FormField label="Document Name">
+                                <FormInput
+                                    value={uploadDraft.name}
+                                    onChange={e => setUploadDraft(prev => ({ ...prev, name: e.target.value }))}
+                                    placeholder="CBC Report"
+                                />
+                            </FormField>
+                        </FormRow>
+                        <FormField label="Notes">
+                            <FormTextarea
+                                rows={2}
+                                value={uploadDraft.notes}
+                                onChange={e => setUploadDraft(prev => ({ ...prev, notes: e.target.value }))}
+                                placeholder="Optional note for this upload"
+                            />
+                        </FormField>
+                        <p className="text-xs text-text-muted">{uploadDraft.sizeLabel ? `File size: ${uploadDraft.sizeLabel}` : 'PDF, image, and office documents are supported.'}</p>
+                    </div>
+                )}
+            </Modal>
             {/* NEW LAB ORDER MODAL */}
             <Modal open={showOrder} onClose={() => setShowOrder(false)} title="Create New Lab Order" size="lg"
                 footer={<><Button variant="secondary" onClick={() => setShowOrder(false)}>Cancel</Button><Button
-                    disabled={orderFormTests.length === 0}
+                    disabled={orderFormTests.length === 0 || isCreatingLabOrders}
+                    isLoading={isCreatingLabOrders}
+                    loadingLabel="Creating lab order"
                                     onClick={handleCreateLabOrders} className="flex items-center gap-2 focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
                     <span className="material-icons-outlined text-lg">science</span>Create Lab Order
                 </Button></>}>
                 <div className="space-y-5">
                     <div className="mx-auto w-full max-w-5xl space-y-5">
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-cyan-100 bg-cyan-50 px-4 py-3">
+                            <div>
+                                <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-700">Next lab order ID</p>
+                                <p className="text-sm font-mono font-semibold text-cyan-950">{nextLabOrderPreview || 'Loading...'}</p>
+                                <p className="text-[11px] text-cyan-800/80">Generated in the backend as a compact 8-character lab ID.</p>
+                            </div>
+                            <Button variant="secondary" onClick={() => void refreshLabOrderPreview()}>Refresh ID</Button>
+                        </div>
                         <FormSection title="Patient Details" icon="person">
                             <FormRow cols={2}>
                                 <FormField label="Search Patient / UHID" helperText="Search is optional, you can also type manually">
@@ -2858,9 +3050,10 @@ export default function LabsPage() {
                                         onSelectValue={val => setOrderFormDoctor(val)}
                                         placeholder="Type or search doctor..."
                                         options={[
-                                            ...(state.staff || [])
-                                                .filter(s => ['Doctor', 'Senior Doctor', 'Junior Doctor', 'Senior Consultant', 'Chief Medical Officer'].includes(String(s.role || '')))
-                                                .map(d => ({ value: d.id, label: d.name })),
+                                            ...doctorDirectory.map(d => ({
+                                                value: d.id,
+                                                label: d.role ? `${d.name} (${d.role})` : d.name
+                                            })),
                                             { value: 'External', label: 'External Referral' }
                                         ]}
                                         icon="badge"

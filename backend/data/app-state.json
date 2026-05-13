@@ -3,12 +3,1737 @@
     "id": "TEST-ADMIN-001",
     "name": "Bed Admin",
     "email": "bedadmin@test.com",
-    "password": "test",
     "role": "Super Admin",
     "status": "active",
-    "joinDate": "Jan 1, 2026"
+    "joinDate": "Jan 1, 2026",
+    "passwordHash": "scrypt$b00562f09b4d0ff5ab877cfc1b1da7e8$23cc35f474298d421b3b7e924c14aa0ee75d58056adb69da1970c53ba07065d148311c6108d1928834da0680dcd24b12c1e516ee5f4925725201e4f0e07f7640"
   },
   "sessions": [
+    {
+      "id": "sess_momus33z_vdhvwgym",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momus33z_vdhvwgym",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:52:20.927Z",
+      "expiresAt": "2026-05-01T12:32:46.593Z",
+      "updatedAt": "2026-05-01T12:02:46.593Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T12:02:46.593Z"
+    },
+    {
+      "id": "sess_momujhzt_3i5atrul",
+      "token": "sess_momujhzt_3i5atrul",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "userId": "APP-SUPER-001",
+      "userEmail": "app.super@hitas.app",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:45:40.313Z",
+      "updatedAt": "2026-05-01T11:45:40.313Z",
+      "lastSeenAt": "2026-05-01T11:45:40.313Z",
+      "expiresAt": "2026-05-01T12:15:40.313Z"
+    },
+    {
+      "id": "sess_momuj6zc_qs5f3533",
+      "token": "sess_momuj6zc_qs5f3533",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "userId": "APP-SUPER-001",
+      "userEmail": "app.super@hitas.app",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:45:26.040Z",
+      "updatedAt": "2026-05-01T11:45:26.040Z",
+      "lastSeenAt": "2026-05-01T11:45:26.040Z",
+      "expiresAt": "2026-05-01T12:15:26.040Z"
+    },
+    {
+      "id": "sess_momtfcij_z0i3nr8v",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momtfcij_z0i3nr8v",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:14:26.971Z",
+      "expiresAt": "2026-05-01T12:14:26.596Z",
+      "updatedAt": "2026-05-01T11:44:26.596Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:44:26.596Z"
+    },
+    {
+      "id": "sess_momuemeh_s4p8vom6",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momuemeh_s4p8vom6",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:41:52.745Z",
+      "expiresAt": "2026-05-01T12:11:55.792Z",
+      "updatedAt": "2026-05-01T11:41:55.792Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:41:55.792Z"
+    },
+    {
+      "id": "sess_momue4hs_gx1ctodp",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momue4hs_gx1ctodp",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:41:29.536Z",
+      "expiresAt": "2026-05-01T12:11:32.811Z",
+      "updatedAt": "2026-05-01T11:41:32.811Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:41:32.811Z"
+    },
+    {
+      "id": "sess_momucxio_23aebfn8",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momucxio_23aebfn8",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:40:33.840Z",
+      "expiresAt": "2026-05-01T12:10:38.557Z",
+      "updatedAt": "2026-05-01T11:40:38.557Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:40:38.557Z"
+    },
+    {
+      "id": "sess_momuc87a_0zo82rqu",
+      "token": "sess_momuc87a_0zo82rqu",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "userId": "APP-SUPER-001",
+      "userEmail": "app.super@hitas.app",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:40:01.030Z",
+      "updatedAt": "2026-05-01T11:40:01.030Z",
+      "lastSeenAt": "2026-05-01T11:40:01.030Z",
+      "expiresAt": "2026-05-01T12:10:01.030Z"
+    },
+    {
+      "id": "sess_momubn7s_ervdi1t5",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momubn7s_ervdi1t5",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:39:33.832Z",
+      "expiresAt": "2026-05-01T12:09:33.911Z",
+      "updatedAt": "2026-05-01T11:39:33.911Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:39:33.911Z"
+    },
+    {
+      "id": "sess_momub6hr_ufwy9x37",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momub6hr_ufwy9x37",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:39:12.159Z",
+      "expiresAt": "2026-05-01T12:09:15.308Z",
+      "updatedAt": "2026-05-01T11:39:15.308Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:39:15.308Z"
+    },
+    {
+      "id": "sess_momu9q9h_6jwc6q8a",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momu9q9h_6jwc6q8a",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:38:04.469Z",
+      "expiresAt": "2026-05-01T12:08:09.650Z",
+      "updatedAt": "2026-05-01T11:38:09.650Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:38:09.650Z"
+    },
+    {
+      "id": "sess_momu8kqk_fqkowww5",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momu8kqk_fqkowww5",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:37:10.652Z",
+      "expiresAt": "2026-05-01T12:07:14.706Z",
+      "updatedAt": "2026-05-01T11:37:14.706Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:37:14.706Z"
+    },
+    {
+      "id": "sess_momu79j3_lw9rfisr",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momu79j3_lw9rfisr",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:36:09.471Z",
+      "expiresAt": "2026-05-01T12:06:10.231Z",
+      "updatedAt": "2026-05-01T11:36:10.231Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:36:10.231Z"
+    },
+    {
+      "id": "sess_momu55ub_e7gmfx7q",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momu55ub_e7gmfx7q",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T11:34:31.379Z",
+      "expiresAt": "2026-05-01T12:05:08.574Z",
+      "updatedAt": "2026-05-01T11:35:08.574Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T11:35:08.574Z"
+    },
+    {
+      "id": "sess_momi47ni_4k1e46ks",
+      "user": {
+        "id": "KA-ADM-ZVUCRW",
+        "name": "kandala sridhar",
+        "role": "Super Admin",
+        "email": "kandalasridhar33@gmail.com",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "username": "",
+        "createdAt": "2026-04-29T16:46:25.833Z",
+        "updatedAt": "2026-04-29T16:46:25.833Z",
+        "tenantId": "KA-TNT-HS2VCB",
+        "tenantName": "kanda",
+        "tenantCode": "KA",
+        "tenantStatus": "active"
+      },
+      "token": "sess_momi47ni_4k1e46ks",
+      "userId": "KA-ADM-ZVUCRW",
+      "tenantId": "KA-TNT-HS2VCB",
+      "createdAt": "2026-05-01T05:57:51.678Z",
+      "expiresAt": "2026-05-01T07:13:05.098Z",
+      "updatedAt": "2026-05-01T06:43:05.098Z",
+      "userEmail": "kandalasridhar33@gmail.com",
+      "lastSeenAt": "2026-05-01T06:43:05.098Z"
+    },
+    {
+      "id": "sess_momiy053_7r8dmt9p",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "token": "sess_momiy053_7r8dmt9p",
+      "userId": "APP-SUPER-001",
+      "tenantId": "TNT-DEFAULT",
+      "createdAt": "2026-05-01T06:21:01.624Z",
+      "expiresAt": "2026-05-01T06:51:02.896Z",
+      "updatedAt": "2026-05-01T06:21:02.896Z",
+      "userEmail": "app.super@hitas.app",
+      "lastSeenAt": "2026-05-01T06:21:02.896Z"
+    },
+    {
+      "id": "sess_molhur4p_my0tlxfp",
+      "token": "sess_molhur4p_my0tlxfp",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T13:02:44.185Z",
+      "updatedAt": "2026-04-30T13:02:44.185Z"
+    },
+    {
+      "id": "sess_molg63dz_sw04c520",
+      "token": "sess_molg63dz_sw04c520",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T12:15:34.055Z",
+      "updatedAt": "2026-04-30T12:15:34.056Z"
+    },
+    {
+      "id": "sess_molg5uao_gl3x7rxc",
+      "token": "sess_molg5uao_gl3x7rxc",
+      "user": {
+        "id": "HBI-ADM-57T2E6",
+        "name": "Pharmacy Relay 282167",
+        "role": "Pharmacist",
+        "email": "pharmacy.relay.282167@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Pharmacy",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:15:22.272Z",
+      "updatedAt": "2026-04-30T12:15:22.272Z"
+    },
+    {
+      "id": "sess_molg5lt4_iaewz220",
+      "token": "sess_molg5lt4_iaewz220",
+      "user": {
+        "id": "HBI-ADM-XINF5V",
+        "name": "Lab Relay 282167",
+        "role": "Lab Technician",
+        "email": "lab.relay.282167@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:15:11.272Z",
+      "updatedAt": "2026-04-30T12:15:11.272Z"
+    },
+    {
+      "id": "sess_molg5el8_rez5rztd",
+      "token": "sess_molg5el8_rez5rztd",
+      "user": {
+        "id": "HBI-ADM-6IUFLK",
+        "name": "Doctor Relay 282167",
+        "role": "Doctor",
+        "email": "doctor.relay.282167@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "General Medicine",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:15:01.916Z",
+      "updatedAt": "2026-04-30T12:15:01.916Z"
+    },
+    {
+      "id": "sess_molg55g1_i9c6acb4",
+      "token": "sess_molg55g1_i9c6acb4",
+      "user": {
+        "id": "HBI-ADM-N2P9EI",
+        "name": "Front Desk Relay 282167",
+        "role": "Front Desk",
+        "email": "frontdesk.relay.282167@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Desk",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:14:50.065Z",
+      "updatedAt": "2026-04-30T12:14:50.065Z"
+    },
+    {
+      "id": "sess_molg4zti_6ivr61h7",
+      "token": "sess_molg4zti_6ivr61h7",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T12:14:42.774Z",
+      "updatedAt": "2026-04-30T12:14:42.774Z"
+    },
+    {
+      "id": "sess_molg2n27_3svuri49",
+      "token": "sess_molg2n27_3svuri49",
+      "user": {
+        "id": "HBI-ADM-IKG6VB",
+        "name": "Front Desk Relay 165562",
+        "role": "Front Desk",
+        "email": "frontdesk.relay.165562@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Desk",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:12:52.927Z",
+      "updatedAt": "2026-04-30T12:12:52.927Z"
+    },
+    {
+      "id": "sess_molg2ho0_jilqyuje",
+      "token": "sess_molg2ho0_jilqyuje",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T12:12:45.936Z",
+      "updatedAt": "2026-04-30T12:12:45.936Z"
+    },
+    {
+      "id": "sess_molfy066_esz75sl1",
+      "token": "sess_molfy066_esz75sl1",
+      "user": {
+        "id": "HBI-ADM-ITLI5P",
+        "name": "Front Desk Relay 948027",
+        "role": "Front Desk",
+        "email": "frontdesk.relay.948027@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Desk",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T12:09:16.638Z",
+      "updatedAt": "2026-04-30T12:09:16.638Z"
+    },
+    {
+      "id": "sess_molfxtyh_op46d9ba",
+      "token": "sess_molfxtyh_op46d9ba",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T12:09:08.585Z",
+      "updatedAt": "2026-04-30T12:09:08.585Z"
+    },
+    {
+      "id": "sess_molfrtpn_0629h8up",
+      "token": "sess_molfrtpn_0629h8up",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T12:04:28.331Z",
+      "updatedAt": "2026-04-30T12:04:28.331Z"
+    },
+    {
+      "id": "sess_molfhm6j_ez08d8ne",
+      "token": "sess_molfhm6j_ez08d8ne",
+      "user": {
+        "id": "HBI-ADM-GQQ99W",
+        "name": "Password Flow 140883",
+        "role": "Front Desk",
+        "email": "pw.flow.140883@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "updatedAt": "2026-04-30T11:56:24.597Z",
+        "department": "Front Desk",
+        "passwordSetRequired": false
+      },
+      "createdAt": "2026-04-30T11:56:32.011Z",
+      "updatedAt": "2026-04-30T11:56:32.011Z"
+    },
+    {
+      "id": "sess_molfgphy_yy67auc8",
+      "user": {
+        "id": "HBI-ADM-GQQ99W",
+        "name": "Password Flow 140883",
+        "role": "Front Desk",
+        "email": "pw.flow.140883@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "updatedAt": "2026-04-30T11:56:24.597Z",
+        "department": "Front Desk",
+        "passwordSetRequired": false
+      },
+      "token": "sess_molfgphy_yy67auc8",
+      "createdAt": "2026-04-30T11:55:49.654Z",
+      "updatedAt": "2026-04-30T11:56:24.700Z"
+    },
+    {
+      "id": "sess_molfgipj_3qsoup5k",
+      "token": "sess_molfgipj_3qsoup5k",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:55:40.856Z",
+      "updatedAt": "2026-04-30T11:55:40.856Z"
+    },
+    {
+      "id": "sess_molffrsb_nolavrno",
+      "token": "sess_molffrsb_nolavrno",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:55:05.963Z",
+      "updatedAt": "2026-04-30T11:55:05.963Z"
+    },
+    {
+      "id": "sess_molff67n_fk6drjyd",
+      "token": "sess_molff67n_fk6drjyd",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:54:38.004Z",
+      "updatedAt": "2026-04-30T11:54:38.004Z"
+    },
+    {
+      "id": "sess_molfevqd_agb32ipk",
+      "token": "sess_molfevqd_agb32ipk",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:54:24.421Z",
+      "updatedAt": "2026-04-30T11:54:24.421Z"
+    },
+    {
+      "id": "sess_molfevjf_tbu9rids",
+      "token": "sess_molfevjf_tbu9rids",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:54:24.171Z",
+      "updatedAt": "2026-04-30T11:54:24.171Z"
+    },
+    {
+      "id": "sess_molferzm_93k3qys9",
+      "token": "sess_molferzm_93k3qys9",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:54:19.570Z",
+      "updatedAt": "2026-04-30T11:54:19.570Z"
+    },
+    {
+      "id": "sess_molfdjej_lsd1bmyo",
+      "token": "sess_molfdjej_lsd1bmyo",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:53:21.787Z",
+      "updatedAt": "2026-04-30T11:53:21.787Z"
+    },
+    {
+      "id": "sess_molfcg7d_z17aqim8",
+      "token": "sess_molfcg7d_z17aqim8",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:52:30.985Z",
+      "updatedAt": "2026-04-30T11:52:30.985Z"
+    },
+    {
+      "id": "sess_molfb8nh_p16sl45r",
+      "token": "sess_molfb8nh_p16sl45r",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:51:34.541Z",
+      "updatedAt": "2026-04-30T11:51:34.541Z"
+    },
+    {
+      "id": "sess_molfax8o_wyic9kv9",
+      "token": "sess_molfax8o_wyic9kv9",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:51:19.752Z",
+      "updatedAt": "2026-04-30T11:51:19.752Z"
+    },
+    {
+      "id": "sess_molfae2w_dtnes3eh",
+      "token": "sess_molfae2w_dtnes3eh",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:50:54.920Z",
+      "updatedAt": "2026-04-30T11:50:54.920Z"
+    },
+    {
+      "id": "sess_molf8smt_oa75gsne",
+      "token": "sess_molf8smt_oa75gsne",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:49:40.469Z",
+      "updatedAt": "2026-04-30T11:49:40.469Z"
+    },
+    {
+      "id": "sess_molf76tu_c8qx9v5a",
+      "token": "sess_molf76tu_c8qx9v5a",
+      "user": {
+        "id": "HBI-ADM-TC5U0S",
+        "name": "Front Desk Force 695451",
+        "role": "Front Desk",
+        "email": "frontdesk.force.695451@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Desk",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:48:25.554Z",
+      "updatedAt": "2026-04-30T11:48:25.554Z"
+    },
+    {
+      "id": "sess_molf6z0c_8ouoepxg",
+      "token": "sess_molf6z0c_8ouoepxg",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:48:15.420Z",
+      "updatedAt": "2026-04-30T11:48:15.420Z"
+    },
+    {
+      "id": "sess_molf51w8_gd3kho3t",
+      "token": "sess_molf51w8_gd3kho3t",
+      "user": {
+        "id": "HBI-ADM-53AQFM",
+        "name": "HR Verify 596730",
+        "role": "HR Manager",
+        "email": "hr.verify.596730@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Human Resources",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:46:45.848Z",
+      "updatedAt": "2026-04-30T11:46:45.848Z"
+    },
+    {
+      "id": "sess_molf4utt_cq7cbuk7",
+      "token": "sess_molf4utt_cq7cbuk7",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:46:36.689Z",
+      "updatedAt": "2026-04-30T11:46:36.689Z"
+    },
+    {
+      "id": "sess_molf3n7i_0qmed0p9",
+      "token": "sess_molf3n7i_0qmed0p9",
+      "user": {
+        "id": "HBI-ADM-MJC27P",
+        "name": "Nurse 693234",
+        "role": "Nurse",
+        "email": "nurse.693234@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Nursing",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:45:40.158Z",
+      "updatedAt": "2026-04-30T11:45:40.158Z"
+    },
+    {
+      "id": "sess_molf3fmn_jrhnmo3e",
+      "token": "sess_molf3fmn_jrhnmo3e",
+      "user": {
+        "id": "HBI-ADM-IVKQ71",
+        "name": "Doctor 773981",
+        "role": "Doctor",
+        "email": "doctor.773981@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Medical",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:45:30.335Z",
+      "updatedAt": "2026-04-30T11:45:30.335Z"
+    },
+    {
+      "id": "sess_molf38j3_bp1hu7cn",
+      "token": "sess_molf38j3_bp1hu7cn",
+      "user": {
+        "id": "HBI-ADM-KZRPLY",
+        "name": "HR Manager 921066",
+        "role": "HR Manager",
+        "email": "hr.manager.921066@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "HR",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:45:21.135Z",
+      "updatedAt": "2026-04-30T11:45:21.135Z"
+    },
+    {
+      "id": "sess_molf31yo_sl9m7b1j",
+      "token": "sess_molf31yo_sl9m7b1j",
+      "user": {
+        "id": "HBI-ADM-RLVDK9",
+        "name": "Pharmacist 951096",
+        "role": "Pharmacist",
+        "email": "pharmacist.951096@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Pharmacy",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:45:12.624Z",
+      "updatedAt": "2026-04-30T11:45:12.624Z"
+    },
+    {
+      "id": "sess_molf2vbz_7bftcm9m",
+      "token": "sess_molf2vbz_7bftcm9m",
+      "user": {
+        "id": "HBI-ADM-NO7P8O",
+        "name": "Lab Technician 818590",
+        "role": "Lab Technician",
+        "email": "lab.technician.818590@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:45:04.031Z",
+      "updatedAt": "2026-04-30T11:45:04.031Z"
+    },
+    {
+      "id": "sess_molf2qt4_59smcshe",
+      "token": "sess_molf2qt4_59smcshe",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:44:58.168Z",
+      "updatedAt": "2026-04-30T11:44:58.168Z"
+    },
+    {
+      "id": "sess_molf21ux_91hw7z82",
+      "token": "sess_molf21ux_91hw7z82",
+      "user": {
+        "id": "HBI-ADM-7KN7MZ",
+        "name": "Front Desk 456997",
+        "role": "Front Desk",
+        "email": "fd.flow.456997@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Desk",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:44:25.833Z",
+      "updatedAt": "2026-04-30T11:44:25.833Z"
+    },
+    {
+      "id": "sess_molf1v14_yd3r95mi",
+      "token": "sess_molf1v14_yd3r95mi",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:44:16.984Z",
+      "updatedAt": "2026-04-30T11:44:16.984Z"
+    },
+    {
+      "id": "sess_molf1a8z_7wk3b77r",
+      "token": "sess_molf1a8z_7wk3b77r",
+      "user": {
+        "id": "HBI-ADM-TZCD9K",
+        "name": "Lab Flow 419544",
+        "role": "Lab Technician",
+        "email": "lab.flow.419544@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:43:50.051Z",
+      "updatedAt": "2026-04-30T11:43:50.051Z"
+    },
+    {
+      "id": "sess_molf124j_nv3ju9an",
+      "token": "sess_molf124j_nv3ju9an",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:43:39.523Z",
+      "updatedAt": "2026-04-30T11:43:39.523Z"
+    },
+    {
+      "id": "sess_moleu057_rgif9hlt",
+      "token": "sess_moleu057_rgif9hlt",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:38:10.363Z",
+      "updatedAt": "2026-04-30T11:38:10.363Z"
+    },
+    {
+      "id": "sess_moleta1t_lx46a5zq",
+      "token": "sess_moleta1t_lx46a5zq",
+      "user": {
+        "id": "HBI-ADM-M8YXV6",
+        "name": "Doctor 010378",
+        "role": "Doctor",
+        "email": "doctor.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "General Medicine",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:36.545Z",
+      "updatedAt": "2026-04-30T11:37:36.545Z"
+    },
+    {
+      "id": "sess_molet3u2_3ejprw6e",
+      "token": "sess_molet3u2_3ejprw6e",
+      "user": {
+        "id": "HBI-ADM-LBVHU5",
+        "name": "Pharmacist 010378",
+        "role": "Pharmacist",
+        "email": "pharmacy.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Pharmacy",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:28.490Z",
+      "updatedAt": "2026-04-30T11:37:28.490Z"
+    },
+    {
+      "id": "sess_molesvs7_37flh4lo",
+      "token": "sess_molesvs7_37flh4lo",
+      "user": {
+        "id": "HBI-ADM-JINCCT",
+        "name": "Lab Technician 010378",
+        "role": "Lab Technician",
+        "email": "lab.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:18.055Z",
+      "updatedAt": "2026-04-30T11:37:18.055Z"
+    },
+    {
+      "id": "sess_molestaq_433s0op6",
+      "token": "sess_molestaq_433s0op6",
+      "user": {
+        "id": "HBI-ADM-2ASO03",
+        "name": "HR Manager 010378",
+        "role": "HR Manager",
+        "email": "hr.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Human Resources",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:14.834Z",
+      "updatedAt": "2026-04-30T11:37:14.834Z"
+    },
+    {
+      "id": "sess_molespra_t24t8n0q",
+      "token": "sess_molespra_t24t8n0q",
+      "user": {
+        "id": "HBI-ADM-AXCRZR",
+        "name": "Front Desk 010378",
+        "role": "Front Desk",
+        "email": "frontdesk.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Office",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:10.246Z",
+      "updatedAt": "2026-04-30T11:37:10.246Z"
+    },
+    {
+      "id": "sess_moleskap_wpv9wpav",
+      "token": "sess_moleskap_wpv9wpav",
+      "user": {
+        "id": "HBI-ADM-I6008V",
+        "name": "Nurse 010378",
+        "role": "Nurse",
+        "email": "nurse.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Nursing Services",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:03.169Z",
+      "updatedAt": "2026-04-30T11:37:03.169Z"
+    },
+    {
+      "id": "sess_molesk6j_pni68wfo",
+      "token": "sess_molesk6j_pni68wfo",
+      "user": {
+        "id": "HBI-ADM-M8YXV6",
+        "name": "Doctor 010378",
+        "role": "Doctor",
+        "email": "doctor.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "General Medicine",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:03.019Z",
+      "updatedAt": "2026-04-30T11:37:03.019Z"
+    },
+    {
+      "id": "sess_molesk23_ndy1vleq",
+      "token": "sess_molesk23_ndy1vleq",
+      "user": {
+        "id": "HBI-ADM-LBVHU5",
+        "name": "Pharmacist 010378",
+        "role": "Pharmacist",
+        "email": "pharmacy.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Pharmacy",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:02.859Z",
+      "updatedAt": "2026-04-30T11:37:02.859Z"
+    },
+    {
+      "id": "sess_molesjy0_dn2kor3x",
+      "token": "sess_molesjy0_dn2kor3x",
+      "user": {
+        "id": "HBI-ADM-JINCCT",
+        "name": "Lab Technician 010378",
+        "role": "Lab Technician",
+        "email": "lab.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:02.712Z",
+      "updatedAt": "2026-04-30T11:37:02.712Z"
+    },
+    {
+      "id": "sess_molesjts_s78mofc0",
+      "token": "sess_molesjts_s78mofc0",
+      "user": {
+        "id": "HBI-ADM-2ASO03",
+        "name": "HR Manager 010378",
+        "role": "HR Manager",
+        "email": "hr.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Human Resources",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:02.560Z",
+      "updatedAt": "2026-04-30T11:37:02.560Z"
+    },
+    {
+      "id": "sess_molesjqh_0251v5ov",
+      "token": "sess_molesjqh_0251v5ov",
+      "user": {
+        "id": "HBI-ADM-AXCRZR",
+        "name": "Front Desk 010378",
+        "role": "Front Desk",
+        "email": "frontdesk.010378@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Office",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:37:02.441Z",
+      "updatedAt": "2026-04-30T11:37:02.441Z"
+    },
+    {
+      "id": "sess_molesalz_btz5fkr6",
+      "token": "sess_molesalz_btz5fkr6",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:36:50.615Z",
+      "updatedAt": "2026-04-30T11:36:50.615Z"
+    },
+    {
+      "id": "sess_molerf94_jfxrmhdt",
+      "token": "sess_molerf94_jfxrmhdt",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:36:09.976Z",
+      "updatedAt": "2026-04-30T11:36:09.976Z"
+    },
+    {
+      "id": "sess_moleqenu_qu231a9k",
+      "token": "sess_moleqenu_qu231a9k",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:35:22.554Z",
+      "updatedAt": "2026-04-30T11:35:22.554Z"
+    },
+    {
+      "id": "sess_moleohs0_ofrhq2ou",
+      "token": "sess_moleohs0_ofrhq2ou",
+      "user": {
+        "id": "HBI-ADM-4WJ5OU",
+        "name": "Nurse 796120",
+        "role": "Nurse",
+        "email": "nurse.796120@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Nursing Services",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:33:53.280Z",
+      "updatedAt": "2026-04-30T11:33:53.280Z"
+    },
+    {
+      "id": "sess_moleob9f_70gsn2he",
+      "token": "sess_moleob9f_70gsn2he",
+      "user": {
+        "id": "HBI-ADM-X46ZCN",
+        "name": "Doctor 796120",
+        "role": "Doctor",
+        "email": "doctor.796120@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "General Medicine",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:33:44.835Z",
+      "updatedAt": "2026-04-30T11:33:44.835Z"
+    },
+    {
+      "id": "sess_moleo5fj_alk6l3qf",
+      "token": "sess_moleo5fj_alk6l3qf",
+      "user": {
+        "id": "HBI-ADM-7DFQAX",
+        "name": "Lab Technician 796120",
+        "role": "Lab Technician",
+        "email": "lab.796120@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Laboratory",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:33:37.279Z",
+      "updatedAt": "2026-04-30T11:33:37.279Z"
+    },
+    {
+      "id": "sess_moleo38p_28zp3p8v",
+      "token": "sess_moleo38p_28zp3p8v",
+      "user": {
+        "id": "HBI-ADM-797XRR",
+        "name": "HR Manager 796120",
+        "role": "HR Manager",
+        "email": "hr.796120@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Human Resources",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:33:34.442Z",
+      "updatedAt": "2026-04-30T11:33:34.442Z"
+    },
+    {
+      "id": "sess_molenztq_nwt0yvtb",
+      "token": "sess_molenztq_nwt0yvtb",
+      "user": {
+        "id": "HBI-ADM-7WU824",
+        "name": "Front Desk 796120",
+        "role": "Front Desk",
+        "email": "frontdesk.796120@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Front Office",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T11:33:30.014Z",
+      "updatedAt": "2026-04-30T11:33:30.014Z"
+    },
+    {
+      "id": "sess_molenqv3_g6s30ygk",
+      "token": "sess_molenqv3_g6s30ygk",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:33:18.399Z",
+      "updatedAt": "2026-04-30T11:33:18.399Z"
+    },
+    {
+      "id": "sess_moleg96m_9igp2c98",
+      "token": "sess_moleg96m_9igp2c98",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:27:28.894Z",
+      "updatedAt": "2026-04-30T11:27:28.894Z"
+    },
+    {
+      "id": "sess_moleelk7_tgq0msbq",
+      "token": "sess_moleelk7_tgq0msbq",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:26:11.623Z",
+      "updatedAt": "2026-04-30T11:26:11.623Z"
+    },
+    {
+      "id": "sess_molee378_6akqo0yq",
+      "token": "sess_molee378_6akqo0yq",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:25:47.828Z",
+      "updatedAt": "2026-04-30T11:25:47.828Z"
+    },
+    {
+      "id": "sess_moledlqv_yc2wh1aj",
+      "token": "sess_moledlqv_yc2wh1aj",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:25:25.207Z",
+      "updatedAt": "2026-04-30T11:25:25.207Z"
+    },
+    {
+      "id": "sess_moled7la_n37rrr5n",
+      "token": "sess_moled7la_n37rrr5n",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:25:06.862Z",
+      "updatedAt": "2026-04-30T11:25:06.862Z"
+    },
+    {
+      "id": "sess_molecv8z_4akv4tso",
+      "token": "sess_molecv8z_4akv4tso",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:24:50.867Z",
+      "updatedAt": "2026-04-30T11:24:50.867Z"
+    },
+    {
+      "id": "sess_molechya_gk3ql3xz",
+      "token": "sess_molechya_gk3ql3xz",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:24:33.634Z",
+      "updatedAt": "2026-04-30T11:24:33.634Z"
+    },
+    {
+      "id": "sess_molec0nh_o5auvwjo",
+      "token": "sess_molec0nh_o5auvwjo",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:24:11.213Z",
+      "updatedAt": "2026-04-30T11:24:11.213Z"
+    },
+    {
+      "id": "sess_molebi0n_rcgafkq7",
+      "token": "sess_molebi0n_rcgafkq7",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T11:23:47.063Z",
+      "updatedAt": "2026-04-30T11:23:47.063Z"
+    },
+    {
+      "id": "sess_molbyuwj_gzqvhba6",
+      "token": "sess_molbyuwj_gzqvhba6",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:17:58.003Z",
+      "updatedAt": "2026-04-30T10:17:58.003Z"
+    },
+    {
+      "id": "sess_molbyhkp_a9lcyfwb",
+      "token": "sess_molbyhkp_a9lcyfwb",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:17:40.729Z",
+      "updatedAt": "2026-04-30T10:17:40.729Z"
+    },
+    {
+      "id": "sess_molbxczt_4byrqigm",
+      "token": "sess_molbxczt_4byrqigm",
+      "user": {
+        "id": "HBI-ADM-SZN4Z7",
+        "name": "QA User 104939",
+        "role": "Admin",
+        "email": "qa.user.104939@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-30",
+        "tenantId": "TNT-DEFAULT",
+        "username": "",
+        "department": "Administration",
+        "passwordSetRequired": true
+      },
+      "createdAt": "2026-04-30T10:16:48.137Z",
+      "updatedAt": "2026-04-30T10:16:48.137Z"
+    },
+    {
+      "id": "sess_molbwvz6_bjtrqtvp",
+      "token": "sess_molbwvz6_bjtrqtvp",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:16:26.082Z",
+      "updatedAt": "2026-04-30T10:16:26.082Z"
+    },
+    {
+      "id": "sess_molbwpsm_o9r1t2fh",
+      "token": "sess_molbwpsm_o9r1t2fh",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:16:18.070Z",
+      "updatedAt": "2026-04-30T10:16:18.070Z"
+    },
+    {
+      "id": "sess_molbwg2v_pivckvp6",
+      "token": "sess_molbwg2v_pivckvp6",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:16:05.479Z",
+      "updatedAt": "2026-04-30T10:16:05.479Z"
+    },
+    {
+      "id": "sess_molbvski_z06fvvsc",
+      "token": "sess_molbvski_z06fvvsc",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:15:35.010Z",
+      "updatedAt": "2026-04-30T10:15:35.010Z"
+    },
+    {
+      "id": "sess_molbv71t_k70rupeo",
+      "token": "sess_molbv71t_k70rupeo",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:15:07.121Z",
+      "updatedAt": "2026-04-30T10:15:07.121Z"
+    },
+    {
+      "id": "sess_molbtyfd_9b5bz2em",
+      "token": "sess_molbtyfd_9b5bz2em",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:14:09.289Z",
+      "updatedAt": "2026-04-30T10:14:09.289Z"
+    },
+    {
+      "id": "sess_molbts6d_z135p57q",
+      "token": "sess_molbts6d_z135p57q",
+      "user": {
+        "id": "SR-ADMIN-001",
+        "name": "System Administrator",
+        "role": "Super Admin",
+        "email": "admin@hitas.app",
+        "avatar": "",
+        "status": "active",
+        "joinDate": "2026-04-29",
+        "tenantId": "TNT-DEFAULT"
+      },
+      "createdAt": "2026-04-30T10:14:01.189Z",
+      "updatedAt": "2026-04-30T10:14:01.189Z"
+    },
+    {
+      "id": "sess_molbp5gy_e71vao06",
+      "token": "sess_molbp5gy_e71vao06",
+      "user": {
+        "id": "APP-SUPER-001",
+        "name": "App Super Admin",
+        "email": "app.super@hitas.app",
+        "role": "App Super Admin",
+        "status": "active",
+        "joinDate": "2026-04-19",
+        "isPlatformAdmin": true
+      },
+      "createdAt": "2026-04-30T10:10:25.138Z",
+      "updatedAt": "2026-04-30T10:10:25.138Z"
+    },
     {
       "id": "sess_molb10a8_jwfcavll",
       "token": "sess_molb10a8_jwfcavll",
@@ -29,48 +1754,6 @@
       },
       "createdAt": "2026-04-30T09:51:38.673Z",
       "updatedAt": "2026-04-30T09:51:38.673Z"
-    },
-    {
-      "id": "sess_mokaoj2e_1x6v2dwm",
-      "token": "sess_mokaoj2e_1x6v2dwm",
-      "user": {
-        "id": "RET920-ADM-QVYHX8",
-        "name": "Retest Tenant Admin",
-        "role": "Super Admin",
-        "email": "retest.ret920@tenant.test",
-        "status": "active",
-        "joinDate": "2026-04-29",
-        "username": "",
-        "createdAt": "2026-04-29T16:52:52.510Z",
-        "updatedAt": "2026-04-29T16:52:52.510Z",
-        "tenantId": "RET920-TNT-YF10NR",
-        "tenantName": "Retest Sync RET920",
-        "tenantCode": "RET920",
-        "tenantStatus": "active"
-      },
-      "createdAt": "2026-04-29T16:54:10.310Z",
-      "updatedAt": "2026-04-29T16:54:10.310Z"
-    },
-    {
-      "id": "sess_mokamvqe_bix6jqei",
-      "token": "sess_mokamvqe_bix6jqei",
-      "user": {
-        "id": "RET920-ADM-QVYHX8",
-        "name": "Retest Tenant Admin",
-        "role": "Super Admin",
-        "email": "retest.ret920@tenant.test",
-        "status": "active",
-        "joinDate": "2026-04-29",
-        "username": "",
-        "createdAt": "2026-04-29T16:52:52.510Z",
-        "updatedAt": "2026-04-29T16:52:52.510Z",
-        "tenantId": "RET920-TNT-YF10NR",
-        "tenantName": "Retest Sync RET920",
-        "tenantCode": "RET920",
-        "tenantStatus": "active"
-      },
-      "createdAt": "2026-04-29T16:52:53.414Z",
-      "updatedAt": "2026-04-29T16:52:53.414Z"
     },
     {
       "id": "sess_mokamtos_1zaefd9i",
@@ -232,27 +1915,6 @@
       "updatedAt": "2026-04-29T16:42:43.669Z"
     },
     {
-      "id": "sess_moka5too_aw29seoz",
-      "token": "sess_moka5too_aw29seoz",
-      "user": {
-        "id": "KM-ADM-DIH3VC",
-        "name": "Kandhala srikanth",
-        "role": "Super Admin",
-        "email": "kandhalasrikanth059@gmail.com",
-        "status": "active",
-        "joinDate": "2026-04-29",
-        "username": "",
-        "createdAt": "2026-04-29T12:04:56.340Z",
-        "updatedAt": "2026-04-29T12:04:56.340Z",
-        "tenantId": "KM-TNT-P2SDT9",
-        "tenantName": "KMCE",
-        "tenantCode": "KM",
-        "tenantStatus": "active"
-      },
-      "createdAt": "2026-04-29T16:39:37.609Z",
-      "updatedAt": "2026-04-29T16:39:37.609Z"
-    },
-    {
       "id": "sess_mojunt3d_9zbznbfs",
       "token": "sess_mojunt3d_9zbznbfs",
       "user": {
@@ -396,6 +2058,127 @@
         "gradientSyncWithBrand": false,
         "contact": "09441267440"
       }
+    },
+    "TNT-DEFAULT": {
+      "patientDocuments": {
+        "HBI-PAT-34XUTG": [
+          {
+            "id": "HBI-PDOC-3M2NEV",
+            "name": "visit-note.txt",
+            "category": "other",
+            "sizeLabel": "11 B",
+            "mimeType": "text/plain",
+            "uploadedOn": "2026-04-30T11:33:27.282Z",
+            "contentPath": "files/TNT-DEFAULT/patient-documents/HBI-PDOC-3M2NEV.txt"
+          }
+        ],
+        "HBI-PAT-XYADUW": [
+          {
+            "id": "HBI-PDOC-S82LX5",
+            "name": "visit-note.txt",
+            "category": "other",
+            "sizeLabel": "11 B",
+            "mimeType": "text/plain",
+            "uploadedOn": "2026-04-30T11:37:02.264Z",
+            "contentPath": "files/TNT-DEFAULT/patient-documents/HBI-PDOC-S82LX5.txt"
+          }
+        ]
+      }
+    },
+    "KAB-TNT-AGPWO7": {
+      "hospitalConfig": {
+        "name": "kandal",
+        "hospitalCode": "KAB",
+        "subtitle": "Test Mode",
+        "address": "Test Address",
+        "phone": "0987654321",
+        "email": "kandalasridhar33@gmail.com",
+        "gstin": "123456789",
+        "logo": "12345678",
+        "primaryColor": "#10B981",
+        "accentColor": "#3B82F6",
+        "gradientStartColor": "#10B981",
+        "gradientEndColor": "#3B82F6",
+        "gradientUseSecondColor": true,
+        "gradientSyncWithBrand": false,
+        "contact": "0987654321"
+      }
+    },
+    "KBH023-TNT-30ROZZ": {
+      "hospitalConfig": {
+        "name": "Kabul Hospital",
+        "hospitalCode": "KBH023",
+        "subtitle": "Test Mode",
+        "address": "Test Address",
+        "phone": "0",
+        "email": "kabulhospital023@gmail.com",
+        "gstin": "TEST",
+        "logo": null,
+        "primaryColor": "#10B981",
+        "accentColor": "#3B82F6",
+        "gradientStartColor": "#10B981",
+        "gradientEndColor": "#3B82F6",
+        "gradientUseSecondColor": true,
+        "gradientSyncWithBrand": false,
+        "contact": "Test Contact"
+      }
+    },
+    "KH-TNT-Q46BAN": {
+      "hospitalConfig": {
+        "name": "Kabul Hospital",
+        "hospitalCode": "KH",
+        "subtitle": "Test Mode",
+        "address": "Test Address",
+        "phone": "9441531800",
+        "email": "kabulhospital023@gmail.com",
+        "gstin": "X",
+        "logo": null,
+        "primaryColor": "#10B981",
+        "accentColor": "#3B82F6",
+        "gradientStartColor": "#10B981",
+        "gradientEndColor": "#3B82F6",
+        "gradientUseSecondColor": true,
+        "gradientSyncWithBrand": false,
+        "contact": "9441531800"
+      }
+    },
+    "HRAMOK0Q6TEHR-TNT-95V794": {
+      "hospitalConfig": {
+        "name": "HR Alpha",
+        "hospitalCode": "HRAMOK0Q6TEHR",
+        "subtitle": "Test Mode",
+        "address": "Test Address",
+        "phone": "0",
+        "email": "test@test.com",
+        "gstin": "TEST",
+        "logo": null,
+        "primaryColor": "#10B981",
+        "accentColor": "#3B82F6",
+        "gradientStartColor": "#10B981",
+        "gradientEndColor": "#3B82F6",
+        "gradientUseSecondColor": true,
+        "gradientSyncWithBrand": false,
+        "contact": "Test Contact"
+      }
+    },
+    "ALMOJX78HS-TNT-W8695X": {
+      "hospitalConfig": {
+        "name": "Alpha Hospital",
+        "hospitalCode": "ALMOJX78HS",
+        "subtitle": "Test Mode",
+        "address": "Test Address",
+        "phone": "0",
+        "email": "test@test.com",
+        "gstin": "TEST",
+        "logo": null,
+        "primaryColor": "#10B981",
+        "accentColor": "#3B82F6",
+        "gradientStartColor": "#10B981",
+        "gradientEndColor": "#3B82F6",
+        "gradientUseSecondColor": true,
+        "gradientSyncWithBrand": false,
+        "contact": "Test Contact"
+      }
     }
   },
   "subscription": {
@@ -411,56 +2194,6 @@
   },
   "platformTenants": [
     {
-      "id": "SRIDHAR-TNT-GY3X40",
-      "name": "kandala",
-      "code": "SRIDHAR",
-      "contactName": "Kandhala srikanth",
-      "contactPhone": "09441267440",
-      "contactEmail": "kandhalasrikanth059@gmail.com",
-      "gstin": "97Y98",
-      "logo": "ity87",
-      "status": "active",
-      "seatLimit": 4,
-      "modules": {
-        "hospital": true,
-        "dashboard": true,
-        "patients": true,
-        "appointments": true,
-        "billing": true,
-        "pharmacy": true,
-        "labs": true,
-        "services": true,
-        "beds": true,
-        "surgeries": true,
-        "hr": true,
-        "assets": true,
-        "settings": true,
-        "reports": true
-      },
-      "adminUsers": [
-        {
-          "id": "SRIDHAR-ADM-6O8TUH",
-          "name": "Dr.Srikanth kandhala",
-          "username": "",
-          "email": "kandhalasrikanth059@gmail.com",
-          "role": "Super Admin",
-          "status": "active",
-          "joinDate": "2026-04-30",
-          "createdAt": "2026-04-30T08:30:13.095Z",
-          "passwordHash": "scrypt$959d7b8735a6c212607feaf0e95225ce$6e179ab49591ac7abe2246546ff87365fefab2912792fbcdb56a9fd94c0b4fcd60f03b019f5d38d158fb36f876672a86c2bbd5f391333d62ab63c9a3dc6322a1",
-          "updatedAt": "2026-04-30T08:30:13.095Z"
-        }
-      ],
-      "usage": {
-        "users": 1,
-        "patients": 0,
-        "invoices": 0,
-        "storageMb": 0
-      },
-      "createdAt": "2026-04-30T08:30:12.138Z",
-      "updatedAt": "2026-04-30T08:30:13.182Z"
-    },
-    {
       "id": "RET920-TNT-YF10NR",
       "name": "Retest Sync RET920",
       "code": "RET920",
@@ -469,7 +2202,7 @@
       "contactEmail": "",
       "gstin": "",
       "logo": "",
-      "status": "active",
+      "status": "deleted",
       "seatLimit": 5,
       "modules": {
         "hospital": true,
@@ -491,24 +2224,313 @@
         {
           "id": "RET920-ADM-QVYHX8",
           "name": "Retest Tenant Admin",
-          "username": "",
-          "email": "retest.ret920@tenant.test",
           "role": "Super Admin",
-          "status": "active",
+          "email": "retest.ret920@tenant.test",
+          "status": "archived",
           "joinDate": "2026-04-29",
+          "username": "",
           "createdAt": "2026-04-29T16:52:52.510Z",
-          "passwordHash": "scrypt$acf707d2b22960af779e4c077b551d0d$256b4add6cae0eee2c9eda44f29be6d7b0b7e9c484e44e4a5eb3ca331cc8435d0a2f2af1ba05fccc0d6affbef1069c9d6cd5579016dddb57da6430070064f8cf",
-          "updatedAt": "2026-04-29T16:52:52.510Z"
+          "updatedAt": "2026-05-01T12:02:59.033Z",
+          "passwordHash": "scrypt$acf707d2b22960af779e4c077b551d0d$256b4add6cae0eee2c9eda44f29be6d7b0b7e9c484e44e4a5eb3ca331cc8435d0a2f2af1ba05fccc0d6affbef1069c9d6cd5579016dddb57da6430070064f8cf"
         }
       ],
       "usage": {
-        "users": 1,
+        "users": 0,
         "patients": 0,
         "invoices": 0,
         "storageMb": 0
       },
       "createdAt": "2026-04-29T16:52:51.842Z",
-      "updatedAt": "2026-04-29T16:52:52.584Z"
+      "updatedAt": "2026-05-01T12:02:59.033Z"
+    },
+    {
+      "id": "SRIDHAR-TNT-GY3X40",
+      "name": "kandala",
+      "code": "SRIDHAR",
+      "contactName": "Kandhala srikanth",
+      "contactPhone": "09441267440",
+      "contactEmail": "kandhalasrikanth059@gmail.com",
+      "gstin": "97Y98",
+      "logo": "ity87",
+      "status": "deleted",
+      "seatLimit": 4,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [
+        {
+          "id": "SRIDHAR-ADM-6O8TUH",
+          "name": "Dr.Srikanth kandhala",
+          "role": "Super Admin",
+          "email": "kandhalasrikanth059@gmail.com",
+          "status": "archived",
+          "joinDate": "2026-04-30",
+          "username": "",
+          "createdAt": "2026-04-30T08:30:13.095Z",
+          "updatedAt": "2026-05-01T12:02:47.960Z",
+          "passwordHash": "scrypt$959d7b8735a6c212607feaf0e95225ce$6e179ab49591ac7abe2246546ff87365fefab2912792fbcdb56a9fd94c0b4fcd60f03b019f5d38d158fb36f876672a86c2bbd5f391333d62ab63c9a3dc6322a1"
+        }
+      ],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-30T08:30:12.138Z",
+      "updatedAt": "2026-05-01T12:02:47.960Z"
+    },
+    {
+      "id": "KAB-TNT-AGPWO7",
+      "name": "kandal",
+      "code": "KAB",
+      "contactName": "kabul",
+      "contactPhone": "0987654321",
+      "contactEmail": "kandalasridhar33@gmail.com",
+      "gstin": "123456789",
+      "logo": "12345678",
+      "status": "deleted",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [
+        {
+          "id": "KAB-ADM-PO6QOA",
+          "name": "hitas bi",
+          "role": "Super Admin",
+          "email": "hitasbira@gmail.com",
+          "status": "archived",
+          "joinDate": "2026-05-01",
+          "username": "",
+          "createdAt": "2026-05-01T05:45:21.992Z",
+          "updatedAt": "2026-05-01T12:00:48.985Z",
+          "passwordHash": "scrypt$c4c0c6e707781c660f9495cb6a732197$6688541bc9850b7ede4f5dc0c6abe5abf23b7a3ad6510e8bc59afccc9e5137f35e175a0432fbad721240bd67b432f9077f3ba5b71b495a9212805b22c350e694"
+        }
+      ],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-05-01T05:45:20.650Z",
+      "updatedAt": "2026-05-01T12:00:48.985Z"
+    },
+    {
+      "id": "KH-TNT-Q46BAN",
+      "name": "Kabul Hospital",
+      "code": "KH",
+      "contactName": "Dr suresh",
+      "contactPhone": "9441531800",
+      "contactEmail": "kabulhospital023@gmail.com",
+      "gstin": "X",
+      "logo": "",
+      "status": "deleted",
+      "seatLimit": 4,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-05-01T11:50:51.999Z",
+      "updatedAt": "2026-05-01T12:00:40.935Z"
+    },
+    {
+      "id": "KBH023-TNT-30ROZZ",
+      "name": "Kabul Hospital",
+      "code": "KBH023",
+      "contactName": "Dr Suresh Kumar",
+      "contactPhone": "",
+      "contactEmail": "kabulhospital023@gmail.com",
+      "gstin": "",
+      "logo": "",
+      "status": "deleted",
+      "seatLimit": 6,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [
+        {
+          "id": "KBH023-ADM-HS8PHV",
+          "name": "Dr Suresh Kumar",
+          "role": "Super Admin",
+          "email": "kabulhospital023@gmail.com",
+          "status": "archived",
+          "joinDate": "2026-05-01",
+          "username": "drsuresh.kbh023",
+          "createdAt": "2026-05-01T11:37:15.694Z",
+          "updatedAt": "2026-05-01T12:00:24.732Z",
+          "lockedUntil": "",
+          "passwordHash": "scrypt$c7f8b6ef18b93b9510493ac327df2ee4$2581ddf0ca6bea170e7e4efd9c5573ea9838751ed962574041bdd0ef995ace817e4a666bd018c42140b01e551d05c5ae24820db4cccb965d1ffe3b0242ea1652",
+          "failedLoginAttempts": 2
+        }
+      ],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-05-01T11:37:12.299Z",
+      "updatedAt": "2026-05-01T12:00:24.732Z"
+    },
+    {
+      "id": "ALMOJX78HS-TNT-W8695X",
+      "name": "Alpha Hospital",
+      "code": "ALMOJX78HS",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "deleted",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [
+        {
+          "id": "ALMOJX78HS-ADM-9YF6XJ",
+          "name": "Alpha Hospital Admin",
+          "role": "Super Admin",
+          "email": "almojx78hs@tenant.test",
+          "status": "archived",
+          "joinDate": "2026-04-29",
+          "username": "",
+          "createdAt": "2026-04-29T10:36:49.961Z",
+          "updatedAt": "2026-05-01T12:00:04.468Z",
+          "passwordHash": "scrypt$73e56da2d6732d4d794d55a9863e48d0$b4487c7ca5fed5db7eecb14b18c8a1dd7741fe1236cd86591348dd9e19758c523d02eedb1ac03d13821d30346be29c293ca5a211cd0d9b65b88352374c1aa618"
+        }
+      ],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-29T10:36:49.238Z",
+      "updatedAt": "2026-05-01T12:00:04.468Z"
+    },
+    {
+      "id": "HRAMOK0Q6TEHR-TNT-95V794",
+      "name": "HR Alpha",
+      "code": "HRAMOK0Q6TEHR",
+      "contactName": "",
+      "contactPhone": "",
+      "contactEmail": "",
+      "gstin": "",
+      "logo": "",
+      "status": "deleted",
+      "seatLimit": 5,
+      "modules": {
+        "hospital": true,
+        "dashboard": true,
+        "patients": true,
+        "appointments": true,
+        "billing": true,
+        "pharmacy": true,
+        "labs": true,
+        "services": true,
+        "beds": true,
+        "surgeries": true,
+        "hr": true,
+        "assets": true,
+        "settings": true,
+        "reports": true
+      },
+      "adminUsers": [
+        {
+          "id": "HRAMOK0Q6TEHR-ADM-7GZ96A",
+          "name": "HR Alpha Admin",
+          "role": "Super Admin",
+          "email": "hramok0q6tehr@tenant.test",
+          "status": "archived",
+          "joinDate": "2026-04-29",
+          "username": "",
+          "createdAt": "2026-04-29T12:15:32.872Z",
+          "updatedAt": "2026-05-01T11:54:19.342Z",
+          "passwordHash": "scrypt$0debd2c26c9294628ece835ef5ac048b$73974b90f20a10c8eccc3166f75c0c0c03d8f36068d8d416841ba7a60e0f1f81005c173320c37783386e0dfce62e379748257224e08d83cb0198ae39458a9dd5"
+        }
+      ],
+      "usage": {
+        "users": 0,
+        "patients": 0,
+        "invoices": 0,
+        "storageMb": 0
+      },
+      "createdAt": "2026-04-29T12:15:32.247Z",
+      "updatedAt": "2026-05-01T11:54:19.342Z"
     },
     {
       "id": "DBG583-TNT-CIQQFD",
@@ -987,12 +3009,12 @@
           "name": "HR Beta Admin",
           "username": "",
           "email": "hrbmojunt0vhr@tenant.test",
-          "password": "hrbmojunt0vhr-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:25:42.780Z",
-          "updatedAt": "2026-04-29T09:25:42.780Z"
+          "updatedAt": "2026-04-29T09:25:42.780Z",
+          "passwordHash": "scrypt$7575fb73949dbb7648f45f8958bc8b00$6b64a8d16cce6b1867f9781164fdd6bd29bdb491de7109cb14374084893335a07e285a29a62a03b01db0601989be1d79c2860a56ed844eaff928a142a53aa1af"
         }
       ],
       "usage": {
@@ -1031,12 +3053,12 @@
           "name": "Beta Hospital Admin",
           "username": "",
           "email": "bemojunsrc@tenant.test",
-          "password": "bemojunsrc-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:25:42.496Z",
-          "updatedAt": "2026-04-29T09:25:42.496Z"
+          "updatedAt": "2026-04-29T09:25:42.496Z",
+          "passwordHash": "scrypt$675790385417089fd1c7aec7c1f017cf$bb1fec68789eeb67ac3f0eaa7c5530afe23f6de4da85d001c5658a2eab77b8e8aaf023c8c6024c56d0fdc0556a3b7914784a0503ef2d15220e487b7694d11b60"
         }
       ],
       "usage": {
@@ -1075,12 +3097,12 @@
           "name": "Alpha Hospital Admin",
           "username": "",
           "email": "almojunsrc@tenant.test",
-          "password": "almojunsrc-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:25:42.396Z",
-          "updatedAt": "2026-04-29T09:25:42.396Z"
+          "updatedAt": "2026-04-29T09:25:42.396Z",
+          "passwordHash": "scrypt$fb80c45eee4175debd9c383f772dab28$acf5bc20ddc2bd78f3d4261a6fc4c3c0aa4a97add744c6edced43a4ac9c095f7e9ad4ec982b9cc941665cfd9b2aaf6c9597d4d10980c78e1e4712e80402f2b86"
         }
       ],
       "usage": {
@@ -1119,12 +3141,12 @@
           "name": "Alpha Hospital Admin",
           "username": "",
           "email": "al19dd88e2c54@tenant.test",
-          "password": "al19dd88e2c54-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:24:49.437Z",
-          "updatedAt": "2026-04-29T09:24:49.437Z"
+          "updatedAt": "2026-04-29T09:24:49.437Z",
+          "passwordHash": "scrypt$a36c868b402b2c0f72da374d341e8c78$75693be856e742f71160209a0c278c11f3b3295229621e737df7ae1df407055a600c7efefc309d4cd0f0d5df37fd7801182ce89930dbca8dae196bd4115a54fb"
         }
       ],
       "usage": {
@@ -1163,12 +3185,12 @@
           "name": "Debug Admin",
           "username": "",
           "email": "dbg1777454664@tenant.test",
-          "password": "dbg1777454664-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:24:24.103Z",
-          "updatedAt": "2026-04-29T09:24:24.103Z"
+          "updatedAt": "2026-04-29T09:24:24.103Z",
+          "passwordHash": "scrypt$7f93f2d6c8d40e818a76c29904556d7d$e746c4a5a9f1ce237331a0c13179176d269e7f6b82d7ac147f2f6fb38b2efe30ac0e4524156020332f4c41a723f38c527fe5add3c3959eefe2dce7a2f3cfd46e"
         }
       ],
       "usage": {
@@ -1207,12 +3229,12 @@
           "name": "HR Alpha Admin",
           "username": "",
           "email": "hramojukujshr@tenant.test",
-          "password": "hramojukujshr-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:23:24.757Z",
-          "updatedAt": "2026-04-29T09:23:24.757Z"
+          "updatedAt": "2026-04-29T09:23:24.757Z",
+          "passwordHash": "scrypt$3319686ae6707e244d969e80022b6945$dd73ad58690d0a14c6c2c3d9470dfcd5cb32cb5276f64e2967c0e388fa19cf8f73f11e3ca7f865a0649e55591b1df07845c149ba124cb9fb7df3ed611f42d0af"
         }
       ],
       "usage": {
@@ -1251,12 +3273,12 @@
           "name": "HR Alpha Admin",
           "username": "",
           "email": "hramojuktvkhr@tenant.test",
-          "password": "hramojuktvkhr-pass",
           "role": "Super Admin",
           "status": "active",
           "joinDate": "2026-04-29",
           "createdAt": "2026-04-29T09:23:23.894Z",
-          "updatedAt": "2026-04-29T09:23:23.894Z"
+          "updatedAt": "2026-04-29T09:23:23.894Z",
+          "passwordHash": "scrypt$57a45c538895df06d8479f27b79b394d$ebe3359aa0bfee3af748f3afab9c995f59d5c3d22b35af7c5091d3147f8d9badb66389ad3559a482b2ed3296ccded80296a16182c978529c0773dc973cf66867"
         }
       ],
       "usage": {
@@ -1334,449 +3356,7 @@
   ],
   "accessRequests": [],
   "userInvites": [],
-  "departments": [
-    {
-      "id": "SR-DEPT-001",
-      "name": "Pediatrics",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "101",
-      "status": "Active",
-      "color": "#10B981"
-    },
-    {
-      "id": "SR-DEPT-002",
-      "name": "General Medicine",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "102",
-      "status": "Active",
-      "color": "#3B82F6"
-    },
-    {
-      "id": "SR-DEPT-003",
-      "name": "Cardiology",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "103",
-      "status": "Active",
-      "color": "#EF4444"
-    },
-    {
-      "id": "SR-DEPT-004",
-      "name": "Anesthesia",
-      "type": "Clinical",
-      "floor": "OT Block",
-      "phoneExt": "104",
-      "status": "Active",
-      "color": "#8B5CF6"
-    },
-    {
-      "id": "SR-DEPT-005",
-      "name": "General Surgery",
-      "type": "Clinical",
-      "floor": "OT Block",
-      "phoneExt": "105",
-      "status": "Active",
-      "color": "#0EA5E9"
-    },
-    {
-      "id": "SR-DEPT-006",
-      "name": "Emergency",
-      "type": "Clinical",
-      "floor": "Ground Floor",
-      "phoneExt": "106",
-      "status": "Active",
-      "color": "#F97316"
-    },
-    {
-      "id": "SR-DEPT-007",
-      "name": "ICU",
-      "type": "Clinical",
-      "floor": "Critical Care",
-      "phoneExt": "107",
-      "status": "Active",
-      "color": "#6366F1"
-    },
-    {
-      "id": "SR-DEPT-008",
-      "name": "OBGYN",
-      "type": "Clinical",
-      "floor": "Women Care",
-      "phoneExt": "108",
-      "status": "Active",
-      "color": "#E91E6D"
-    },
-    {
-      "id": "SR-DEPT-009",
-      "name": "Laboratory",
-      "type": "Support",
-      "floor": "Diagnostics",
-      "phoneExt": "201",
-      "status": "Active",
-      "color": "#14B8A6"
-    },
-    {
-      "id": "SR-DEPT-010",
-      "name": "Pharmacy",
-      "type": "Support",
-      "floor": "Ground Floor",
-      "phoneExt": "202",
-      "status": "Active",
-      "color": "#F59E0B"
-    },
-    {
-      "id": "SR-DEPT-011",
-      "name": "Human Resources",
-      "type": "Administrative",
-      "floor": "Admin Block",
-      "phoneExt": "301",
-      "status": "Active",
-      "color": "#64748B"
-    },
-    {
-      "id": "SR-DEPT-013",
-      "name": "Maintenance",
-      "type": "Support",
-      "floor": "Services Block",
-      "phoneExt": "401",
-      "status": "Active",
-      "color": "#F97316"
-    },
-    {
-      "id": "SR-DEPT-003",
-      "name": "Neonatology",
-      "type": "Clinical",
-      "floor": "NICU",
-      "phoneExt": "103",
-      "status": "Active",
-      "color": "#06B6D4"
-    },
-    {
-      "id": "SR-DEPT-004",
-      "name": "Obstetrics and Gynecology",
-      "type": "Clinical",
-      "floor": "Women Care",
-      "phoneExt": "104",
-      "status": "Active",
-      "color": "#E91E6D"
-    },
-    {
-      "id": "SR-DEPT-005",
-      "name": "Dermatology",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "105",
-      "status": "Active",
-      "color": "#EC4899"
-    },
-    {
-      "id": "SR-DEPT-006",
-      "name": "ENT",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "106",
-      "status": "Active",
-      "color": "#F97316"
-    },
-    {
-      "id": "SR-DEPT-007",
-      "name": "Ophthalmology",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "107",
-      "status": "Active",
-      "color": "#6366F1"
-    },
-    {
-      "id": "SR-DEPT-008",
-      "name": "Orthopedics",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "108",
-      "status": "Active",
-      "color": "#0EA5E9"
-    },
-    {
-      "id": "SR-DEPT-011",
-      "name": "Emergency Medicine",
-      "type": "Clinical",
-      "floor": "Ground Floor",
-      "phoneExt": "111",
-      "status": "Active",
-      "color": "#DC2626"
-    },
-    {
-      "id": "SR-DEPT-012",
-      "name": "Critical Care and ICU",
-      "type": "Clinical",
-      "floor": "Critical Care",
-      "phoneExt": "112",
-      "status": "Active",
-      "color": "#4F46E5"
-    },
-    {
-      "id": "SR-DEPT-014",
-      "name": "Neurology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "114",
-      "status": "Active",
-      "color": "#7C3AED"
-    },
-    {
-      "id": "SR-DEPT-015",
-      "name": "Neurosurgery",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "115",
-      "status": "Active",
-      "color": "#6D28D9"
-    },
-    {
-      "id": "SR-DEPT-016",
-      "name": "Nephrology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "116",
-      "status": "Active",
-      "color": "#0891B2"
-    },
-    {
-      "id": "SR-DEPT-017",
-      "name": "Urology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "117",
-      "status": "Active",
-      "color": "#2563EB"
-    },
-    {
-      "id": "SR-DEPT-018",
-      "name": "Gastroenterology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "118",
-      "status": "Active",
-      "color": "#65A30D"
-    },
-    {
-      "id": "SR-DEPT-019",
-      "name": "Pulmonology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "119",
-      "status": "Active",
-      "color": "#059669"
-    },
-    {
-      "id": "SR-DEPT-020",
-      "name": "Endocrinology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "120",
-      "status": "Active",
-      "color": "#D97706"
-    },
-    {
-      "id": "SR-DEPT-021",
-      "name": "Diabetology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "121",
-      "status": "Active",
-      "color": "#EA580C"
-    },
-    {
-      "id": "SR-DEPT-022",
-      "name": "Oncology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "122",
-      "status": "Active",
-      "color": "#BE123C"
-    },
-    {
-      "id": "SR-DEPT-023",
-      "name": "Hematology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "123",
-      "status": "Active",
-      "color": "#B91C1C"
-    },
-    {
-      "id": "SR-DEPT-024",
-      "name": "Rheumatology",
-      "type": "Clinical",
-      "floor": "Super Specialty",
-      "phoneExt": "124",
-      "status": "Active",
-      "color": "#9333EA"
-    },
-    {
-      "id": "SR-DEPT-025",
-      "name": "Psychiatry",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "125",
-      "status": "Active",
-      "color": "#64748B"
-    },
-    {
-      "id": "SR-DEPT-026",
-      "name": "Dentistry",
-      "type": "Clinical",
-      "floor": "OPD Wing",
-      "phoneExt": "126",
-      "status": "Active",
-      "color": "#14B8A6"
-    },
-    {
-      "id": "SR-DEPT-027",
-      "name": "Physiotherapy",
-      "type": "Clinical",
-      "floor": "Rehab Wing",
-      "phoneExt": "127",
-      "status": "Active",
-      "color": "#22C55E"
-    },
-    {
-      "id": "SR-DEPT-028",
-      "name": "Radiology",
-      "type": "Clinical",
-      "floor": "Diagnostics",
-      "phoneExt": "128",
-      "status": "Active",
-      "color": "#0F766E"
-    },
-    {
-      "id": "SR-DEPT-029",
-      "name": "Pathology",
-      "type": "Clinical",
-      "floor": "Diagnostics",
-      "phoneExt": "129",
-      "status": "Active",
-      "color": "#F59E0B"
-    },
-    {
-      "id": "SR-DEPT-030",
-      "name": "Duty Doctors",
-      "type": "Clinical",
-      "floor": "Clinical Services",
-      "phoneExt": "130",
-      "status": "Active",
-      "color": "#475569"
-    },
-    {
-      "id": "SR-DEPT-031",
-      "name": "PG Doctors",
-      "type": "Clinical",
-      "floor": "Clinical Services",
-      "phoneExt": "131",
-      "status": "Active",
-      "color": "#1D4ED8"
-    },
-    {
-      "id": "SR-DEPT-032",
-      "name": "Nursing Services",
-      "type": "Clinical",
-      "floor": "Clinical Services",
-      "phoneExt": "132",
-      "status": "Active",
-      "color": "#16A34A"
-    },
-    {
-      "id": "SR-DEPT-035",
-      "name": "Blood Bank",
-      "type": "Support",
-      "floor": "Diagnostics",
-      "phoneExt": "203",
-      "status": "Active",
-      "color": "#DC2626"
-    },
-    {
-      "id": "SR-DEPT-036",
-      "name": "Operation Theatre",
-      "type": "Support",
-      "floor": "OT Block",
-      "phoneExt": "204",
-      "status": "Active",
-      "color": "#7C3AED"
-    },
-    {
-      "id": "SR-DEPT-037",
-      "name": "CSSD",
-      "type": "Support",
-      "floor": "Services Block",
-      "phoneExt": "205",
-      "status": "Active",
-      "color": "#64748B"
-    },
-    {
-      "id": "SR-DEPT-038",
-      "name": "Biomedical Engineering",
-      "type": "Support",
-      "floor": "Services Block",
-      "phoneExt": "206",
-      "status": "Active",
-      "color": "#475569"
-    },
-    {
-      "id": "SR-DEPT-040",
-      "name": "Administration",
-      "type": "Administrative",
-      "floor": "Admin Block",
-      "phoneExt": "302",
-      "status": "Active",
-      "color": "#2563EB"
-    },
-    {
-      "id": "SR-DEPT-041",
-      "name": "Billing and Accounts",
-      "type": "Administrative",
-      "floor": "Admin Block",
-      "phoneExt": "303",
-      "status": "Active",
-      "color": "#16A34A"
-    },
-    {
-      "id": "SR-DEPT-042",
-      "name": "Front Office",
-      "type": "Administrative",
-      "floor": "Ground Floor",
-      "phoneExt": "304",
-      "status": "Active",
-      "color": "#0EA5E9"
-    },
-    {
-      "id": "SR-DEPT-043",
-      "name": "Medical Records",
-      "type": "Administrative",
-      "floor": "Admin Block",
-      "phoneExt": "305",
-      "status": "Active",
-      "color": "#9333EA"
-    },
-    {
-      "id": "SR-DEPT-045",
-      "name": "Housekeeping",
-      "type": "Support",
-      "floor": "Services Block",
-      "phoneExt": "402",
-      "status": "Active",
-      "color": "#22C55E"
-    },
-    {
-      "id": "SR-DEPT-046",
-      "name": "Security",
-      "type": "Support",
-      "floor": "Ground Floor",
-      "phoneExt": "403",
-      "status": "Active",
-      "color": "#111827"
-    }
-  ],
+  "departments": [],
   "hospitalConfig": {
     "name": "Hitas BI",
     "hospitalCode": "HBI",
@@ -1824,6 +3404,1368 @@
     }
   },
   "auditLogs": [
+    {
+      "id": "HBI-LOG-1MYKTP",
+      "timestamp": "2026-05-01T12:02:59.046Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant Retest Sync RET920",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-VLCS51",
+      "timestamp": "2026-05-01T12:02:47.971Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant kandala",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-VDD4VF",
+      "timestamp": "2026-05-01T12:00:49.011Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant kandal",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-2N34O5",
+      "timestamp": "2026-05-01T12:00:40.951Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-Y939WK",
+      "timestamp": "2026-05-01T12:00:33.782Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-IZNWNW",
+      "timestamp": "2026-05-01T12:00:24.744Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-81PBFB",
+      "timestamp": "2026-05-01T12:00:04.482Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant Alpha Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-W5H4HE",
+      "timestamp": "2026-05-01T11:54:19.353Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "DELETE_TENANT",
+      "module": "Platform",
+      "details": "Deleted tenant HR Alpha",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-3L67YR",
+      "timestamp": "2026-05-01T11:53:04.863Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "UPDATE_TENANT",
+      "module": "Platform",
+      "details": "Updated tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-5ZEWRS",
+      "timestamp": "2026-05-01T11:52:20.977Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-WYYPWP",
+      "timestamp": "2026-05-01T11:51:07.799Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "LOGOUT",
+      "module": "Auth",
+      "details": "User logged out",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-R6MNAY",
+      "timestamp": "2026-05-01T11:50:52.012Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-EXGPFU",
+      "timestamp": "2026-05-01T11:47:14.015Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-CK3SRF",
+      "timestamp": "2026-05-01T11:45:40.352Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-ZXT33T",
+      "timestamp": "2026-05-01T11:45:26.072Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-M4DI94",
+      "timestamp": "2026-05-01T11:41:52.784Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-892MWV",
+      "timestamp": "2026-05-01T11:41:29.575Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-195EWW",
+      "timestamp": "2026-05-01T11:40:33.881Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-R7X6UP",
+      "timestamp": "2026-05-01T11:40:01.065Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-O8P602",
+      "timestamp": "2026-05-01T11:39:33.863Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-831J4X",
+      "timestamp": "2026-05-01T11:39:12.201Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-0TK5VC",
+      "timestamp": "2026-05-01T11:38:04.510Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "KBH023-LOG-LDVCOF",
+      "timestamp": "2026-05-01T11:37:26.229Z",
+      "userId": "HBI-ADM-2SDJRE",
+      "userName": "Sana Wali",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User billing.kbh023@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "KBH023-TNT-30ROZZ"
+    },
+    {
+      "id": "KBH023-LOG-EF6YD8",
+      "timestamp": "2026-05-01T11:37:24.759Z",
+      "userId": "HBI-ADM-I7IMDM",
+      "userName": "Bilal Rahimi",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.kbh023@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "KBH023-TNT-30ROZZ"
+    },
+    {
+      "id": "KBH023-LOG-CWZ8NG",
+      "timestamp": "2026-05-01T11:37:23.371Z",
+      "userId": "HBI-ADM-RK59ZT",
+      "userName": "Amina Farooq",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pharmacy.kbh023@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "KBH023-TNT-30ROZZ"
+    },
+    {
+      "id": "KBH023-LOG-9C5TD5",
+      "timestamp": "2026-05-01T11:37:21.842Z",
+      "userId": "KBH023-ADM-HS8PHV",
+      "userName": "Dr Suresh Kumar",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User kabulhospital023@gmail.com logged in",
+      "severity": "info",
+      "tenantId": "KBH023-TNT-30ROZZ"
+    },
+    {
+      "id": "KBH023-LOG-A53YR8",
+      "timestamp": "2026-05-01T11:37:16.691Z",
+      "userId": "KBH023-ADM-HS8PHV",
+      "userName": "Dr Suresh Kumar",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User kabulhospital023@gmail.com logged in",
+      "severity": "info",
+      "tenantId": "KBH023-TNT-30ROZZ"
+    },
+    {
+      "id": "HBI-LOG-5JZOCR",
+      "timestamp": "2026-05-01T11:37:15.733Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin kabulhospital023@gmail.com for Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-9TF20V",
+      "timestamp": "2026-05-01T11:37:12.306Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant Kabul Hospital",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-AWH5S6",
+      "timestamp": "2026-05-01T11:37:10.683Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-XM0MZJ",
+      "timestamp": "2026-05-01T11:36:09.501Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-KYWENY",
+      "timestamp": "2026-05-01T11:34:31.385Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-OHZS3T",
+      "timestamp": "2026-05-01T11:14:27.028Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-UZWLBL",
+      "timestamp": "2026-05-01T06:21:02.437Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-D0832L",
+      "timestamp": "2026-05-01T05:57:51.683Z",
+      "userId": "KA-ADM-ZVUCRW",
+      "userName": "kandala sridhar",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User kandalasridhar33@gmail.com logged in",
+      "severity": "info",
+      "tenantId": "KA-TNT-HS2VCB"
+    },
+    {
+      "id": "KAB-LOG-UO3UFL",
+      "timestamp": "2026-05-01T05:57:44.328Z",
+      "userId": "KAB-ADM-PO6QOA",
+      "userName": "hitas bi",
+      "action": "LOGOUT",
+      "module": "Auth",
+      "details": "User logged out",
+      "severity": "info",
+      "tenantId": "KAB-TNT-AGPWO7"
+    },
+    {
+      "id": "KAB-LOG-QK8UEF",
+      "timestamp": "2026-05-01T05:49:03.164Z",
+      "userId": "KAB-ADM-PO6QOA",
+      "userName": "hitas bi",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hitasbira@gmail.com logged in",
+      "severity": "info",
+      "tenantId": "KAB-TNT-AGPWO7"
+    },
+    {
+      "id": "HBI-LOG-AK773G",
+      "timestamp": "2026-05-01T05:48:19.697Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "UPDATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Updated tenant admin for kandal",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-PSKT6H",
+      "timestamp": "2026-05-01T05:47:05.257Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "UPDATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Updated tenant admin for kandal",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-90WK3A",
+      "timestamp": "2026-05-01T05:45:22.112Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT_ADMIN",
+      "module": "Platform",
+      "details": "Created admin hitasbira@gmail.com for kandal",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-6KU7MB",
+      "timestamp": "2026-05-01T05:45:20.665Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "CREATE_TENANT",
+      "module": "Platform",
+      "details": "Created tenant kandal",
+      "severity": "info"
+    },
+    {
+      "id": "HBI-LOG-9KDTVP",
+      "timestamp": "2026-05-01T05:43:45.997Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
+    {
+      "id": "RET920-LOG-ZCX15R",
+      "timestamp": "2026-04-30T19:58:47.183Z",
+      "userId": "RET920-ADM-QVYHX8",
+      "userName": "Retest Tenant Admin",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User retest.ret920@tenant.test logged in",
+      "severity": "info",
+      "tenantId": "RET920-TNT-YF10NR"
+    },
+    {
+      "id": "HBI-LOG-L6UAG5",
+      "timestamp": "2026-04-30T13:02:44.199Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-WNQ03Z",
+      "timestamp": "2026-04-30T12:15:34.058Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-DU10SQ",
+      "timestamp": "2026-04-30T12:15:22.276Z",
+      "userId": "HBI-ADM-57T2E6",
+      "userName": "Pharmacy Relay 282167",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pharmacy.relay.282167@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-H593ZR",
+      "timestamp": "2026-04-30T12:15:11.276Z",
+      "userId": "HBI-ADM-XINF5V",
+      "userName": "Lab Relay 282167",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.relay.282167@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-13WSRD",
+      "timestamp": "2026-04-30T12:15:01.920Z",
+      "userId": "HBI-ADM-6IUFLK",
+      "userName": "Doctor Relay 282167",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User doctor.relay.282167@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-K6XGKL",
+      "timestamp": "2026-04-30T12:14:50.069Z",
+      "userId": "HBI-ADM-N2P9EI",
+      "userName": "Front Desk Relay 282167",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.relay.282167@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-AI110T",
+      "timestamp": "2026-04-30T12:14:42.779Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-E5MHCU",
+      "timestamp": "2026-04-30T12:12:52.931Z",
+      "userId": "HBI-ADM-IKG6VB",
+      "userName": "Front Desk Relay 165562",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.relay.165562@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-Q65RD5",
+      "timestamp": "2026-04-30T12:12:45.939Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-DV7W5D",
+      "timestamp": "2026-04-30T12:09:16.642Z",
+      "userId": "HBI-ADM-ITLI5P",
+      "userName": "Front Desk Relay 948027",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.relay.948027@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-BZAKHV",
+      "timestamp": "2026-04-30T12:09:08.591Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-OAZ0T8",
+      "timestamp": "2026-04-30T12:04:28.338Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-H1QHEV",
+      "timestamp": "2026-04-30T11:56:32.022Z",
+      "userId": "HBI-ADM-GQQ99W",
+      "userName": "Password Flow 140883",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pw.flow.140883@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-OKAVYM",
+      "timestamp": "2026-04-30T11:56:24.705Z",
+      "userId": "HBI-ADM-GQQ99W",
+      "userName": "Password Flow 140883",
+      "action": "CHANGE_PASSWORD_SELF",
+      "module": "Auth",
+      "details": "User pw.flow.140883@hitas.app changed their password",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-S3A4YC",
+      "timestamp": "2026-04-30T11:55:49.666Z",
+      "userId": "HBI-ADM-GQQ99W",
+      "userName": "Password Flow 140883",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pw.flow.140883@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-P61A8N",
+      "timestamp": "2026-04-30T11:55:40.863Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-H0SBI1",
+      "timestamp": "2026-04-30T11:55:05.974Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-USW9H3",
+      "timestamp": "2026-04-30T11:54:38.847Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-7NGBJ4",
+      "timestamp": "2026-04-30T11:54:28.076Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-WNYBFW",
+      "timestamp": "2026-04-30T11:54:24.207Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-5UL1CA",
+      "timestamp": "2026-04-30T11:54:19.579Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-75WZOM",
+      "timestamp": "2026-04-30T11:53:21.796Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-3LU8BA",
+      "timestamp": "2026-04-30T11:52:30.992Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-F3XKC9",
+      "timestamp": "2026-04-30T11:51:34.544Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-D9RMEI",
+      "timestamp": "2026-04-30T11:51:19.759Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-HYO2UY",
+      "timestamp": "2026-04-30T11:50:54.922Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-4OO7PP",
+      "timestamp": "2026-04-30T11:49:40.473Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-8OFF21",
+      "timestamp": "2026-04-30T11:48:25.560Z",
+      "userId": "HBI-ADM-TC5U0S",
+      "userName": "Front Desk Force 695451",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.force.695451@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-D75LK9",
+      "timestamp": "2026-04-30T11:48:15.427Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-NDIKTS",
+      "timestamp": "2026-04-30T11:46:45.882Z",
+      "userId": "HBI-ADM-53AQFM",
+      "userName": "HR Verify 596730",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hr.verify.596730@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-YNZ0ZT",
+      "timestamp": "2026-04-30T11:46:36.697Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-7FN2C0",
+      "timestamp": "2026-04-30T11:45:40.160Z",
+      "userId": "HBI-ADM-MJC27P",
+      "userName": "Nurse 693234",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User nurse.693234@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-MX5HN9",
+      "timestamp": "2026-04-30T11:45:30.337Z",
+      "userId": "HBI-ADM-IVKQ71",
+      "userName": "Doctor 773981",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User doctor.773981@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-T9ZZFV",
+      "timestamp": "2026-04-30T11:45:21.137Z",
+      "userId": "HBI-ADM-KZRPLY",
+      "userName": "HR Manager 921066",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hr.manager.921066@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-G62H9U",
+      "timestamp": "2026-04-30T11:45:12.625Z",
+      "userId": "HBI-ADM-RLVDK9",
+      "userName": "Pharmacist 951096",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pharmacist.951096@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-9FYKC1",
+      "timestamp": "2026-04-30T11:45:04.826Z",
+      "userId": "HBI-ADM-NO7P8O",
+      "userName": "Lab Technician 818590",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.technician.818590@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-2TPHHT",
+      "timestamp": "2026-04-30T11:44:58.172Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-3GVRHX",
+      "timestamp": "2026-04-30T11:44:26.632Z",
+      "userId": "HBI-ADM-7KN7MZ",
+      "userName": "Front Desk 456997",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User fd.flow.456997@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-JRYFCA",
+      "timestamp": "2026-04-30T11:44:16.987Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-GR40H5",
+      "timestamp": "2026-04-30T11:43:50.059Z",
+      "userId": "HBI-ADM-TZCD9K",
+      "userName": "Lab Flow 419544",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.flow.419544@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-3NVSX5",
+      "timestamp": "2026-04-30T11:43:39.528Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-17AWGO",
+      "timestamp": "2026-04-30T11:38:10.368Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-HU3XSA",
+      "timestamp": "2026-04-30T11:37:36.574Z",
+      "userId": "HBI-ADM-M8YXV6",
+      "userName": "Doctor 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User doctor.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-YFC6VS",
+      "timestamp": "2026-04-30T11:37:28.525Z",
+      "userId": "HBI-ADM-LBVHU5",
+      "userName": "Pharmacist 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pharmacy.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-A69NMN",
+      "timestamp": "2026-04-30T11:37:20.402Z",
+      "userId": "HBI-ADM-JINCCT",
+      "userName": "Lab Technician 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-1RCBQI",
+      "timestamp": "2026-04-30T11:37:14.878Z",
+      "userId": "HBI-ADM-2ASO03",
+      "userName": "HR Manager 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hr.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-BJHC5G",
+      "timestamp": "2026-04-30T11:37:10.431Z",
+      "userId": "HBI-ADM-AXCRZR",
+      "userName": "Front Desk 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-CQJQ4J",
+      "timestamp": "2026-04-30T11:37:03.176Z",
+      "userId": "HBI-ADM-I6008V",
+      "userName": "Nurse 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User nurse.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-67SI9I",
+      "timestamp": "2026-04-30T11:37:03.029Z",
+      "userId": "HBI-ADM-M8YXV6",
+      "userName": "Doctor 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User doctor.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-F6AMA4",
+      "timestamp": "2026-04-30T11:37:02.866Z",
+      "userId": "HBI-ADM-LBVHU5",
+      "userName": "Pharmacist 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User pharmacy.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-IC16TQ",
+      "timestamp": "2026-04-30T11:37:02.718Z",
+      "userId": "HBI-ADM-JINCCT",
+      "userName": "Lab Technician 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-UEBISH",
+      "timestamp": "2026-04-30T11:37:02.564Z",
+      "userId": "HBI-ADM-2ASO03",
+      "userName": "HR Manager 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hr.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-I6A2HV",
+      "timestamp": "2026-04-30T11:37:02.446Z",
+      "userId": "HBI-ADM-AXCRZR",
+      "userName": "Front Desk 010378",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.010378@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-7X4O5P",
+      "timestamp": "2026-04-30T11:37:02.264Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "ADD_PATIENT_DOCUMENT",
+      "module": "Patients",
+      "details": "Added document visit-note.txt for OP010378",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-TVN13N",
+      "timestamp": "2026-04-30T11:36:50.626Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-BUA5B8",
+      "timestamp": "2026-04-30T11:36:09.981Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-240W9M",
+      "timestamp": "2026-04-30T11:35:22.560Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-VBB0X7",
+      "timestamp": "2026-04-30T11:33:53.282Z",
+      "userId": "HBI-ADM-4WJ5OU",
+      "userName": "Nurse 796120",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User nurse.796120@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-1WVDAQ",
+      "timestamp": "2026-04-30T11:33:46.095Z",
+      "userId": "HBI-ADM-X46ZCN",
+      "userName": "Doctor 796120",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User doctor.796120@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-G08XM8",
+      "timestamp": "2026-04-30T11:33:39.323Z",
+      "userId": "HBI-ADM-7DFQAX",
+      "userName": "Lab Technician 796120",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User lab.796120@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-SH6TFY",
+      "timestamp": "2026-04-30T11:33:34.467Z",
+      "userId": "HBI-ADM-797XRR",
+      "userName": "HR Manager 796120",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User hr.796120@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-UCP5VD",
+      "timestamp": "2026-04-30T11:33:30.715Z",
+      "userId": "HBI-ADM-7WU824",
+      "userName": "Front Desk 796120",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User frontdesk.796120@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-0CG61A",
+      "timestamp": "2026-04-30T11:33:27.282Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "ADD_PATIENT_DOCUMENT",
+      "module": "Patients",
+      "details": "Added document visit-note.txt for OP796120",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-RE2JBP",
+      "timestamp": "2026-04-30T11:33:18.404Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-Q8HOSD",
+      "timestamp": "2026-04-30T11:27:28.900Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-IQ9S6W",
+      "timestamp": "2026-04-30T11:26:11.630Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-U0VP7H",
+      "timestamp": "2026-04-30T11:25:47.835Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-Z3OB7L",
+      "timestamp": "2026-04-30T11:25:25.213Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-K4XHNR",
+      "timestamp": "2026-04-30T11:25:06.869Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-77L0BU",
+      "timestamp": "2026-04-30T11:24:50.870Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-JFAPOX",
+      "timestamp": "2026-04-30T11:24:33.638Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-EKPGYK",
+      "timestamp": "2026-04-30T11:24:11.217Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-S0QNZN",
+      "timestamp": "2026-04-30T11:23:47.072Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-6HVHS8",
+      "timestamp": "2026-04-30T10:17:58.005Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-QRMI1M",
+      "timestamp": "2026-04-30T10:17:40.731Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-V3C5XR",
+      "timestamp": "2026-04-30T10:16:48.142Z",
+      "userId": "HBI-ADM-SZN4Z7",
+      "userName": "QA User 104939",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User qa.user.104939@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-ICQPBT",
+      "timestamp": "2026-04-30T10:16:26.084Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-0XRZNN",
+      "timestamp": "2026-04-30T10:16:18.072Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-S7UGOW",
+      "timestamp": "2026-04-30T10:16:05.481Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-4KIFYY",
+      "timestamp": "2026-04-30T10:15:35.012Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-DCLBP8",
+      "timestamp": "2026-04-30T10:15:07.124Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-75QX1Q",
+      "timestamp": "2026-04-30T10:14:09.291Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-3LNZIF",
+      "timestamp": "2026-04-30T10:14:01.194Z",
+      "userId": "SR-ADMIN-001",
+      "userName": "System Administrator",
+      "action": "LOGIN",
+      "module": "Auth",
+      "details": "User admin@hitas.app logged in",
+      "severity": "info",
+      "tenantId": "TNT-DEFAULT"
+    },
+    {
+      "id": "HBI-LOG-HF2Y5C",
+      "timestamp": "2026-04-30T10:10:25.216Z",
+      "userId": "APP-SUPER-001",
+      "userName": "App Super Admin",
+      "action": "PLATFORM_LOGIN",
+      "module": "Auth",
+      "details": "App Super Admin app.super@hitas.app logged in",
+      "severity": "info"
+    },
     {
       "id": "HBI-LOG-EYGKLB",
       "timestamp": "2026-04-30T09:51:38.679Z",
@@ -2856,5 +5798,29 @@
   "stockMovements": [],
   "billingRecords": [],
   "insuranceClaims": [],
-  "messages": []
+  "messages": [],
+  "patientDocuments": {
+    "HBI-PAT-34XUTG": [
+      {
+        "id": "HBI-PDOC-3M2NEV",
+        "name": "visit-note.txt",
+        "category": "other",
+        "sizeLabel": "11 B",
+        "mimeType": "text/plain",
+        "uploadedOn": "2026-04-30T11:33:27.282Z",
+        "contentPath": "files/TNT-DEFAULT/patient-documents/HBI-PDOC-3M2NEV.txt"
+      }
+    ],
+    "HBI-PAT-XYADUW": [
+      {
+        "id": "HBI-PDOC-S82LX5",
+        "name": "visit-note.txt",
+        "category": "other",
+        "sizeLabel": "11 B",
+        "mimeType": "text/plain",
+        "uploadedOn": "2026-04-30T11:37:02.264Z",
+        "contentPath": "files/TNT-DEFAULT/patient-documents/HBI-PDOC-S82LX5.txt"
+      }
+    ]
+  }
 }

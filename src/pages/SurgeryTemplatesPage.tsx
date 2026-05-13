@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useSpeechDictation } from '../hooks/useSpeechDictation';
-import { useNavigate } from 'react-router-dom';
-import { useDataStore } from '../context/dataStore';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { resolveHospitalConfig, useDataStore } from '../context/dataStore';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import { FormField, FormInput, FormSearchSelect, FormTextarea } from '../components/ui/form';
@@ -16,8 +16,17 @@ import {
     type SurgeryTemplateSection,
     type TemplateSectionType
 } from '../data/surgeryTemplateCatalog';
+import { downloadBlobContent, sanitizeDownloadName } from '../utils/downloads';
 
 const normalizeCategory = (raw: string) => (raw || '').trim() || 'Custom';
+const normalizeProcedureText = (raw: string) => (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+type SurgeryTemplateRouteState = {
+    surgeryId?: string;
+    patientUhid?: string;
+    templateId?: string;
+    procedure?: string;
+};
 
 const ensureTemplateSections = (sections: SurgeryTemplateSection[], category: string) => {
     const normalized = normalizeCategory(category);
@@ -215,9 +224,11 @@ export default function SurgeryTemplatesPage() {
     const { state, dispatch } = useDataStore();
     const { addToast } = useToast();
     const navigate = useNavigate();
+    const location = useLocation();
     const currentRole = state.currentUser?.role;
     const currentUserName = state.currentUser?.name || 'user';
     const rolePolicy = getRolePolicy(currentRole);
+    const hospitalConfig = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
 
     const templates = state.surgeryTemplates?.length ? state.surgeryTemplates : buildDefaultTemplates();
     const favorites = state.surgeryTemplateMeta?.favorites || [];
@@ -292,10 +303,78 @@ export default function SurgeryTemplatesPage() {
 
     const selectedTemplate = templateLibrary.find(t => t.id === selectedTemplateId) || null;
     const selectedTemplateRef = useRef<SurgeryTemplate | null>(selectedTemplate);
+    const linkedContextHandledRef = useRef('');
 
     useEffect(() => {
         selectedTemplateRef.current = selectedTemplate;
     }, [selectedTemplate]);
+
+    useEffect(() => {
+        const routeState = (location.state || {}) as SurgeryTemplateRouteState;
+        if (!routeState.surgeryId && !routeState.patientUhid && !routeState.templateId && !routeState.procedure) return;
+        const contextKey = JSON.stringify(routeState);
+        if (linkedContextHandledRef.current === contextKey) return;
+        linkedContextHandledRef.current = contextKey;
+
+        const linkedSurgery = (state.surgeries || []).find(surgery =>
+            (routeState.surgeryId && surgery.id === routeState.surgeryId) ||
+            (routeState.patientUhid && surgery.patientUhid === routeState.patientUhid && (!routeState.procedure || normalizeProcedureText(surgery.procedure) === normalizeProcedureText(routeState.procedure)))
+        );
+        const procedure = routeState.procedure || linkedSurgery?.procedure || '';
+        const linkedTemplate = routeState.templateId
+            ? templateLibrary.find(template => template.id === routeState.templateId)
+            : templateLibrary.find(template => {
+                const templateProcedure = normalizeProcedureText(template.procedure);
+                const surgeryProcedure = normalizeProcedureText(procedure);
+                const aliases = (template.aliases || []).map(normalizeProcedureText);
+                return templateProcedure === surgeryProcedure ||
+                    surgeryProcedure.includes(templateProcedure) ||
+                    templateProcedure.includes(surgeryProcedure) ||
+                    aliases.some(alias => alias === surgeryProcedure || surgeryProcedure.includes(alias));
+            });
+
+        if (linkedTemplate) {
+            setCategoryFilter(normalizeCategory(linkedTemplate.category));
+            setSelectedTemplateId(linkedTemplate.id);
+            dispatch({ type: 'ADD_SURGERY_TEMPLATE_RECENT', payload: { templateId: linkedTemplate.id } });
+        } else if (procedure) {
+            setNewProcedure(procedure);
+            setNewCategory(linkedSurgery?.type === 'emergency' ? 'General Surgery' : '');
+        }
+
+        const patient = (state.patients || []).find(p => p.uhid === (routeState.patientUhid || linkedSurgery?.patientUhid));
+        setNoteContext(prev => ({
+            ...prev,
+            patient_name: patient?.name || linkedSurgery?.patientName || prev.patient_name,
+            patient_uhid: patient?.uhid || linkedSurgery?.patientUhid || routeState.patientUhid || prev.patient_uhid,
+            patient_age: patient?.age ? String(patient.age) : prev.patient_age,
+            patient_gender: patient?.gender || prev.patient_gender,
+            surgeon: linkedSurgery?.surgeon || prev.surgeon,
+            anesthetist: linkedSurgery?.anesthetist || prev.anesthetist,
+            ot: linkedSurgery?.ot || prev.ot,
+            date: linkedSurgery?.date || prev.date,
+            time: linkedSurgery?.startTime || prev.time,
+            diagnosis: linkedSurgery?.notes || prev.diagnosis,
+        }));
+        setAutoSyncNote(true);
+        if (linkedTemplate) {
+            setNoteText(buildNoteText(linkedTemplate, {
+                patient_name: patient?.name || linkedSurgery?.patientName || '',
+                patient_uhid: patient?.uhid || linkedSurgery?.patientUhid || routeState.patientUhid || '',
+                patient_age: patient?.age ? String(patient.age) : '',
+                patient_gender: patient?.gender || '',
+                surgeon: linkedSurgery?.surgeon || '',
+                anesthetist: linkedSurgery?.anesthetist || '',
+                ot: linkedSurgery?.ot || '',
+                date: linkedSurgery?.date || new Date().toISOString().split('T')[0],
+                time: linkedSurgery?.startTime || '',
+                diagnosis: linkedSurgery?.notes || '',
+            }));
+            setShowNoteModal(true);
+        }
+        addToast(linkedTemplate ? 'OT template loaded with surgery context' : 'No matching OT template found. Create or select one to continue.', linkedTemplate ? 'success' : 'info');
+        navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }, [location.pathname, location.search, location.state, navigate, state.patients, state.surgeries, templateLibrary, dispatch, addToast]);
 
     useEffect(() => {
         if (!showNoteModal || !selectedTemplate) return;
@@ -633,12 +712,16 @@ export default function SurgeryTemplatesPage() {
         addToast('Template retired', 'success');
     };
 
-    const handlePrintPreview = (template: SurgeryTemplate) => {
+    const buildTemplatePreviewHtml = (template: SurgeryTemplate) => {
         const ctx = withPreviewDefaults(noteContext);
         const rootStyles = window.getComputedStyle(document.documentElement);
         const brandPrimary = (rootStyles.getPropertyValue('--color-primary') || '#10B981').trim();
         const brandPrimaryLight = (rootStyles.getPropertyValue('--color-primary-light') || '#ecfdf5').trim();
         const brandPrimaryDark = (rootStyles.getPropertyValue('--color-primary-dark') || '#059669').trim();
+        const hospitalName = hospitalConfig.name || 'Healthcare Facility';
+        const hospitalAddress = [hospitalConfig.address, hospitalConfig.contact].filter(Boolean).join(', ');
+        const hospitalContact = [hospitalConfig.phone, hospitalConfig.email].filter(Boolean).join(' | ');
+        const hospitalLogo = String(hospitalConfig.logo || '').trim();
         const sectionHtml = template.sections.map(section => {
             const value = withPreviewTokens(section.value, ctx);
             if (section.type === 'table') {
@@ -662,21 +745,29 @@ export default function SurgeryTemplatesPage() {
             }
             return `<div class="section"><div class="label">${escapeHtml(section.label)}</div><div class="text">${escapeHtml(value || '-')}</div></div>`;
         }).join('');
-        const win = window.open('', '_blank', 'width=900,height=700');
-        if (!win) return;
-        win.document.write(`
+        return `
             <html>
                 <head>
                     <title>OT Note Preview</title>
                     <style>
+                        * { box-sizing: border-box; }
                         body { font-family: Arial, sans-serif; margin: 24px; color: #0f172a; }
-                        .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 2px solid ${brandPrimaryLight}; }
-                        .title { font-size: 20px; font-weight: 800; }
-                        .meta { font-size: 12px; color: #64748b; text-align: right; }
-                        .patient { margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
-                        .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+                        .letterhead { text-align: center; padding-bottom: 14px; border-bottom: 3px solid #0f172a; }
+                        .brand-row { display: flex; align-items: center; justify-content: center; gap: 18px; }
+                        .logo { width: 54px; height: 54px; border: 2px solid ${brandPrimary}; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: ${brandPrimary}; font-weight: 800; overflow: hidden; }
+                        .logo img { width: 100%; height: 100%; object-fit: contain; }
+                        .hospital { margin: 0; font-size: 28px; font-weight: 900; text-transform: uppercase; line-height: 1.05; }
+                        .subtitle, .contact { display: inline-block; margin-top: 10px; padding: 2px 6px; background: #d1d5db; color: #334155; }
+                        .subtitle { font-size: 17px; font-weight: 800; }
+                        .contact { font-size: 12px; }
+                        .document-title { margin-top: 14px; border: 1px solid #cbd5e1; border-left: 4px solid ${brandPrimary}; padding: 10px 12px; text-align: center; }
+                        .document-title .label { margin-bottom: 4px; }
+                        .title { font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+                        .meta { font-size: 12px; color: #64748b; }
+                        .patient { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px; border: 1px solid #cbd5e1; padding: 18px; }
+                        .card { padding: 0; background: #fff; }
                         .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: ${brandPrimary}; margin-bottom: 6px; font-weight: 700; }
-                        .section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+                        .section { border: 1px solid #e2e8f0; padding: 10px 12px; margin-top: 10px; }
                         .text, .para { font-size: 14px; }
                         .para { line-height: 1.6; }
                         .report-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
@@ -695,29 +786,52 @@ export default function SurgeryTemplatesPage() {
                     </style>
                 </head>
                 <body>
-                    <div class="header">
-                        <div>
-                            <div class="title">${escapeHtml(template.procedure)}</div>
-                            <div class="meta">${escapeHtml(template.category)}</div>
+                    <div class="letterhead">
+                        <div class="brand-row">
+                            <div class="logo">${hospitalLogo ? `<img src="${escapeHtml(hospitalLogo)}" alt="Hospital logo" />` : 'OT'}</div>
+                            <div>
+                                <h1 class="hospital">${escapeHtml(hospitalName)}</h1>
+                                <div class="subtitle">${escapeHtml(hospitalConfig.subtitle || 'Medical Center & Research Institute')}</div><br/>
+                                <div class="contact">${escapeHtml([hospitalAddress, hospitalContact].filter(Boolean).join(' | ') || 'Address not configured')}</div>
+                            </div>
                         </div>
-                        <div class="meta">${escapeHtml(ctx.date)}<br/>${escapeHtml(ctx.time)}</div>
+                        <div class="document-title">
+                            <div class="label">Operation Theatre Report</div>
+                            <div class="title">${escapeHtml(template.procedure)}</div>
+                            <div class="meta">${escapeHtml(template.category)} | ${escapeHtml(ctx.date)} ${escapeHtml(ctx.time)}</div>
+                        </div>
                     </div>
                     <div class="patient">
                         <div class="card"><div class="label">Patient</div>${escapeHtml(ctx.patient_name)}<div class="meta">UHID: ${escapeHtml(ctx.patient_uhid)}</div></div>
                         <div class="card"><div class="label">Age/Gender</div>${escapeHtml(ctx.patient_age)} / ${escapeHtml(ctx.patient_gender)}<div class="meta">OT: ${escapeHtml(ctx.ot)}</div></div>
                         <div class="card"><div class="label">Surgeon</div>${escapeHtml(ctx.surgeon)}</div>
                         <div class="card"><div class="label">Anesthetist</div>${escapeHtml(ctx.anesthetist)}</div>
-                        <div class="card" style="grid-column: span 2;"><div class="label">Diagnosis</div>${escapeHtml(ctx.diagnosis)}</div>
+                        <div class="card"><div class="label">Diagnosis</div>${escapeHtml(ctx.diagnosis)}</div>
+                        <div class="card"><div class="label">Report Type</div>${escapeHtml(template.reportType || 'routine')}</div>
                     </div>
                     <div style="margin-top:14px;">
                         ${sectionHtml}
                     </div>
                 </body>
             </html>
-        `);
+        `;
+    };
+
+    const handlePrintPreview = (template: SurgeryTemplate) => {
+        const html = buildTemplatePreviewHtml(template);
+        const win = window.open('', '_blank', 'width=900,height=700');
+        if (!win) return;
+        win.document.write(html);
         win.document.close();
         win.focus();
         win.print();
+    };
+    const handleDownloadPreview = (template: SurgeryTemplate) => {
+        downloadBlobContent(
+            buildTemplatePreviewHtml(template),
+            'text/html;charset=utf-8',
+            `${sanitizeDownloadName(`${template.procedure || 'ot-note'}_template_preview`)}.html`
+        );
     };
 
     return (
@@ -726,8 +840,8 @@ export default function SurgeryTemplatesPage() {
                 <div className="px-6 py-5 border-b border-slate-200/70 bg-[linear-gradient(115deg,_rgba(16,185,129,0.16),_rgba(59,130,246,0.12),_rgba(236,72,153,0.08))]">
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                         <div>
-                            <h1 className="font-black text-text-main text-xl">OT Note Template Studio</h1>
-                            <p className="text-xs text-text-muted">Build, organize, and reuse standardized OT Notes by specialty.</p>
+                            <h1 className="font-black text-text-main text-xl">OT Report Template Studio</h1>
+                            <p className="text-xs text-text-muted">Build, organize, and reuse standardized OT Reports by specialty.</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <div className="flex items-center gap-2 bg-white/70 border border-white/70 rounded-xl px-3 py-2 text-xs text-slate-500">
@@ -1308,7 +1422,7 @@ export default function SurgeryTemplatesPage() {
                                             </button>
                                         </div>
                                         <div className="mt-4 text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                            Saved templates appear when scheduling a surgery and auto-fill OT Notes by procedure name or alias.
+                                            Saved templates appear when scheduling a surgery and auto-fill OT Reports by procedure name or alias.
                                         </div>
                                     </div>
                                 </div>
@@ -1329,49 +1443,31 @@ export default function SurgeryTemplatesPage() {
                             const previewContext = withPreviewDefaults(noteContext);
                             return (
                                 <>
-                                    <div className="bg-slate-900 text-white rounded-2xl p-5 flex items-center justify-between">
-                                        <div>
-                                            <p className="text-[11px] uppercase tracking-widest text-slate-300">OT Note Template</p>
-                                            <h3 className="text-lg font-black">{previewTemplate.procedure}</h3>
-                                            <p className="text-xs text-slate-300 mt-1">{previewTemplate.category}</p>
+                                    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+                                        <div className="grid grid-cols-3 gap-6 text-[13px]">
+                                            <div className="space-y-3">
+                                                <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">Patient</p>
+                                                <p className="text-slate-700">Name: <span className="font-semibold text-slate-900">{previewContext.patient_name}</span></p>
+                                                <p className="text-slate-700">UHID: <span className="font-semibold text-slate-900">{previewContext.patient_uhid || '-'}</span></p>
+                                                <p className="text-slate-700">Age/Gender: <span className="font-semibold text-slate-900">{previewContext.patient_age} / {previewContext.patient_gender}</span></p>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">Visit</p>
+                                                <p className="text-slate-700">Surgeon: <span className="font-semibold text-slate-900">{previewContext.surgeon || '-'}</span></p>
+                                                <p className="text-slate-700">OT: <span className="font-semibold text-slate-900">{previewContext.ot || '-'}</span></p>
+                                                <p className="text-slate-700">Date: <span className="font-semibold text-slate-900">{previewContext.date || '-'}</span></p>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">OT Report</p>
+                                                <p className="text-slate-700">Procedure: <span className="font-semibold text-slate-900">{previewTemplate.procedure}</span></p>
+                                                <p className="text-slate-700">Category: <span className="font-semibold text-slate-900">{previewTemplate.category}</span></p>
+                                                <p className="text-slate-700">Time: <span className="font-semibold text-slate-900">{previewContext.time || '-'}</span></p>
+                                            </div>
                                         </div>
-                                        <div className="text-right">
-                                            <p className="text-[11px] uppercase tracking-widest text-slate-300">Collection</p>
-                                            <p className="text-sm font-semibold">{previewContext.date}</p>
-                                            <p className="text-xs text-slate-300">{previewContext.time}</p>
-                                        </div>
-                                    </div>
+                                    </section>
 
                                     <div className="bg-white border border-slate-100 rounded-2xl p-4">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Patient Details</p>
-                                        <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                                <p className="text-[10px] uppercase tracking-widest text-slate-400">Patient</p>
-                                                <p className="font-semibold text-slate-800">{previewContext.patient_name}</p>
-                                                <p className="text-xs text-slate-500">UHID: {previewContext.patient_uhid}</p>
-                                            </div>
-                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                                <p className="text-[10px] uppercase tracking-widest text-slate-400">Age / Gender</p>
-                                                <p className="font-semibold text-slate-800">{previewContext.patient_age} / {previewContext.patient_gender}</p>
-                                                <p className="text-xs text-slate-500">OT: {previewContext.ot}</p>
-                                            </div>
-                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                                <p className="text-[10px] uppercase tracking-widest text-slate-400">Surgeon</p>
-                                                <p className="font-semibold text-slate-800">{previewContext.surgeon}</p>
-                                            </div>
-                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                                <p className="text-[10px] uppercase tracking-widest text-slate-400">Anesthetist</p>
-                                                <p className="font-semibold text-slate-800">{previewContext.anesthetist}</p>
-                                            </div>
-                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 col-span-2">
-                                                <p className="text-[10px] uppercase tracking-widest text-slate-400">Diagnosis</p>
-                                                <p className="font-semibold text-slate-800">{previewContext.diagnosis}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-white border border-slate-100 rounded-2xl p-4">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">OT Notes</p>
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">OT Report</p>
                                         <div className="mt-3 space-y-3">
                                             {previewTemplate.sections.map((section) => (
                                                 <div key={section.id} className="flex items-start gap-3 border border-slate-100 rounded-xl p-3">
@@ -1435,6 +1531,12 @@ export default function SurgeryTemplatesPage() {
 
                                     <div className="flex justify-end gap-2">
                                         <button
+                                            onClick={() => handleDownloadPreview(previewTemplate)}
+                                            className="px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100 transition-all"
+                                        >
+                                            Download
+                                        </button>
+                                        <button
                                             onClick={() => handlePrintPreview(previewTemplate)}
                                             className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-gray-50 transition-all"
                                         >
@@ -1452,7 +1554,7 @@ export default function SurgeryTemplatesPage() {
                 <Modal
                     open={showNoteModal}
                     onClose={() => { setShowNoteModal(false); setAutoSyncNote(true); }}
-                    title={`OT Notes: ${selectedTemplate.procedure}`}
+                    title={`OT Report: ${selectedTemplate.procedure}`}
                     size="lg"
                 >
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1467,17 +1569,17 @@ export default function SurgeryTemplatesPage() {
                             <FormInput placeholder="Surgeon" value={noteContext.surgeon} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, surgeon: e.target.value })} />
                             <FormInput placeholder="Anesthetist" value={noteContext.anesthetist} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, anesthetist: e.target.value })} />
                             <div className="grid grid-cols-2 gap-2">
-                                <FormInput placeholder="Sample Type" value={noteContext.ot} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, ot: e.target.value })} />
+                                <FormInput placeholder="OT" value={noteContext.ot} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, ot: e.target.value })} />
                                 <FormInput type="date" value={noteContext.date} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, date: e.target.value })} />
                             </div>
                             <div className="grid grid-cols-2 gap-2">
-                                <FormInput placeholder="Collection Time" value={noteContext.time} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, time: e.target.value })} />
+                                <FormInput placeholder="Surgery Time" value={noteContext.time} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, time: e.target.value })} />
                                 <FormInput placeholder="Diagnosis" value={noteContext.diagnosis} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNoteContext({ ...noteContext, diagnosis: e.target.value })} />
                             </div>
                         </div>
                         <div className="space-y-3">
                             <div className="flex items-center justify-between">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">OT Notes Editor</p>
+                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">OT Report Editor</p>
                                 <button
                                     onClick={() => { setAutoSyncNote(true); setNoteText(buildNoteText(selectedTemplate, noteContext)); }}
                                     className="text-[10px] font-black uppercase text-blue-600"

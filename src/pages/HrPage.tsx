@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import OpenSourceBannerVisual from '../components/common/OpenSourceBannerVisual';
 import DashboardPageWrapper from '../components/layout/DashboardPageWrapper';
 import HrDirectoryWorkspace from '../components/hr/HrDirectoryWorkspace';
 import type { HrWorkspace } from '../modules/hr/types';
@@ -39,7 +38,7 @@ export default function HrPage() {
         <DashboardPageWrapper className="w-full h-full">
             <div className="space-y-5">
                 <section className="overflow-hidden rounded-xl border border-border-light bg-white">
-                    <div className="grid gap-5 px-5 py-5 md:grid-cols-[minmax(0,1.15fr)_320px] md:items-center">
+                    <div className="px-5 py-5">
                         <div>
                             <p className="text-[11px] font-black uppercase tracking-[0.2em] text-text-muted">Staff Management</p>
                             <h1 className="mt-2 text-3xl font-black tracking-tight text-text-main">Human Resources</h1>
@@ -63,9 +62,6 @@ export default function HrPage() {
                                     </button>
                                 ))}
                             </div>
-                        </div>
-                        <div className="h-[180px] md:h-[200px]">
-                            <OpenSourceBannerVisual variant="hr" />
                         </div>
                     </div>
                 </section>

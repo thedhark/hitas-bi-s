@@ -45,51 +45,9 @@ export default function BedManagementInsightsPage() {
     const unbilledCompletedCount = (state.unbilledCharges || []).filter((c: any) => c.sourceType === 'room' && c.status === 'pending').length;
     const readyBedRate = getCompletionRate(availableBeds, totalBeds);
 
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [tableSearch, setTableSearch] = useState('');
     const [stayFilter, setStayFilter] = useState<'all' | 'critical' | 'long'>('all');
     const [page, setPage] = useState(1);
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
-    const buildBedEventsForDate = (dateKey: string) => [
-        ...(state.patients || [])
-            .filter((p: any) => p.admitDate === dateKey)
-            .map((p: any) => ({ id: `adm-${p.id}`, kind: 'appointment' as const, title: `${p.name} admitted` })),
-        ...allBeds
-            .filter((b: any) => b.reservationExpiresAt && new Date(b.reservationExpiresAt).toISOString().split('T')[0] === dateKey)
-            .map((b: any) => ({ id: `res-${b.id}`, kind: 'followup' as const, title: `${b.number} reservation` })),
-        ...allBeds
-            .filter((b: any) => b.status === 'maintenance' && dateKey === todayIso)
-            .map((b: any) => ({ id: `mnt-${b.id}`, kind: 'maintenance' as const, title: `${b.number} maintenance` })),
-    ];
-    const selectedDateEvents = buildBedEventsForDate(selectedCalendarDate);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const appointmentIndicator = selectedDateEvents.filter(e => e.kind === 'appointment').length;
-    const followupIndicator = selectedDateEvents.filter(e => e.kind === 'followup').length;
-    const maintenanceIndicator = selectedDateEvents.filter(e => e.kind === 'maintenance').length;
-    const eventDotKindsForDate = (dateKey: string) => {
-        const events = buildBedEventsForDate(dateKey);
-        return {
-            admit: events.some(e => e.kind === 'appointment'),
-            reserve: events.some(e => e.kind === 'followup'),
-            maintenance: events.some(e => e.kind === 'maintenance'),
-        };
-    };
     const occupiedRows = useMemo(() => {
         return wards.flatMap((ward: any) => {
             return (ward.beds || [])

@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useDataStore, genId, skipNextBackendStateSync, type Drug, type PharmacyOrder, type UnbilledCharge } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
+import { ButtonBusyDots } from '../components/ui/Button';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
-import OpenSourceBannerVisual from '../components/common/OpenSourceBannerVisual';
 import { FormField, FormInput, FormSelect, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useFormValidation } from '../hooks/useFormValidation';
 import { useToast } from '../components/ui/Toast';
@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useBackendPreference } from '../hooks/useBackendPreference';
 import { createDrug, createPharmacyOrder, createPurchaseOrder, createUnbilledCharge, updateDrug as updateDrugRequest, updatePharmacyOrder as updatePharmacyOrderRequest } from '../utils/api';
 import { getDrugExpiryMeta, getDrugInventoryMeta } from '../utils/inventoryStatus';
+import { toLocalIsoDate } from '../utils/dates';
 
 function getStockStatus(d: Drug): { label: string; color: string } {
     const meta = getDrugInventoryMeta(d);
@@ -48,9 +49,33 @@ const displayNumericInput = (value: number | string | null | undefined) => {
 };
 
 const categories = ['All', 'Analgesic', 'Antibiotic', 'Rehydration', 'Obstetric', 'Supplement', 'Vaccine', 'Antiseptic'];
+const gstSlabs = [0, 2.5, 5, 12, 18, 28];
+
+const normalizeGstRate = (value: unknown) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 5;
+    return Math.min(100, Math.max(0, numeric));
+};
+
+const normalizeTaxComponentRate = (value: unknown) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 0;
+    return Math.min(100, Math.max(0, numeric));
+};
+
+const getDrugGstRate = (drug?: Pick<Drug, 'gstRate'> | null) => normalizeGstRate(drug?.gstRate ?? 5);
+const splitGstRate = (gstRate: number) => Number((normalizeGstRate(gstRate) / 2).toFixed(2));
+const combineGstSplit = (cgstRate: unknown, sgstRate: unknown) => Number((normalizeTaxComponentRate(cgstRate) + normalizeTaxComponentRate(sgstRate)).toFixed(2));
+const getDrugTaxSplit = (drug?: Pick<Drug, 'gstRate' | 'cgstRate' | 'sgstRate'> | null) => {
+    const fallbackGstRate = getDrugGstRate(drug);
+    const fallbackSplit = splitGstRate(fallbackGstRate);
+    const cgstRate = normalizeTaxComponentRate(drug?.cgstRate ?? fallbackSplit);
+    const sgstRate = normalizeTaxComponentRate(drug?.sgstRate ?? fallbackSplit);
+    return { gstRate: combineGstSplit(cgstRate, sgstRate) || fallbackGstRate, cgstRate, sgstRate };
+};
 
 const emptyDrug: Omit<Drug, 'id'> = {
-    name: '', generic: '', category: '', stock: 0, unit: 'tablets', reorderLevel: 20, price: 0, incomingPrice: 0, expiry: '', supplier: '', batchNo: '',
+    name: '', generic: '', category: '', hsnSac: '', tags: [], gstRate: 5, cgstRate: 2.5, sgstRate: 2.5, stock: 0, unit: 'tablets', reorderLevel: 20, price: 0, incomingPrice: 0, expiry: '', supplier: '', batchNo: '',
 };
 
 // â”€â”€â”€ Dispensing history data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -78,8 +103,6 @@ export default function PharmacyPage() {
     const pharmacists = state.staff.filter(s => s.role.toLowerCase().includes('pharmacist') || s.department.toLowerCase().includes('pharmacy'));
 
     const [activeTab, setActiveTab] = useState<PharmTab>('dashboard');
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [search, setSearch] = useState('');
     const [catFilter, setCatFilter] = useState('All');
     const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'in'>('all');
@@ -95,6 +118,10 @@ export default function PharmacyPage() {
     const [editingDrug, setEditingDrug] = useState<Drug | null>(null);
     const [form, setForm] = useState(emptyDrug);
     const [deleteTarget, setDeleteTarget] = useState<Drug | null>(null);
+    const [isSavingDrug, setIsSavingDrug] = useState(false);
+    const [isDispensingBill, setIsDispensingBill] = useState(false);
+    const [isCompletingSale, setIsCompletingSale] = useState(false);
+    const [fulfillingOrderId, setFulfillingOrderId] = useState<string | null>(null);
 
     // Dispense form state
     const [showDispense, setShowDispense] = useState(false);
@@ -286,6 +313,14 @@ export default function PharmacyPage() {
                 qty,
                 price: unitPrice,
                 amount: Number((unitPrice * qty).toFixed(2)),
+                hsnSac: item.hsnSac || catalogDrug?.hsnSac || '',
+                expiryDate: item.expiryDate || catalogDrug?.expiry || '',
+                gstRate: item.gstRate ?? catalogDrug?.gstRate,
+                cgstRate: item.cgstRate ?? catalogDrug?.cgstRate,
+                sgstRate: item.sgstRate ?? catalogDrug?.sgstRate,
+                taxAmount: item.taxAmount,
+                cgstAmount: item.cgstAmount,
+                sgstAmount: item.sgstAmount,
             };
         });
         const subtotal = Number(resolvedItems.reduce((sum, item) => sum + item.amount, 0).toFixed(2));
@@ -428,7 +463,6 @@ export default function PharmacyPage() {
         const matchSupplier = supplierFilter === 'All' || d.supplier === supplierFilter;
         const matchBatch = !batchSearch || d.batchNo.toLowerCase().includes(batchSearch.toLowerCase());
         
-        const status = getStockStatus(d);
         const inventoryMeta = getDrugInventoryMeta(d);
         const alertMeta = getAlertMeta(d);
         const isLowStockVisible = alertMeta.lowStockCondition && !alertMeta.lowMuted;
@@ -464,7 +498,12 @@ export default function PharmacyPage() {
     }, [search, catFilter, stockFilter, expiryFilter, supplierFilter, batchSearch]);
 
     const openAdd = () => { setEditingDrug(null); setForm({ ...emptyDrug, batchNo: `BT-${new Date().getFullYear()}-${Math.floor(Math.random() * 900) + 100}` }); setShowForm(true); };
-    const openEdit = (d: Drug) => { setEditingDrug(d); setForm({ name: d.name, generic: d.generic, category: d.category, stock: d.stock, unit: d.unit, reorderLevel: d.reorderLevel, price: d.price, incomingPrice: d.incomingPrice || 0, expiry: d.expiry, supplier: d.supplier, batchNo: d.batchNo }); setShowForm(true); };
+    const openEdit = (d: Drug) => {
+        const { gstRate, cgstRate, sgstRate } = getDrugTaxSplit(d);
+        setEditingDrug(d);
+        setForm({ name: d.name, generic: d.generic, category: d.category, hsnSac: d.hsnSac || '', tags: d.tags || [], gstRate, cgstRate, sgstRate, stock: d.stock, unit: d.unit, reorderLevel: d.reorderLevel, price: d.price, incomingPrice: d.incomingPrice || 0, expiry: d.expiry, supplier: d.supplier, batchNo: d.batchNo });
+        setShowForm(true);
+    };
 
     const { addToast } = useToast();
     const { errors, validate, validateAll, clearError, clearAllErrors } = useFormValidation<typeof form>({
@@ -479,7 +518,12 @@ export default function PharmacyPage() {
     });
 
     const handleSave = async () => {
+        if (isSavingDrug) return;
         if (!validateAll(form)) return;
+        const cgstRate = normalizeTaxComponentRate(form.cgstRate);
+        const sgstRate = normalizeTaxComponentRate(form.sgstRate);
+        const gstRate = combineGstSplit(cgstRate, sgstRate);
+        const formPayload = { ...form, gstRate, cgstRate, sgstRate };
         if (!form.unit.trim()) {
             addToast('Unit is required', 'error');
             return;
@@ -488,28 +532,43 @@ export default function PharmacyPage() {
             addToast('Reorder level cannot be negative', 'error');
             return;
         }
+        setIsSavingDrug(true);
         try {
             if (editingDrug) {
-                const savedDrug = await updateDrugRequest(editingDrug.id, { ...editingDrug, ...form } as unknown as Record<string, unknown>);
+                const savedDrug = await updateDrugRequest(editingDrug.id, { ...editingDrug, ...formPayload } as unknown as Record<string, unknown>);
                 skipNextBackendStateSync();
                 dispatch({ type: 'UPDATE_DRUG', payload: savedDrug });
-                addToast(`${form.name} updated successfully`, 'success');
+                addToast(`${formPayload.name} updated successfully`, 'success');
             } else {
-                const savedDrug = await createDrug({ id: genId('D'), ...form } as unknown as Record<string, unknown>);
+                const savedDrug = await createDrug({ id: genId('D'), ...formPayload } as unknown as Record<string, unknown>);
                 skipNextBackendStateSync();
                 dispatch({ type: 'ADD_DRUG', payload: savedDrug as Drug });
-                addToast(`${form.name} added to inventory`, 'success');
+                addToast(`${formPayload.name} added to inventory`, 'success');
             }
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to save medicine.', 'error');
             return;
+        } finally {
+            setIsSavingDrug(false);
         }
         clearAllErrors();
         setShowForm(false);
     };
 
     const updateField = (field: string, value: any) => {
-        setForm(f => ({ ...f, [field]: value }));
+        if (field === 'gstRate') {
+            const gstRate = normalizeGstRate(value);
+            const splitRate = splitGstRate(gstRate);
+            setForm(f => ({ ...f, gstRate, cgstRate: splitRate, sgstRate: splitRate }));
+        } else if (field === 'cgstRate' || field === 'sgstRate') {
+            const componentRate = normalizeTaxComponentRate(value);
+            setForm(f => {
+                const nextForm = { ...f, [field]: componentRate };
+                return { ...nextForm, gstRate: combineGstSplit(nextForm.cgstRate, nextForm.sgstRate) };
+            });
+        } else {
+            setForm(f => ({ ...f, [field]: value }));
+        }
         clearError(field);
     };
 
@@ -521,7 +580,7 @@ export default function PharmacyPage() {
             mrp: 0,
             batchNo: `BT-${new Date().getFullYear()}-${Math.floor(Math.random() * 900) + 100}`,
             supplier: '',
-            expiry: new Date(new Date().setFullYear(new Date().getFullYear() + 2)).toISOString().split('T')[0]
+            expiry: toLocalIsoDate(new Date(new Date().setFullYear(new Date().getFullYear() + 2)))
         });
         setShowRefillForm(true);
     };
@@ -562,7 +621,7 @@ export default function PharmacyPage() {
             quantity: refillForm.quantity,
             costPrice: refillForm.costPrice,
             mrp: refillForm.mrp,
-            date: new Date().toISOString().split('T')[0],
+            date: toLocalIsoDate(),
             status: 'Received' as const,
             receivedBy: state.currentUser?.name || 'System Admin',
             totalCost: refillForm.quantity * refillForm.costPrice
@@ -591,12 +650,23 @@ export default function PharmacyPage() {
         }
     };
 
-    const dispenseTotal = dispenseItems.reduce((sum, item) => {
+    const dispenseSubtotal = dispenseItems.reduce((sum, item) => {
         const drug = drugs.find(d => d.id === item.drugId);
         return sum + (drug ? drug.price * item.qty : 0);
     }, 0);
+    const dispenseTaxDetails = dispenseItems.map(item => {
+        const drug = drugs.find(d => d.id === item.drugId);
+        const amount = drug ? Number((drug.price * item.qty).toFixed(2)) : 0;
+        const { gstRate, cgstRate, sgstRate } = getDrugTaxSplit(drug);
+        const cgstAmount = Number(((amount * cgstRate) / 100).toFixed(2));
+        const sgstAmount = Number(((amount * sgstRate) / 100).toFixed(2));
+        return { item, drug, amount, gstRate, cgstRate, sgstRate, cgstAmount, sgstAmount, taxAmount: Number((cgstAmount + sgstAmount).toFixed(2)) };
+    });
+    const dispenseTax = Number(dispenseTaxDetails.reduce((sum, item) => sum + item.taxAmount, 0).toFixed(2));
+    const dispenseTotal = Number((dispenseSubtotal + dispenseTax).toFixed(2));
 
     const handleDispenseSubmit = async () => {
+        if (isDispensingBill) return;
         const patientUhid = dispensePatient === 'Outpatient' ? 'Walk-in' : dispensePatient;
         const selectedPatient = state.patients.find((p) => p.uhid === patientUhid);
         if (!patientUhid.trim()) {
@@ -628,6 +698,7 @@ export default function PharmacyPage() {
         }
 
         const orderId = genId('PHR');
+        setIsDispensingBill(true);
         try {
             const savedOrder = await createPharmacyOrder({
                 id: orderId,
@@ -636,16 +707,30 @@ export default function PharmacyPage() {
                 journeyId: selectedPatient?.journeyId,
                 doctorStaffId: state.currentUser?.id || undefined,
                 doctorId: state.currentUser?.id || dispensedBy,
-                date: new Date().toISOString().split('T')[0],
-                items: validItems.map(({ drug, qty }) => ({
+                date: toLocalIsoDate(),
+                items: validItems.map(({ drug, qty }) => {
+                    const amount = Number((drug.price * qty).toFixed(2));
+                    const { gstRate, cgstRate, sgstRate } = getDrugTaxSplit(drug);
+                    const cgstAmount = Number(((amount * cgstRate) / 100).toFixed(2));
+                    const sgstAmount = Number(((amount * sgstRate) / 100).toFixed(2));
+                    return {
                     drugId: drug.id,
                     name: drug.name,
                     dosage: 'As directed',
                     frequency: 'As directed',
                     duration: 'As directed',
                     instructions: '',
-                    qty
-                })),
+                    qty,
+                    rate: drug.price,
+                    hsnSac: drug.hsnSac || '',
+                    gstRate,
+                    cgstRate,
+                    sgstRate,
+                    taxAmount: Number((cgstAmount + sgstAmount).toFixed(2)),
+                    cgstAmount,
+                    sgstAmount
+                    };
+                }),
                 status: 'dispensed',
                 billingStatus: 'unbilled',
                 totalAmount: dispenseTotal
@@ -661,7 +746,7 @@ export default function PharmacyPage() {
                 patientUhid,
                 journeyId: selectedPatient?.journeyId,
                 doctorId: state.currentUser?.id || undefined,
-                date: new Date().toISOString().split('T')[0],
+                date: toLocalIsoDate(),
                 description: `Pharmacy Dispense (${orderId})`,
                 amount: dispenseTotal,
                 sourceType: 'pharmacy',
@@ -681,6 +766,8 @@ export default function PharmacyPage() {
             setDispenseItems([{ drugId: '', qty: 1 }]);
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to dispense drugs.', 'error');
+        } finally {
+            setIsDispensingBill(false);
         }
     };
 
@@ -699,7 +786,8 @@ export default function PharmacyPage() {
                 }
                 return current.map(item => item.id === drug.id ? { ...item, qty: item.qty + 1, amount: (item.qty + 1) * item.price } : item);
             }
-            return [...current, { id: drug.id, name: drug.name, qty: 1, price: drug.price, amount: drug.price }];
+            const { gstRate, cgstRate, sgstRate } = getDrugTaxSplit(drug);
+            return [...current, { id: drug.id, name: drug.name, qty: 1, price: drug.price, amount: drug.price, hsnSac: drug.hsnSac || '', expiryDate: drug.expiry || '', gstRate, cgstRate, sgstRate }];
         });
     };
 
@@ -717,9 +805,22 @@ export default function PharmacyPage() {
         setPosCart(current => current.filter(item => item.id !== id));
     };
 
-    const posSubtotal = posCart.reduce((sum, item) => sum + item.amount, 0);
-    const posTax = posSubtotal * 0.05; // Standard 5% Healthcare Cess / Tax
-    const posGrandTotal = Math.max(0, posSubtotal + posTax - posDiscount);
+    const posSubtotal = Number(posCart.reduce((sum, item) => sum + item.amount, 0).toFixed(2));
+    const posTaxableAmount = Math.max(0, Number((posSubtotal - posDiscount).toFixed(2)));
+    const posTaxDetails = posCart.map(item => {
+        const lineShare = posSubtotal > 0 ? item.amount / posSubtotal : 0;
+        const taxableAmount = Number((posTaxableAmount * lineShare).toFixed(2));
+        const gstRate = normalizeGstRate(item.gstRate ?? getDrugGstRate(drugs.find(d => d.id === item.id)));
+        const cgstRate = normalizeTaxComponentRate(item.cgstRate ?? splitGstRate(gstRate));
+        const sgstRate = normalizeTaxComponentRate(item.sgstRate ?? splitGstRate(gstRate));
+        const cgstAmount = Number(((taxableAmount * cgstRate) / 100).toFixed(2));
+        const sgstAmount = Number(((taxableAmount * sgstRate) / 100).toFixed(2));
+        return { ...item, taxableAmount, gstRate, cgstRate, sgstRate, cgstAmount, sgstAmount, taxAmount: Number((cgstAmount + sgstAmount).toFixed(2)) };
+    });
+    const posCgst = Number(posTaxDetails.reduce((sum, item) => sum + Number(item.cgstAmount || 0), 0).toFixed(2));
+    const posSgst = Number(posTaxDetails.reduce((sum, item) => sum + Number(item.sgstAmount || 0), 0).toFixed(2));
+    const posTax = Number((posCgst + posSgst).toFixed(2));
+    const posGrandTotal = Math.max(0, Number((posTaxableAmount + posTax).toFixed(2)));
 
     const handlePosPatientSelect = (patientId: string) => {
         setPosPatientId(patientId);
@@ -734,6 +835,7 @@ export default function PharmacyPage() {
     };
 
     const handleCompleteSale = async () => {
+        if (isCompletingSale) return;
         if (posCart.length === 0) return;
         const patient = patients.find(p => p.id === posPatientId) || patients.find(p => p.uhid === posPatientId);
 
@@ -743,13 +845,16 @@ export default function PharmacyPage() {
             patientName: patient ? patient.name : 'Walk-in / Cash',
             patientId: patient ? patient.uhid : undefined,
             pharmacistName: state.currentUser?.name || pharmacists[0]?.name || 'System Admin',
-            items: posCart,
+            items: posTaxDetails,
             subtotal: posSubtotal,
             discount: posDiscount,
             tax: posTax,
+            cgstRate: posTaxableAmount > 0 ? Number(((posCgst / posTaxableAmount) * 100).toFixed(2)) : 0,
+            sgstRate: posTaxableAmount > 0 ? Number(((posSgst / posTaxableAmount) * 100).toFixed(2)) : 0,
             total: posGrandTotal
         };
 
+        setIsCompletingSale(true);
         try {
             const savedOrder = await createPharmacyOrder({
                 id: rData.receiptNo,
@@ -758,14 +863,23 @@ export default function PharmacyPage() {
                 journeyId: patient?.journeyId,
                 doctorId: state.currentUser?.id || posDoctor || 'POS',
                 date: new Date().toISOString(),
-                items: posCart.map(item => ({
+                items: posTaxDetails.map(item => ({
                     drugId: item.id,
                     name: item.name,
                     dosage: 'POS sale',
                     frequency: 'NA',
                     duration: 'NA',
                     instructions: `${posSaleType} • ${posPaymentMethod}`,
-                    qty: item.qty
+                    qty: item.qty,
+                    rate: item.price,
+                    hsnSac: item.hsnSac || String(drugs.find(d => d.id === item.id)?.hsnSac || ''),
+                    expiryDate: String(drugs.find(d => d.id === item.id)?.expiry || ''),
+                    gstRate: item.gstRate,
+                    cgstRate: item.cgstRate,
+                    sgstRate: item.sgstRate,
+                    taxAmount: item.taxAmount,
+                    cgstAmount: item.cgstAmount,
+                    sgstAmount: item.sgstAmount
                 })),
                 status: 'dispensed',
                 billingStatus: posPatientId ? 'unbilled' : 'paid',
@@ -786,7 +900,7 @@ export default function PharmacyPage() {
                     patientUhid: patient?.uhid || posPatientId,
                     journeyId: patient?.journeyId,
                     doctorId: state.currentUser?.id || undefined,
-                    date: new Date().toISOString().split('T')[0],
+                    date: toLocalIsoDate(),
                     description: `Pharmacy POS: ${posCart.map(i => i.name).join(', ')}`,
                     amount: posGrandTotal,
                     sourceType: 'pharmacy',
@@ -814,12 +928,14 @@ export default function PharmacyPage() {
             setTimeout(() => window.print(), 400);
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to complete sale.', 'error');
+        } finally {
+            setIsCompletingSale(false);
         }
     };
 
     const posFilteredDrugs = drugs.filter(d => d.name.toLowerCase().includes(posSearch.toLowerCase()) || d.generic.toLowerCase().includes(posSearch.toLowerCase()));
 
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = toLocalIsoDate();
     const todayOrders = state.pharmacyOrders.filter(o => asIsoDateKey(o.date) === todayIso);
     const todayPending = todayOrders.filter(o => o.status === 'pending').length;
     const todayDispensed = todayOrders.filter(o => o.status === 'dispensed').length;
@@ -854,52 +970,6 @@ export default function PharmacyPage() {
     const unbilledCompletedCount = openPharmacyCharges.length;
     const openPharmacyChargeAmount = openPharmacyCharges.reduce((sum, charge) => sum + Number(charge.amount || 0), 0);
     const visitsTodayCount = todayOrders.length;
-
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
-    const buildPharmacyEventsForDate = (dateKey: string) => [
-        ...state.pharmacyOrders
-            .filter(o => asIsoDateKey(o.date) === dateKey)
-            .map(o => ({
-                id: `ord-${o.id}`,
-                title: `Order ${o.id}`,
-                kind: o.status === 'pending' ? 'appointment' : 'report',
-                time: '09:00',
-            })),
-        ...state.purchaseOrders
-            .filter(p => asIsoDateKey(p.date) === dateKey)
-            .map(p => ({
-                id: `po-${p.id}`,
-                title: `PO ${p.id}`,
-                kind: 'maintenance',
-                time: '11:00',
-            })),
-    ];
-    const selectedDateEvents = buildPharmacyEventsForDate(selectedCalendarDate);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const appointmentIndicator = selectedDateEvents.filter(e => e.kind === 'appointment').length;
-    const maintenanceIndicator = selectedDateEvents.filter(e => e.kind === 'maintenance').length;
-    const eventDotKindsForDate = (dateKey: string) => {
-        const events = buildPharmacyEventsForDate(dateKey);
-        return {
-            order: events.some(e => e.kind === 'appointment'),
-            procurement: events.some(e => e.kind === 'maintenance'),
-        };
-    };
 
     return (
         <div className={`h-full flex flex-col ${activeTab === 'dispense' ? 'pb-0' : 'pb-24'}`}>
@@ -972,30 +1042,10 @@ export default function PharmacyPage() {
                 </div>
             )}
             <div className="space-y-4 w-full print:hidden">
-                <section
-                    className="relative overflow-hidden rounded-xl bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 border border-slate-200/60 shadow-[0_18px_48px_-35px_rgba(15,23,42,0.65)]"
-                >
-                    <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500 opacity-[0.08] rounded-full blur-3xl pointer-events-none"></div>
-                    <div className="relative z-10 h-[180px] md:h-[220px] flex items-center justify-center py-5 md:py-6 px-4">
-                        <OpenSourceBannerVisual variant="pharmacy" className="rounded-[28px]" />
-                    </div>
-                </section>
                 <section>
                 {/* Tabs */}
-                <div className="flex flex-col gap-3">
-                    {canCreate && <div className="flex justify-start sm:justify-end">
-                        <button
-                            onClick={openAdd}
-                            type="button"
-                            aria-label="Add Medicine"
-                            title="Add Medicine"
-                            className="ui-btn ui-btn-accent h-10 px-4 whitespace-nowrap"
-                        >
-                            <span className="material-icons-outlined text-lg">add_circle</span>
-                            <span className="text-sm font-semibold">Add Medicine</span>
-                        </button>
-                    </div>}
-                    <div className="overflow-x-auto no-scrollbar lg:flex-1">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="overflow-x-auto no-scrollbar xl:flex-1">
                         <div className="ui-segmented-control min-w-max">
                             {([
                                 { key: 'dashboard' as PharmTab, label: 'Insights', icon: 'insights' },
@@ -1016,6 +1066,18 @@ export default function PharmacyPage() {
                             ))}
                         </div>
                     </div>
+                    {canCreate && <div className="flex justify-start xl:justify-end xl:pl-4">
+                        <button
+                            onClick={openAdd}
+                            type="button"
+                            aria-label="Add Medicine"
+                            title="Add Medicine"
+                            className="ui-btn ui-btn-accent h-10 px-4 whitespace-nowrap"
+                        >
+                            <span className="material-icons-outlined text-lg">add_circle</span>
+                            <span className="text-sm font-semibold">Add Medicine</span>
+                        </button>
+                    </div>}
                 </div>
 
                 {activeTab === 'dashboard' && (
@@ -1494,6 +1556,7 @@ export default function PharmacyPage() {
                                                     <td className="px-5 py-3 text-center">
                                                         <button
                                                             onClick={async () => {
+                                                                if (fulfillingOrderId) return;
                                                                 const shortage = order.items.find(item => {
                                                                     const drug = state.drugs.find(d => d.id === item.drugId);
                                                                     return drug && drug.stock < (item.qty || 1);
@@ -1502,6 +1565,7 @@ export default function PharmacyPage() {
                                                                     addToast(`Insufficient stock for ${shortage.name}`, 'error');
                                                                     return;
                                                                 }
+                                                                setFulfillingOrderId(order.id);
                                                                 try {
                                                                     const savedOrder = await updatePharmacyOrderRequest(order.id, { ...order, status: 'dispensed' });
                                                                     const updatedDrugs = await Promise.all(order.items.map(async (item) => {
@@ -1516,7 +1580,7 @@ export default function PharmacyPage() {
                                                                         patientUhid: order.patientUhid,
                                                                         journeyId: linkedPatient?.journeyId || order.journeyId,
                                                                         doctorId: order.doctorStaffId || order.doctorId || undefined,
-                                                                        date: new Date().toISOString().split('T')[0],
+                                                                        date: toLocalIsoDate(),
                                                                         description: `Rx Dispense: ${order.items.map(i => i.name).join(', ')}`,
                                                                         amount: order.totalAmount,
                                                                         sourceType: 'pharmacy',
@@ -1530,11 +1594,16 @@ export default function PharmacyPage() {
                                                                     addToast(`Prescription ${order.id} dispensed successfully.`, 'success');
                                                                 } catch (error) {
                                                                     addToast(error instanceof Error ? error.message : 'Unable to dispense prescription.', 'error');
+                                                                } finally {
+                                                                    setFulfillingOrderId(null);
                                                                 }
                                                             }}
-                                                            className="bg-primary text-white text-[10px] font-black px-4 py-2 rounded-xl hover:bg-primary-dark transition-all shadow-lg shadow-primary/20 uppercase tracking-widest"
+                                                            disabled={!!fulfillingOrderId}
+                                                            aria-busy={fulfillingOrderId === order.id || undefined}
+                                                            className={`inline-flex items-center justify-center gap-1.5 bg-primary text-white text-[10px] font-black px-4 py-2 rounded-xl hover:bg-primary-dark transition-all shadow-lg shadow-primary/20 uppercase tracking-widest disabled:opacity-70 disabled:cursor-not-allowed ${fulfillingOrderId === order.id ? 'btn-busy' : ''}`}
                                                         >
-                                                            Dispense Meds
+                                                            {fulfillingOrderId === order.id ? 'Dispensing' : 'Dispense Meds'}
+                                                            {fulfillingOrderId === order.id && <ButtonBusyDots />}
                                                         </button>
                                                         <button
                                                             onClick={() => setPrescriptionPrintOrder(order)}
@@ -1679,6 +1748,9 @@ export default function PharmacyPage() {
                                                 <div className="text-right">
                                                     <p className="font-black text-text-main text-sm">{item.amount.toFixed(2)}</p>
                                                     <p className="text-[10px] text-text-muted">{item.price}/ea</p>
+                                                    <p className="text-[10px] font-bold text-blue-600">
+                                                        GST {Number(item.gstRate ?? 5).toFixed(2)}% (CGST {Number(item.cgstRate ?? Number(item.gstRate ?? 5) / 2).toFixed(2)}% + SGST {Number(item.sgstRate ?? Number(item.gstRate ?? 5) / 2).toFixed(2)}%)
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
@@ -1695,17 +1767,15 @@ export default function PharmacyPage() {
                                     <span>Discount</span>
                                     <input type="number" value={displayNumericInput(posDiscount)} onChange={e => setPosDiscount(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)} className="w-20 text-right px-2 py-1 border border-border-light rounded bg-surface-light text-text-main focus:ring-1 focus:ring-primary focus:outline-none" placeholder="" />
                                 </div>
-                                <div className="flex justify-between text-sm text-text-muted">
-                                    <span>Tax (5%)</span>
-                                    <span className="font-medium text-text-main">{posTax.toFixed(2)}</span>
-                                </div>
                                 <div className="border-t border-border-light pt-3 mt-1 flex justify-between items-center">
                                     <span className="font-bold text-text-main text-lg">Total</span>
                                     <span className="font-black text-primary text-lg">{posGrandTotal.toFixed(2)}</span>
                                 </div>
 
-                                <button onClick={handleCompleteSale} disabled={posCart.length === 0} className={`w-full mt-3 py-3 rounded-xl font-bold text-white flex justify-center items-center gap-2 transition-all shadow-md ${posCart.length > 0 ? 'bg-primary hover:bg-primary-dark shadow-primary/20' : 'bg-gray-300 shadow-none cursor-not-allowed'}`}>
-                                    <span className="material-icons-outlined">print</span> Complete & Print Bill
+                                <button onClick={handleCompleteSale} disabled={posCart.length === 0 || isCompletingSale} aria-busy={isCompletingSale || undefined} className={`w-full mt-3 py-3 rounded-xl font-bold text-white flex justify-center items-center gap-2 transition-all shadow-md disabled:opacity-70 ${isCompletingSale ? 'btn-busy bg-primary shadow-primary/20' : posCart.length > 0 ? 'bg-primary hover:bg-primary-dark shadow-primary/20' : 'bg-gray-300 shadow-none cursor-not-allowed'}`}>
+                                    {!isCompletingSale && <span className="material-icons-outlined">print</span>}
+                                    {isCompletingSale ? 'Completing & printing bill' : 'Complete & Print Bill'}
+                                    {isCompletingSale && <ButtonBusyDots />}
                                 </button>
                             </div>
                         </div>
@@ -2016,8 +2086,8 @@ export default function PharmacyPage() {
                 </section>
             </div>
 
-            <Modal open={showForm} onClose={() => { clearAllErrors(); setShowForm(false); }} title={editingDrug ? 'Edit Drug' : 'Add New Drug'} size="lg"
-                footer={<><button onClick={() => { clearAllErrors(); setShowForm(false); }} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors">Cancel</button><button onClick={handleSave} className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors"><span className="material-icons-outlined text-lg">{editingDrug ? 'save' : 'add'}</span>{editingDrug ? 'Update Drug' : 'Add Drug'}</button></>}>
+            <Modal open={showForm} onClose={() => { if (isSavingDrug) return; clearAllErrors(); setShowForm(false); }} title={editingDrug ? 'Edit Drug' : 'Add New Drug'} size="lg"
+                footer={<><button disabled={isSavingDrug} onClick={() => { clearAllErrors(); setShowForm(false); }} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button><button onClick={handleSave} disabled={isSavingDrug} aria-busy={isSavingDrug || undefined} className={`px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${isSavingDrug ? 'btn-busy' : ''}`}>{!isSavingDrug && <span className="material-icons-outlined text-lg">{editingDrug ? 'save' : 'add'}</span>}{isSavingDrug ? (editingDrug ? 'Updating drug' : 'Adding drug') : (editingDrug ? 'Update Drug' : 'Add Drug')}{isSavingDrug && <ButtonBusyDots />}</button></>}>
                 <div className="space-y-6">
                     <FormSection title="Drug Information" icon="medication">
                         <FormRow cols={3}>
@@ -2030,8 +2100,51 @@ export default function PharmacyPage() {
                             <FormField label="Category">
                                 <FormSelect value={form.category} onChange={e => updateField('category', e.target.value)} placeholder="Select" options={categories.filter(c => c !== 'All').map(c => ({ value: c, label: c }))} />
                             </FormField>
+                            <FormField label="HSN / SAC">
+                                <FormInput value={form.hsnSac || ''} onChange={e => updateField('hsnSac', e.target.value)} placeholder="e.g. 3004" />
+                            </FormField>
+                            <FormField label="GST Slab">
+                                <FormSelect
+                                    value={String(form.gstRate ?? 5)}
+                                    onChange={e => updateField('gstRate', e.target.value)}
+                                    options={Array.from(new Set([...gstSlabs, Number(form.gstRate || 0)]))
+                                        .sort((a, b) => a - b)
+                                        .map(rate => ({ value: String(rate), label: `${rate}% GST` }))}
+                                />
+                            </FormField>
                             <FormField label="Batch Number">
                                 <FormInput value={form.batchNo} onChange={e => updateField('batchNo', e.target.value)} placeholder="e.g. BT-2023-123" />
+                            </FormField>
+                        </FormRow>
+                        <FormRow cols={3} className="mt-4">
+                            <FormField label="CGST (%)">
+                                <FormInput
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="0.01"
+                                    value={displayNumericInput(form.cgstRate)}
+                                    onChange={e => updateField('cgstRate', e.target.value === '' ? 0 : e.target.value)}
+                                    placeholder="e.g. 2.5"
+                                />
+                            </FormField>
+                            <FormField label="SGST (%)">
+                                <FormInput
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="0.01"
+                                    value={displayNumericInput(form.sgstRate)}
+                                    onChange={e => updateField('sgstRate', e.target.value === '' ? 0 : e.target.value)}
+                                    placeholder="e.g. 2.5"
+                                />
+                            </FormField>
+                            <FormField label="Tags">
+                                <FormInput
+                                    value={(form.tags || []).join(', ')}
+                                    onChange={e => updateField('tags', e.target.value.split(',').map(tag => tag.trim()).filter(Boolean))}
+                                    placeholder="e.g. gst-5, otc, cold-chain"
+                                />
                             </FormField>
                         </FormRow>
                     </FormSection>
@@ -2066,8 +2179,8 @@ export default function PharmacyPage() {
                 </div>
             </Modal>
 
-            <Modal open={showDispense} onClose={() => setShowDispense(false)} title="Dispense Drugs" size="lg"
-                footer={<><button onClick={() => setShowDispense(false)} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors">Cancel</button><button onClick={handleDispenseSubmit} className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors"><span className="material-icons-outlined text-lg">receipt</span>Generate Bill â€” ₹{dispenseTotal}</button></>}>
+            <Modal open={showDispense} onClose={() => { if (!isDispensingBill) setShowDispense(false); }} title="Dispense Drugs" size="lg"
+                footer={<><button disabled={isDispensingBill} onClick={() => setShowDispense(false)} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button><button onClick={handleDispenseSubmit} disabled={isDispensingBill} aria-busy={isDispensingBill || undefined} className={`px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${isDispensingBill ? 'btn-busy' : ''}`}>{!isDispensingBill && <span className="material-icons-outlined text-lg">receipt</span>}{isDispensingBill ? 'Generating bill' : `Generate Bill - Rs ${dispenseTotal}`}{isDispensingBill && <ButtonBusyDots />}</button></>}>
                 <div className="space-y-4">
                     <FormField label="Patient Name / UHID" required>
                         <FormSearchSelect
@@ -2157,6 +2270,19 @@ export default function PharmacyPage() {
                                         <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mb-1">Category</p>
                                         <p className="text-sm font-black text-text-main uppercase">{viewingDrug.category}</p>
                                     </div>
+                                    <div className="p-3 bg-gray-50 rounded-xl border border-border-light">
+                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mb-1">HSN / SAC</p>
+                                        <p className="text-sm font-black text-text-main uppercase">{viewingDrug.hsnSac || 'Not Set'}</p>
+                                    </div>
+                                    <div className="p-3 bg-gray-50 rounded-xl border border-border-light">
+                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mb-1">GST Split</p>
+                                        {(() => {
+                                            const { gstRate, cgstRate, sgstRate } = getDrugTaxSplit(viewingDrug);
+                                            return (
+                                                <p className="text-sm font-black text-text-main">{gstRate.toFixed(2)}% <span className="text-[10px] font-bold text-text-muted">CGST {cgstRate.toFixed(2)}% + SGST {sgstRate.toFixed(2)}%</span></p>
+                                            );
+                                        })()}
+                                    </div>
                                 </div>
                             </div>
 
@@ -2182,6 +2308,10 @@ export default function PharmacyPage() {
                                                 {getExpiryStatus(viewingDrug.expiry).label}
                                             </span>
                                         </div>
+                                    </div>
+                                    <div className="p-3 bg-gray-50 rounded-xl border border-border-light col-span-2">
+                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mb-1">Tags</p>
+                                        <p className="text-sm font-black text-text-main">{(viewingDrug.tags || []).length ? viewingDrug.tags?.join(', ') : 'No tags added'}</p>
                                     </div>
                                 </div>
                             </div>

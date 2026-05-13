@@ -13,6 +13,7 @@ import { getDrugInventoryMeta } from '../utils/inventoryStatus';
 type Section = 'revenue' | 'resources' | 'clinical' | 'assets' | 'workforce' | 'feed';
 type Severity = 'all' | 'info' | 'warning' | 'critical';
 type RevenueViewMode = 'Monthly' | 'Quarterly' | 'Yearly';
+const VISIBLE_SECTIONS: Section[] = ['revenue', 'clinical', 'resources', 'assets', 'workforce', 'feed'];
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const INR = '\u20B9';
@@ -30,7 +31,7 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-emerald-100',
         icon: 'text-emerald-100/80',
-        accent: '#10b981',
+        accent: 'var(--color-primary)',
     },
     resources: {
         active: 'from-indigo-500 to-violet-500',
@@ -38,7 +39,7 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-indigo-100',
         icon: 'text-indigo-100/80',
-        accent: '#6366f1',
+        accent: 'var(--color-accent)',
     },
     clinical: {
         active: 'from-blue-500 to-cyan-500',
@@ -46,7 +47,7 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-blue-100',
         icon: 'text-blue-100/80',
-        accent: '#3b82f6',
+        accent: 'var(--color-primary)',
     },
     assets: {
         active: 'from-violet-500 to-fuchsia-500',
@@ -54,7 +55,7 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-violet-100',
         icon: 'text-violet-100/80',
-        accent: '#a855f7',
+        accent: 'var(--color-accent)',
     },
     workforce: {
         active: 'from-slate-700 to-slate-500',
@@ -62,7 +63,7 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-slate-200',
         icon: 'text-slate-200/80',
-        accent: '#6366f1',
+        accent: 'var(--color-primary)',
     },
     feed: {
         active: 'from-amber-500 to-orange-500',
@@ -70,11 +71,19 @@ const THEME: Record<Section, {
         text: 'text-white',
         subtext: 'text-amber-100',
         icon: 'text-amber-100/80',
-        accent: '#f59e0b',
+        accent: 'var(--color-accent)',
     },
 };
 
-const PIE = ['#60a5fa', '#34d399', '#f59e0b', '#f43f5e', '#a78bfa', '#22d3ee', '#f97316'];
+const PIE = [
+    'var(--color-primary)',
+    'var(--color-accent)',
+    'rgba(var(--brand-primary-rgb), 0.75)',
+    'rgba(var(--brand-accent-rgb), 0.75)',
+    'rgba(var(--brand-primary-rgb), 0.55)',
+    'rgba(var(--brand-accent-rgb), 0.55)',
+    'rgba(var(--brand-primary-rgb), 0.35)',
+];
 const ACCENT: Record<Section, string> = {
     revenue: THEME.revenue.accent,
     resources: THEME.resources.accent,
@@ -406,7 +415,8 @@ export default function IntelligencePage() {
     const { state } = useDataStore();
     const { sectionParam } = useParams<{ sectionParam?: Section }>();
     const navigate = useNavigate();
-    const section = (sectionParam as Section | undefined) || null;
+    const requestedSection = (sectionParam as Section | undefined) || null;
+    const section = requestedSection && VISIBLE_SECTIONS.includes(requestedSection) ? requestedSection : null;
     const [assetCreateTrigger] = useState(0);
     const [search, setSearch] = useState('');
     const [severity, setSeverity] = useState<Severity>('all');
@@ -436,6 +446,12 @@ export default function IntelligencePage() {
         const start = (feedPage - 1) * feedPerPage;
         return feed.slice(start, start + feedPerPage);
     }, [feed, feedPage, feedPerPage]);
+
+    useEffect(() => {
+        if (requestedSection && !VISIBLE_SECTIONS.includes(requestedSection)) {
+            navigate('/intelligence', { replace: true });
+        }
+    }, [navigate, requestedSection]);
 
     useEffect(() => {
         setFeedPage(1);
@@ -508,10 +524,10 @@ export default function IntelligencePage() {
     }, [state.invoices, state.unbilledCharges, intelligenceBounds]);
 
     const revenueSeries = [
-        { key: 'consultations', label: 'Consultations', color: '#3b82f6' },
-        { key: 'pharmacy', label: 'Pharmacy', color: '#8b5cf6' },
-        { key: 'labs', label: 'Labs', color: '#10b981' },
-        { key: 'surgeries', label: 'Surgeries', color: '#ef4444' },
+        { key: 'consultations', label: 'Consultations', color: 'var(--color-primary)' },
+        { key: 'pharmacy', label: 'Pharmacy', color: 'var(--color-accent)' },
+        { key: 'labs', label: 'Labs', color: 'rgba(var(--brand-primary-rgb), 0.72)' },
+        { key: 'surgeries', label: 'Surgeries', color: 'rgba(var(--brand-accent-rgb), 0.72)' },
     ] as const;
 
     const revenueSectionData = useMemo(() => {
@@ -610,11 +626,7 @@ export default function IntelligencePage() {
     }, [state.invoices, revenueData.monthly, revenueData.monthlyIncome, revenueViewMode, intelligenceBounds]);
     const revenueDistributionTotal = revenueSectionData.distribution.reduce((sum, row) => sum + (row.total || 0), 0);
     const resourceData = useMemo(() => {
-        const filteredDrugs = state.drugs.filter((drug) => {
-            if (!drug.expiry) return true;
-            const inventoryMeta = getDrugInventoryMeta(drug);
-            return inventoryMeta.expired || isDateWithinBounds(drug.expiry, intelligenceBounds);
-        });
+        const filteredDrugs = state.drugs;
         const filteredPurchaseOrders = state.purchaseOrders.filter((po) => isDateWithinBounds(po.date, intelligenceBounds));
         const filteredLabOrders = state.labOrders.filter((order) => isDateWithinBounds(order.date, intelligenceBounds));
         const skuCount = filteredDrugs.length;
@@ -623,7 +635,6 @@ export default function IntelligencePage() {
         const lowStock = classifiedDrugs.filter(({ meta }) => meta.lowStock).length;
         const outOfStock = classifiedDrugs.filter(({ meta }) => meta.outOfStock).length;
         const stockoutRate = skuCount ? (outOfStock / skuCount) * 100 : 0;
-        const now = Date.now();
         const expiringSoon = classifiedDrugs.filter(({ meta }) => meta.expiringIn30Days).length;
         const atRiskInventory = classifiedDrugs.filter(({ meta }) => meta.expired || meta.expiringSoon).length;
         const expiredLoss = classifiedDrugs
@@ -726,9 +737,13 @@ export default function IntelligencePage() {
             .reduce((sum, patient) => {
                 const ts = new Date(patient.admitDate).getTime();
                 if (Number.isNaN(ts)) return sum;
-                return sum + (Date.now() - ts) / 86400000;
+                return sum + Math.max(0, (Date.now() - ts) / 86400000);
             }, 0);
         const avgLos = activeInpatients ? totalLos / activeInpatients : 0;
+        const completedOrActiveSurgeries = filteredSurgeries.filter((surgery) => {
+            const status = String(surgery.status || '').trim().toLowerCase();
+            return !['scheduled', 'pre-op', 'cancelled'].includes(status);
+        });
 
         const monthly = MONTH_NAMES.map((month) => ({ month, appointments: 0 }));
         filteredAppointments.forEach((appointment) => {
@@ -774,7 +789,7 @@ export default function IntelligencePage() {
             totalPatients: filteredPatients.length,
             activeInpatients,
             appointments: filteredAppointments.length,
-            surgeries: filteredSurgeries.length,
+            surgeries: completedOrActiveSurgeries.length,
             labs: filteredLabOrders.filter(isLabOrderHistoryItem).length,
             admissions,
             newBabies,
@@ -903,12 +918,12 @@ export default function IntelligencePage() {
     }, [state.staff, state.leaveRequests, state.attendance, state.tasks, state.auditLogs, intelligenceBounds]);
 
     const cards = [
-        { id: 'revenue' as Section, title: 'Revenue', icon: 'payments' },
-        { id: 'resources' as Section, title: 'Inventory', icon: 'inventory_2' },
+        { id: 'revenue' as Section, title: 'Revenue', icon: 'account_balance_wallet' },
         { id: 'clinical' as Section, title: 'Patients', icon: 'monitor_heart' },
+        { id: 'resources' as Section, title: 'Inventory', icon: 'inventory_2' },
         { id: 'assets' as Section, title: 'Assets', icon: 'domain' },
-        { id: 'workforce' as Section, title: 'Workforce', icon: 'badge' },
-        { id: 'feed' as Section, title: 'Feed', icon: 'insights' },
+        { id: 'workforce' as Section, title: 'Workforce', icon: 'groups' },
+        { id: 'feed' as Section, title: 'Feed', icon: 'feed' },
     ];
 
     return (
@@ -1061,17 +1076,17 @@ export default function IntelligencePage() {
                                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Selected View</p>
                                     <p className="mt-2 text-xl font-black text-slate-900">{revenueViewMode}</p>
                                 </div>
-                                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50 px-4 py-3">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-500">Period Revenue</p>
-                                    <p className="mt-2 text-xl font-black text-emerald-700 tabular-nums">{money(revenueDistributionTotal)}</p>
+                                <div className="rounded-2xl px-4 py-3" style={{ border: '1px solid rgba(var(--brand-primary-rgb), 0.22)', backgroundColor: 'rgba(var(--brand-primary-rgb), 0.08)' }}>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: 'var(--color-primary)' }}>Period Revenue</p>
+                                    <p className="mt-2 text-xl font-black tabular-nums" style={{ color: 'var(--color-primary-dark)' }}>{money(revenueDistributionTotal)}</p>
                                 </div>
-                                <div className="rounded-2xl border border-blue-200/80 bg-blue-50 px-4 py-3">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-500">Period Rows</p>
-                                    <p className="mt-2 text-xl font-black text-blue-700 tabular-nums">{revenueSectionData.distribution.length}</p>
+                                <div className="rounded-2xl px-4 py-3" style={{ border: '1px solid rgba(var(--brand-accent-rgb), 0.22)', backgroundColor: 'rgba(var(--brand-accent-rgb), 0.08)' }}>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: 'var(--color-accent)' }}>Period Rows</p>
+                                    <p className="mt-2 text-xl font-black tabular-nums" style={{ color: 'var(--color-accent)' }}>{revenueSectionData.distribution.length}</p>
                                 </div>
                             </div>
 
-                            <div className="h-[340px] rounded-2xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/70 px-2 py-3">
+                            <div className="h-[340px] rounded-2xl border border-slate-100 px-2 py-3" style={{ background: 'linear-gradient(to bottom, white, rgba(var(--brand-primary-rgb), 0.04))' }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={revenueSectionData.distribution} margin={{ top: 18, right: 14, left: 0, bottom: 8 }} barGap={8}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
@@ -1106,13 +1121,13 @@ export default function IntelligencePage() {
                                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Settled Income</p>
                                     <p className="mt-2 text-xl font-black text-slate-900 tabular-nums">{money(revenueData.totalRevenue)}</p>
                                 </div>
-                                <div className="rounded-2xl border border-rose-200/80 bg-rose-50 px-4 py-3">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-rose-500">Unbilled Exposure</p>
-                                    <p className="mt-2 text-xl font-black text-rose-700 tabular-nums">{money(revenueData.unbilled)}</p>
+                                <div className="rounded-2xl px-4 py-3" style={{ border: '1px solid rgba(var(--brand-accent-rgb), 0.22)', backgroundColor: 'rgba(var(--brand-accent-rgb), 0.08)' }}>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: 'var(--color-accent)' }}>Unbilled Exposure</p>
+                                    <p className="mt-2 text-xl font-black tabular-nums" style={{ color: 'var(--color-accent)' }}>{money(revenueData.unbilled)}</p>
                                 </div>
                             </div>
 
-                            <div className="h-[340px] rounded-2xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/70 px-2 py-3">
+                            <div className="h-[340px] rounded-2xl border border-slate-100 px-2 py-3" style={{ background: 'linear-gradient(to bottom, white, rgba(var(--brand-primary-rgb), 0.04))' }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={revenueSectionData.incomeTrend} margin={{ top: 10, right: 14, left: 0, bottom: 8 }}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
@@ -1122,7 +1137,7 @@ export default function IntelligencePage() {
                                             formatter={(value: number | string | undefined) => exactMoney(Number(value || 0))}
                                             contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: TOOLTIP_SHADOW_LG }}
                                         />
-                                        <Bar dataKey="income" name="Income" fill="#0f172a" radius={[8, 8, 0, 0]} barSize={26} />
+                                        <Bar dataKey="income" name="Income" fill="var(--color-primary)" radius={[8, 8, 0, 0]} barSize={26} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
@@ -1157,18 +1172,18 @@ export default function IntelligencePage() {
                                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-500">Expiry Exposure</p>
                                     <p className="mt-2 text-xl font-black text-amber-700 tabular-nums">{money(resourceData.expiredLoss)}</p>
                                 </div>
-                                <div className="rounded-2xl border border-blue-200/80 bg-blue-50 px-4 py-3">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-500">Velocity Index</p>
-                                    <p className="mt-2 text-xl font-black text-blue-700 tabular-nums">{resourceData.stockTurnover}%</p>
+                                <div className="rounded-2xl px-4 py-3" style={{ border: '1px solid rgba(var(--brand-accent-rgb), 0.22)', backgroundColor: 'rgba(var(--brand-accent-rgb), 0.08)' }}>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: 'var(--color-accent)' }}>Velocity Index</p>
+                                    <p className="mt-2 text-xl font-black tabular-nums" style={{ color: 'var(--color-accent)' }}>{resourceData.stockTurnover}%</p>
                                 </div>
                             </div>
-                            <div className="h-[330px] rounded-2xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/70 px-2 py-3">
+                            <div className="h-[330px] rounded-2xl border border-slate-100 px-2 py-3" style={{ background: 'linear-gradient(to bottom, white, rgba(var(--brand-primary-rgb), 0.04))' }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={resourceData.monthly} margin={{ top: 10, right: 14, left: 0, bottom: 8 }}>
                                         <defs>
                                             <linearGradient id="inventoryPurchaseFill" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="0%" stopColor="#0f172a" stopOpacity={0.82} />
-                                                <stop offset="100%" stopColor="#334155" stopOpacity={0.42} />
+                                                <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.82} />
+                                                <stop offset="100%" stopColor="var(--color-accent)" stopOpacity={0.42} />
                                             </linearGradient>
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
@@ -1176,7 +1191,7 @@ export default function IntelligencePage() {
                                         <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }} tickFormatter={(value: number) => `${Math.round(value / 1000)}K`} />
                                         <Tooltip contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: TOOLTIP_SHADOW_LG }} />
                                         <Bar dataKey="purchase" name="Procurement" fill="url(#inventoryPurchaseFill)" radius={[8, 8, 0, 0]} barSize={24} />
-                                        <Line type="monotone" dataKey="expiryExposure" name="Expiry Exposure" stroke="#f97316" strokeWidth={3} dot={{ r: 3, fill: '#f97316' }} />
+                                        <Line type="monotone" dataKey="expiryExposure" name="Expiry Exposure" stroke="var(--color-accent)" strokeWidth={3} dot={{ r: 3, fill: 'var(--color-accent)' }} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
@@ -1312,13 +1327,13 @@ export default function IntelligencePage() {
                             <ResponsiveContainer width="100%" height="100%">
                                 <AreaChart data={clinicalData.monthly}>
                                     <defs>
-                                        <linearGradient id="colorApp" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#3b82f6" stopOpacity={0.1} /><stop offset="95%" stopColor="#3b82f6" stopOpacity={0} /></linearGradient>
+                                        <linearGradient id="colorApp" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.1} /><stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} /></linearGradient>
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                     <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 700 }} dy={10} />
                                     <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 700 }} />
                                     <Tooltip contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: TOOLTIP_SHADOW_LG }} />
-                                    <Area type="monotone" dataKey="appointments" name="Appointments" stroke="#3b82f6" strokeWidth={4} fill="url(#colorApp)" />
+                                    <Area type="monotone" dataKey="appointments" name="Appointments" stroke="var(--color-primary)" strokeWidth={4} fill="url(#colorApp)" />
                                 </AreaChart>
                             </ResponsiveContainer>
                         </div>
@@ -1369,7 +1384,7 @@ export default function IntelligencePage() {
                                                 return (
                                                     <tr key={patient.id} className="h-[62px]">
                                                         <td className="px-4 py-3 font-black text-slate-900">{patient.name}</td>
-                                                        <td className="px-4 py-3 font-mono text-xs font-black text-blue-600">{patient.uhid}</td>
+                                                        <td className="px-4 py-3 font-mono text-xs font-black" style={{ color: 'var(--color-primary)' }}>{patient.uhid}</td>
                                                         <td className="px-4 py-3 text-slate-600">{patient.ward || '-'} / {patient.bed || '-'}</td>
                                                         <td className="px-4 py-3 text-slate-600">{patient.doctor || '-'}</td>
                                                         <td className="px-4 py-3 text-slate-500">{patient.admitDate ? new Date(patient.admitDate).toLocaleDateString() : '-'}</td>
@@ -1420,14 +1435,14 @@ export default function IntelligencePage() {
                                 <ResponsiveContainer width="100%" height="100%">
                                     <AreaChart data={assetData.monthly}>
                                         <defs>
-                                            <linearGradient id="colorAsset" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#0f172a" stopOpacity={0.1} /><stop offset="95%" stopColor="#0f172a" stopOpacity={0} /></linearGradient>
+                                            <linearGradient id="colorAsset" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.1} /><stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} /></linearGradient>
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                         <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 700 }} dy={10} />
                                         <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12, fontWeight: 700 }} />
                                         <Tooltip contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: TOOLTIP_SHADOW_LG }} />
-                                        <Area type="monotone" dataKey="total" stroke="#0f172a" strokeWidth={4} fill="url(#colorAsset)" />
-                                        <Line type="monotone" dataKey="added" stroke="#10b981" strokeWidth={3} dot={{ r: 4, fill: '#10b981' }} />
+                                        <Area type="monotone" dataKey="total" stroke="var(--color-primary)" strokeWidth={4} fill="url(#colorAsset)" />
+                                        <Line type="monotone" dataKey="added" stroke="var(--color-accent)" strokeWidth={3} dot={{ r: 4, fill: 'var(--color-accent)' }} />
                                     </AreaChart>
                                 </ResponsiveContainer>
                             </div>

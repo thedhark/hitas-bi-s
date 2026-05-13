@@ -2,7 +2,7 @@ export const PLATFORM_MODULE_CATALOG = [
   { key: 'hospital', label: 'Hospital Core', icon: 'local_hospital', description: 'Workspace shell, registration, and hospital setup' },
   { key: 'dashboard', label: 'Dashboard', icon: 'grid_view', description: 'Operational overview, KPIs, and command center' },
   { key: 'patients', label: 'Patients', icon: 'groups', description: 'Patient registration, profiles, and longitudinal records' },
-  { key: 'appointments', label: 'Appointments', icon: 'event_available', description: 'Scheduling, queue flow, and visit coordination' },
+  { key: 'appointments', label: 'Appointments', icon: 'event_available', description: 'Allows users with appointment access to view the doctors and consultants listed in this tenant.' },
   { key: 'billing', label: 'Billing', icon: 'receipt_long', description: 'Invoices, POS, GST billing, and collections' },
   { key: 'pharmacy', label: 'Pharmacy', icon: 'medication', description: 'Dispensing, returns, and medicine inventory operations' },
   { key: 'labs', label: 'Labs', icon: 'biotech', description: 'Orders, diagnostics, result entry, and report workflows' },

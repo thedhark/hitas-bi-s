@@ -4,12 +4,34 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const db = require('./db');
+const {
+  nextStaffNoFromRecords,
+  resolveCreatedStaffNo,
+} = require('./id-sequences');
+const { createFileStorage } = require('./file-storage');
+const {
+  isDoctorScopedRole,
+  appointmentBelongsToDoctorUser,
+  consultationBelongsToDoctorUser,
+  patientBelongsToDoctorUser,
+  filterCollectionsForDoctorUser,
+} = require('./doctor-scope');
+const {
+  DEFAULT_TENANT_ID,
+  TENANT_SCOPED_COLLECTIONS,
+  TENANT_SINGLETON_KEYS,
+  normalizeTenantId,
+  isTenantScopedCollection: sharedIsTenantScopedCollection
+} = require('./tenant-scope');
 const inventoryStatusConfig = require('../src/config/inventoryStatus.json');
 
 const PORT = Number(process.env.PORT || process.env.HITAS_BACKEND_PORT || 4000);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const DEMO_ADMIN_ENABLED = String(
   process.env.HITAS_ENABLE_DEMO_ADMIN || (!IS_PRODUCTION ? 'true' : 'false')
+).trim().toLowerCase() === 'true';
+const ALLOW_PRODUCTION_DEMO_ADMIN = String(
+  process.env.HITAS_ALLOW_PRODUCTION_DEMO_ADMIN || 'false'
 ).trim().toLowerCase() === 'true';
 const DEMO_ADMIN_EMAIL = String(process.env.HITAS_DEMO_ADMIN_EMAIL || 'admin@hitas.app').trim().toLowerCase();
 const DEMO_ADMIN_PASSWORD = String(
@@ -19,6 +41,9 @@ const PLATFORM_ADMIN_EMAIL = String(process.env.HITAS_PLATFORM_ADMIN_EMAIL || 'a
 const PLATFORM_ADMIN_PASSWORD = String(
   process.env.HITAS_PLATFORM_ADMIN_PASSWORD || (!IS_PRODUCTION ? 'admin123' : '')
 ).trim();
+const RESEND_API_KEY = String(process.env.RESEND_API_KEY || '').trim();
+const EMAIL_FROM = String(process.env.EMAIL_FROM || '').trim();
+const APP_URL = String(process.env.APP_URL || process.env.HITAS_APP_URL || '').trim();
 const DATA_DIR = process.env.HITAS_DATA_DIR
   ? path.resolve(process.env.HITAS_DATA_DIR)
   : path.join(__dirname, 'data');
@@ -30,59 +55,11 @@ const INDEX_FILE = path.join(DIST_DIR, 'index.html');
 const STATIC_FILE_CACHE = new Map();
 const INVENTORY_SOON_DAYS = Number(inventoryStatusConfig?.expiryWindows?.soonDays || 30);
 const INVENTORY_WARNING_DAYS = Number(inventoryStatusConfig?.expiryWindows?.warningDays || 90);
-
-const DEFAULT_CLINICAL_DEPARTMENTS = [
-  { id: 'SR-DEPT-001', name: 'General Medicine', type: 'Clinical', floor: 'OPD Wing', phoneExt: '101', status: 'Active', color: '#3B82F6' },
-  { id: 'SR-DEPT-002', name: 'Pediatrics', type: 'Clinical', floor: 'Pediatric Wing', phoneExt: '102', status: 'Active', color: '#10B981' },
-  { id: 'SR-DEPT-003', name: 'Neonatology', type: 'Clinical', floor: 'NICU', phoneExt: '103', status: 'Active', color: '#06B6D4' },
-  { id: 'SR-DEPT-004', name: 'Obstetrics and Gynecology', type: 'Clinical', floor: 'Women Care', phoneExt: '104', status: 'Active', color: '#E91E6D' },
-  { id: 'SR-DEPT-005', name: 'Dermatology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '105', status: 'Active', color: '#EC4899' },
-  { id: 'SR-DEPT-006', name: 'ENT', type: 'Clinical', floor: 'OPD Wing', phoneExt: '106', status: 'Active', color: '#F97316' },
-  { id: 'SR-DEPT-007', name: 'Ophthalmology', type: 'Clinical', floor: 'OPD Wing', phoneExt: '107', status: 'Active', color: '#6366F1' },
-  { id: 'SR-DEPT-008', name: 'Orthopedics', type: 'Clinical', floor: 'OPD Wing', phoneExt: '108', status: 'Active', color: '#0EA5E9' },
-  { id: 'SR-DEPT-009', name: 'General Surgery', type: 'Clinical', floor: 'OT Block', phoneExt: '109', status: 'Active', color: '#0284C7' },
-  { id: 'SR-DEPT-010', name: 'Anesthesia', type: 'Clinical', floor: 'OT Block', phoneExt: '110', status: 'Active', color: '#8B5CF6' },
-  { id: 'SR-DEPT-011', name: 'Emergency Medicine', type: 'Clinical', floor: 'Ground Floor', phoneExt: '111', status: 'Active', color: '#DC2626' },
-  { id: 'SR-DEPT-012', name: 'Critical Care and ICU', type: 'Clinical', floor: 'Critical Care', phoneExt: '112', status: 'Active', color: '#4F46E5' },
-  { id: 'SR-DEPT-013', name: 'Cardiology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '113', status: 'Active', color: '#EF4444' },
-  { id: 'SR-DEPT-014', name: 'Neurology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '114', status: 'Active', color: '#7C3AED' },
-  { id: 'SR-DEPT-015', name: 'Neurosurgery', type: 'Clinical', floor: 'Super Specialty', phoneExt: '115', status: 'Active', color: '#6D28D9' },
-  { id: 'SR-DEPT-016', name: 'Nephrology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '116', status: 'Active', color: '#0891B2' },
-  { id: 'SR-DEPT-017', name: 'Urology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '117', status: 'Active', color: '#2563EB' },
-  { id: 'SR-DEPT-018', name: 'Gastroenterology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '118', status: 'Active', color: '#65A30D' },
-  { id: 'SR-DEPT-019', name: 'Pulmonology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '119', status: 'Active', color: '#059669' },
-  { id: 'SR-DEPT-020', name: 'Endocrinology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '120', status: 'Active', color: '#D97706' },
-  { id: 'SR-DEPT-021', name: 'Diabetology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '121', status: 'Active', color: '#EA580C' },
-  { id: 'SR-DEPT-022', name: 'Oncology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '122', status: 'Active', color: '#BE123C' },
-  { id: 'SR-DEPT-023', name: 'Hematology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '123', status: 'Active', color: '#B91C1C' },
-  { id: 'SR-DEPT-024', name: 'Rheumatology', type: 'Clinical', floor: 'Super Specialty', phoneExt: '124', status: 'Active', color: '#9333EA' },
-  { id: 'SR-DEPT-025', name: 'Psychiatry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '125', status: 'Active', color: '#64748B' },
-  { id: 'SR-DEPT-026', name: 'Dentistry', type: 'Clinical', floor: 'OPD Wing', phoneExt: '126', status: 'Active', color: '#14B8A6' },
-  { id: 'SR-DEPT-027', name: 'Physiotherapy', type: 'Clinical', floor: 'Rehab Wing', phoneExt: '127', status: 'Active', color: '#22C55E' },
-  { id: 'SR-DEPT-028', name: 'Radiology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '128', status: 'Active', color: '#0F766E' },
-  { id: 'SR-DEPT-029', name: 'Pathology', type: 'Clinical', floor: 'Diagnostics', phoneExt: '129', status: 'Active', color: '#F59E0B' },
-  { id: 'SR-DEPT-030', name: 'Duty Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '130', status: 'Active', color: '#475569' },
-  { id: 'SR-DEPT-031', name: 'PG Doctors', type: 'Clinical', floor: 'Clinical Services', phoneExt: '131', status: 'Active', color: '#1D4ED8' },
-  { id: 'SR-DEPT-032', name: 'Nursing Services', type: 'Clinical', floor: 'Clinical Services', phoneExt: '132', status: 'Active', color: '#16A34A' }
-];
-
-const DEFAULT_DEPARTMENTS = [
-  ...DEFAULT_CLINICAL_DEPARTMENTS,
-  { id: 'SR-DEPT-033', name: 'Laboratory', type: 'Support', floor: 'Diagnostics', phoneExt: '201', status: 'Active', color: '#14B8A6' },
-  { id: 'SR-DEPT-034', name: 'Pharmacy', type: 'Support', floor: 'Ground Floor', phoneExt: '202', status: 'Active', color: '#F59E0B' },
-  { id: 'SR-DEPT-035', name: 'Blood Bank', type: 'Support', floor: 'Diagnostics', phoneExt: '203', status: 'Active', color: '#DC2626' },
-  { id: 'SR-DEPT-036', name: 'Operation Theatre', type: 'Support', floor: 'OT Block', phoneExt: '204', status: 'Active', color: '#7C3AED' },
-  { id: 'SR-DEPT-037', name: 'CSSD', type: 'Support', floor: 'Services Block', phoneExt: '205', status: 'Active', color: '#64748B' },
-  { id: 'SR-DEPT-038', name: 'Biomedical Engineering', type: 'Support', floor: 'Services Block', phoneExt: '206', status: 'Active', color: '#475569' },
-  { id: 'SR-DEPT-039', name: 'Human Resources', type: 'Administrative', floor: 'Admin Block', phoneExt: '301', status: 'Active', color: '#64748B' },
-  { id: 'SR-DEPT-040', name: 'Administration', type: 'Administrative', floor: 'Admin Block', phoneExt: '302', status: 'Active', color: '#2563EB' },
-  { id: 'SR-DEPT-041', name: 'Billing and Accounts', type: 'Administrative', floor: 'Admin Block', phoneExt: '303', status: 'Active', color: '#16A34A' },
-  { id: 'SR-DEPT-042', name: 'Front Office', type: 'Administrative', floor: 'Ground Floor', phoneExt: '304', status: 'Active', color: '#0EA5E9' },
-  { id: 'SR-DEPT-043', name: 'Medical Records', type: 'Administrative', floor: 'Admin Block', phoneExt: '305', status: 'Active', color: '#9333EA' },
-  { id: 'SR-DEPT-044', name: 'Maintenance', type: 'Support', floor: 'Services Block', phoneExt: '401', status: 'Active', color: '#F97316' },
-  { id: 'SR-DEPT-045', name: 'Housekeeping', type: 'Support', floor: 'Services Block', phoneExt: '402', status: 'Active', color: '#22C55E' },
-  { id: 'SR-DEPT-046', name: 'Security', type: 'Support', floor: 'Ground Floor', phoneExt: '403', status: 'Active', color: '#111827' }
-];
+const fileStorage = createFileStorage({
+  dataDir: DATA_DIR,
+  filesDir: FILES_DIR,
+  isProduction: IS_PRODUCTION
+});
 
 const APP_SUPER_ADMIN_PERMISSIONS = { dashboard: 'none', patients: 'none', appointments: 'none', billing: 'none', gstBilling: 'none', pharmacy: 'none', services: 'none', labs: 'none', beds: 'none', surgeries: 'none', hr: 'none', settings: 'full', reports: 'full' };
 const FULL_ACCESS_PERMISSIONS = { dashboard: 'full', patients: 'full', appointments: 'full', billing: 'full', gstBilling: 'full', pharmacy: 'full', services: 'full', labs: 'full', beds: 'full', surgeries: 'full', hr: 'full', settings: 'full', reports: 'full' };
@@ -172,6 +149,13 @@ const PLATFORM_ADMIN_USER = {
 };
 
 const PASSWORD_HASH_PREFIX = 'scrypt$';
+const SESSION_TOUCH_WRITE_INTERVAL_MS = 5 * 60 * 1000;
+const PASSWORD_RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_OTP_LENGTH = 6;
+const PLATFORM_PREFERENCES_SCOPE = '__platform__';
+const PLATFORM_ADMIN_AUTH_PREFERENCE_KEY = 'platformAdminAuth';
+const MAX_JSON_BODY_BYTES = 25 * 1024 * 1024;
+const passwordResetRequests = new Map();
 
 function hashPassword(password) {
   const normalized = String(password || '').trim();
@@ -207,11 +191,12 @@ function normalizeStoredPasswordRecord(record, rawPassword) {
 
   if (rawPassword !== undefined) {
     const normalized = String(rawPassword || '').trim();
-    delete next.password;
     if (!normalized) {
+      delete next.password;
       delete next.passwordHash;
       return next;
     }
+    delete next.password;
     next.passwordHash = hashPassword(normalized);
     return next;
   }
@@ -232,58 +217,15 @@ function normalizeStoredPasswordRecord(record, rawPassword) {
   return next;
 }
 
-const DEFAULT_TENANT_ID = 'TNT-DEFAULT';
-const TENANT_SCOPED_COLLECTIONS = new Set([
-  'admins',
-  'staff',
-  'wards',
-  'operationTheatres',
-  'patients',
-  'drugs',
-  'appointments',
-  'departments',
-  'leaveRequests',
-  'labResults',
-  'labOrders',
-  'pharmacyOrders',
-  'pharmacyReturns',
-  'purchaseOrders',
-  'consultations',
-  'invoices',
-  'surgeries',
-  'unbilledCharges',
-  'ledgerTransactions',
-  'hospitalAssets',
-  'tasks',
-  'accessRequests',
-  'userInvites',
-  'attendance',
-  'payrollHistory',
-  'systemAlerts',
-  'performanceTrendData',
-  'tariffMaster',
-  'surgeryTemplates',
-  'labTemplates',
-  'auditLogs'
-]);
-const TENANT_SINGLETON_KEYS = new Set([
-  'subscription',
-  'hospitalConfig',
-  'globalPermissions',
-  'staffDocuments',
-  'patientDocuments',
-  'salaryStructures',
-  'surgeryTemplateMeta',
-  'labTemplateMeta'
-]);
-
 function nowIso() {
   return new Date().toISOString();
 }
 
-function normalizeTenantId(tenantId) {
-  const normalized = String(tenantId || '').trim();
-  return normalized || DEFAULT_TENANT_ID;
+function currentDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function isPlatformUser(user) {
@@ -296,7 +238,7 @@ function getTenantIdForUser(user) {
 }
 
 function isTenantScopedCollection(key) {
-  return TENANT_SCOPED_COLLECTIONS.has(String(key || '').trim());
+  return sharedIsTenantScopedCollection(key);
 }
 
 function matchesTenant(record, tenantId) {
@@ -329,13 +271,106 @@ function isPerformanceClinicalDepartment(department) {
     && Boolean(canonicalPerformanceDepartmentName(department.name));
 }
 
-function mergeDepartmentDefaults(departments) {
+function assertDemoAdminConfigSafe() {
+  if (!IS_PRODUCTION || !DEMO_ADMIN_ENABLED) return;
+
+  if (!ALLOW_PRODUCTION_DEMO_ADMIN) {
+    throw new Error(
+      'Refusing to start with HITAS_ENABLE_DEMO_ADMIN=true in production. Set HITAS_ENABLE_DEMO_ADMIN=false for normal production deploys. Only intentional public demo environments may override this by also setting HITAS_ALLOW_PRODUCTION_DEMO_ADMIN=true with non-default credentials.'
+    );
+  }
+
+  if (!DEMO_ADMIN_PASSWORD) {
+    throw new Error(
+      'Production demo admin seeding requires HITAS_DEMO_ADMIN_PASSWORD to be set to a non-default secret.'
+    );
+  }
+
+  if (DEMO_ADMIN_EMAIL === 'admin@hitas.app' || DEMO_ADMIN_PASSWORD === 'admin123') {
+    throw new Error(
+      'Production demo admin seeding cannot use the default demo admin credentials. Set HITAS_DEMO_ADMIN_EMAIL and HITAS_DEMO_ADMIN_PASSWORD to non-default values.'
+    );
+  }
+}
+
+async function initializeServerRuntime() {
+  assertDemoAdminConfigSafe();
+  db.assertProductionDatabaseConfigured();
+  await fileStorage.assertReady();
+  if (!db.isDbEnabled()) return;
+  await db.runMigrations();
+  await db.ping();
+}
+
+function dedupeDepartments(departments) {
   const existingDepartments = Array.isArray(departments) ? departments : [];
-  const existingNames = new Set(existingDepartments.map((dept) => String(dept?.name || '').trim().toLowerCase()).filter(Boolean));
-  return [
-    ...existingDepartments,
-    ...DEFAULT_DEPARTMENTS.filter((dept) => !existingNames.has(String(dept.name || '').trim().toLowerCase()))
-  ];
+  const dedupedDepartments = [];
+  const existingNames = new Set();
+  for (const department of existingDepartments) {
+    const key = String(department?.name || '').trim().toLowerCase();
+    if (!key || existingNames.has(key)) continue;
+    existingNames.add(key);
+    dedupedDepartments.push(department);
+  }
+  return dedupedDepartments;
+}
+
+function inferDepartmentTypeFromRole(role) {
+  const normalizedRole = String(role || '').trim().toLowerCase();
+  if ([
+    'super admin',
+    'admin',
+    'human resources',
+    'hr manager',
+    'front desk',
+    'receptionist',
+    'it manager'
+  ].includes(normalizedRole)) {
+    return 'Administrative';
+  }
+  if ([
+    'pharmacy',
+    'pharmacist',
+    'lab',
+    'lab technician',
+    'maintenance',
+    'biomedical engineer'
+  ].includes(normalizedRole)) {
+    return 'Support';
+  }
+  return 'Clinical';
+}
+
+async function ensureDepartmentExists(state, tenantId, actor, details = {}) {
+  const name = String(details.name || '').trim();
+  if (!tenantId || !name) return null;
+  const existingDepartments = db.isDbEnabled()
+    ? await db.listRecords('departments', tenantId)
+    : getTenantCollection(state, 'departments', tenantId);
+  const existingDepartment = (existingDepartments || []).find((department) =>
+    String(department?.name || '').trim().toLowerCase() === name.toLowerCase()
+  );
+  if (existingDepartment) return existingDepartment;
+
+  const created = {
+    id: details.id || createId('DEPT', state.hospitalConfig && state.hospitalConfig.hospitalCode),
+    name,
+    type: details.type || inferDepartmentTypeFromRole(details.role),
+    floor: details.floor || '',
+    phoneExt: details.phoneExt || '',
+    status: details.status || 'Active',
+    color: details.color || '#3B82F6'
+  };
+
+  if (db.isDbEnabled()) {
+    const saved = await db.upsertRecord('departments', created, tenantId);
+    await db.audit('CREATE_DEPARTMENT', 'Settings', `Created department ${saved.name}`, actor, tenantId);
+    return saved;
+  }
+
+  upsertTenantCollectionRecord(state, 'departments', created, tenantId);
+  addAuditLog(state, 'CREATE_DEPARTMENT', 'Settings', `Created department ${created.name}`, actor);
+  return created;
 }
 
 function getTenantCollection(state, key, tenantId) {
@@ -380,7 +415,7 @@ function deleteTenantCollectionRecord(state, key, recordId, tenantId) {
 }
 
 function getLegacySingletonFallback(state, key) {
-  if (key === 'departments') return DEFAULT_DEPARTMENTS;
+  if (key === 'departments') return [];
   if (key === 'globalPermissions') return DEFAULT_ROLE_PERMISSIONS;
   return state[key];
 }
@@ -465,6 +500,34 @@ function getCookie(req, name) {
   return parseCookies(req)[name] || '';
 }
 
+function getRequestIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map((entry) => String(entry || '').trim()).filter(Boolean);
+  const candidate = forwarded[0] || req.socket?.remoteAddress || '';
+  return String(candidate || '').replace(/^::ffff:/, '').trim();
+}
+
+function isLoopbackIp(ipAddress) {
+  const normalized = String(ipAddress || '').trim();
+  return normalized === '127.0.0.1' || normalized === '::1' || normalized === 'localhost';
+}
+
+function isIpAllowed(policy, ipAddress) {
+  const normalizedIp = String(ipAddress || '').trim();
+  if (!policy?.ipAllowlistEnabled) return true;
+  if (!normalizedIp) return false;
+  const allowlist = Array.isArray(policy.ipAllowlist) ? policy.ipAllowlist : [];
+  if (!allowlist.length) return false;
+  return allowlist.some((entry) => {
+    const normalizedEntry = String(entry || '').trim();
+    if (!normalizedEntry) return false;
+    if (normalizedEntry === normalizedIp) return true;
+    if (normalizedEntry === 'localhost' && isLoopbackIp(normalizedIp)) return true;
+    if (normalizedEntry === '127.0.0.1' && isLoopbackIp(normalizedIp)) return true;
+    if (normalizedEntry === '::1' && isLoopbackIp(normalizedIp)) return true;
+    return false;
+  });
+}
+
 function buildSessionCookie(token, maxAgeSeconds = 60 * 60 * 12) {
   const parts = [
     `hitas_session=${encodeURIComponent(String(token || ''))}`,
@@ -497,6 +560,33 @@ function createSessionToken() {
   return `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function normalizeSecurityPolicy(policy) {
+  const source = policy && typeof policy === 'object' ? policy : {};
+  const ipAllowlist = Array.isArray(source.ipAllowlist)
+    ? source.ipAllowlist
+    : String(source.ipAllowlist || '')
+      .split(/[\n,]/)
+      .map((entry) => String(entry || '').trim())
+      .filter(Boolean);
+  const rawMaxActiveSessions = Number(source.maxActiveSessions);
+  const maxActiveSessions = Number.isFinite(rawMaxActiveSessions) && rawMaxActiveSessions > 0
+    ? Math.max(1, Math.min(20, Math.trunc(rawMaxActiveSessions)))
+    : (source.forceSingleSession ? 1 : 3);
+  return {
+    sessionTimeoutMinutes: Math.max(5, Number(source.sessionTimeoutMinutes || 43_200)),
+    passwordMinLength: Math.max(6, Number(source.passwordMinLength || 8)),
+    lockoutAttempts: Math.max(3, Number(source.lockoutAttempts || 5)),
+    forceSingleSession: maxActiveSessions === 1,
+    maxActiveSessions,
+    ipAllowlistEnabled: !!source.ipAllowlistEnabled,
+    ipAllowlist: Array.from(new Set(ipAllowlist))
+  };
+}
+
+function getSessionTimeoutSeconds(policy) {
+  return Math.max(5, Number(policy?.sessionTimeoutMinutes || 43_200)) * 60;
+}
+
 function defaultState() {
   return {
     currentUser: null,
@@ -508,6 +598,7 @@ function defaultState() {
       businessLine: 'healthcare',
       healthcareProducts: ['hospital'],
       seatCount: 5,
+      bedCount: 5,
       paymentLink: '',
       createdAt: nowIso()
     },
@@ -521,11 +612,11 @@ function defaultState() {
     admins: defaultAdmin ? [defaultAdmin] : [],
     accessRequests: [],
     userInvites: [],
-    departments: DEFAULT_DEPARTMENTS,
+    departments: [],
     hospitalConfig: {
-      name: 'Shishuraksha Hospital',
+      name: 'Healthcare Facility',
       hospitalCode: 'SR',
-      subtitle: 'Pediatric & Women Care',
+      subtitle: 'Hospital Workspace',
       address: '',
       phone: '',
       email: '',
@@ -537,6 +628,7 @@ function defaultState() {
       gradientEndColor: '#3B82F6',
       gradientUseSecondColor: true,
       gradientSyncWithBrand: false,
+      disableGradients: false,
       sidebarDesign: 'gradient-bleed',
       disableShadows: true,
       contact: ''
@@ -574,10 +666,62 @@ function ensureDataDir() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-function readState() {
+function shouldFailOnStateFileError() {
+  return IS_PRODUCTION && db.isDbEnabled();
+}
+
+async function readDatabaseBackedState() {
+  const seeded = normalizeState(defaultState());
+  const [sessions, platformTenants, defaultAdmins] = await Promise.all([
+    db.listRecords('sessions'),
+    db.listRecords('platformTenants'),
+    db.listRecords('admins', DEFAULT_TENANT_ID),
+  ]);
+
+  seeded.sessions = Array.isArray(sessions) ? sessions : [];
+  seeded.platformTenants = Array.isArray(platformTenants) ? platformTenants.map(normalizePlatformTenant) : [];
+  seeded.admins = Array.isArray(defaultAdmins) ? defaultAdmins.map((admin) => normalizeStoredPasswordRecord(admin)) : [];
+
+  const tenantIds = new Set([
+    DEFAULT_TENANT_ID,
+    ...seeded.platformTenants.map((tenant) => normalizeTenantId(tenant?.id)),
+  ]);
+
+  const singletonEntries = await Promise.all(
+    Array.from(tenantIds).flatMap((tenantId) =>
+      Array.from(TENANT_SINGLETON_KEYS).map(async (key) => ({
+        tenantId,
+        key,
+        value: await db.getSingleton(key, tenantId),
+      }))
+    )
+  );
+
+  for (const entry of singletonEntries) {
+    if (entry.value == null) continue;
+    if (entry.tenantId === DEFAULT_TENANT_ID) {
+      seeded[entry.key] = entry.value;
+      continue;
+    }
+    if (!seeded.tenantState[entry.tenantId]) {
+      seeded.tenantState[entry.tenantId] = {};
+    }
+    seeded.tenantState[entry.tenantId][entry.key] = entry.value;
+  }
+
+  return normalizeState(seeded);
+}
+
+async function readState() {
+  if (db.isDbEnabled()) {
+    return readDatabaseBackedState();
+  }
   ensureDataDir();
   if (!fs.existsSync(STATE_FILE)) {
     const seeded = defaultState();
+    if (shouldFailOnStateFileError()) {
+      throw new Error(`Compatibility state file is missing in production: ${STATE_FILE}`);
+    }
     fs.writeFileSync(STATE_FILE, JSON.stringify(seeded, null, 2));
     return seeded;
   }
@@ -585,6 +729,9 @@ function readState() {
     const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
     return normalizeState(parsed);
   } catch (error) {
+    if (shouldFailOnStateFileError()) {
+      throw new Error(`Compatibility state file is invalid in production: ${STATE_FILE}`);
+    }
     const fallback = defaultState();
     fs.writeFileSync(STATE_FILE, JSON.stringify(fallback, null, 2));
     return fallback;
@@ -592,14 +739,15 @@ function readState() {
 }
 
 function writeState(nextState) {
-  ensureDataDir();
   const normalized = normalizeState(nextState);
-  fs.writeFileSync(STATE_FILE, JSON.stringify(normalized, null, 2));
   if (db.isDbEnabled()) {
     syncStateToDatabase(normalized).catch((error) => {
       console.error('Background database sync failed:', error.message || error);
     });
+    return normalized;
   }
+  ensureDataDir();
+  fs.writeFileSync(STATE_FILE, JSON.stringify(normalized, null, 2));
   return normalized;
 }
 
@@ -615,7 +763,7 @@ async function syncStateToDatabase(state) {
     for (const key of TENANT_SINGLETON_KEYS) {
       const isDefaultTenant = normalizeTenantId(tenantId) === DEFAULT_TENANT_ID;
       if (!isDefaultTenant && !hasTenantSingleton(state, tenantId, key)) continue;
-      await db.setSingleton(`${tenantId}:${key}`, getTenantSingleton(state, tenantId, key, null));
+      await db.setSingleton(key, getTenantSingleton(state, tenantId, key, null), tenantId);
     }
   }
 
@@ -667,6 +815,9 @@ async function syncStateToDatabase(state) {
 function readPreferences() {
   ensureDataDir();
   if (!fs.existsSync(PREFERENCES_FILE)) {
+    if (shouldFailOnStateFileError()) {
+      throw new Error(`Preferences file is missing in production: ${PREFERENCES_FILE}`);
+    }
     fs.writeFileSync(PREFERENCES_FILE, JSON.stringify({}, null, 2));
     return {};
   }
@@ -674,6 +825,9 @@ function readPreferences() {
     const parsed = JSON.parse(fs.readFileSync(PREFERENCES_FILE, 'utf8'));
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch (error) {
+    if (shouldFailOnStateFileError()) {
+      throw new Error(`Preferences file is invalid in production: ${PREFERENCES_FILE}`);
+    }
     fs.writeFileSync(PREFERENCES_FILE, JSON.stringify({}, null, 2));
     return {};
   }
@@ -723,6 +877,153 @@ async function getSessionRecord(state, token) {
   return (state.sessions || []).find((session) => session.token === token) || null;
 }
 
+function isSessionExpired(session, policy) {
+  if (!session) return true;
+  const timeoutSeconds = getSessionTimeoutSeconds(policy);
+  const lastSeenSource = session.lastSeenAt || session.updatedAt || session.createdAt;
+  const lastSeenMs = new Date(lastSeenSource).getTime();
+  if (!Number.isFinite(lastSeenMs)) return true;
+  return (Date.now() - lastSeenMs) > timeoutSeconds * 1000;
+}
+
+async function deleteSessionsByMatcher(state, matcher) {
+  const sessions = Array.isArray(state.sessions) ? state.sessions : [];
+  const removed = [];
+  for (const session of sessions) {
+    if (!matcher(session)) continue;
+    if (db.isDbEnabled()) {
+      await db.deleteRecord('sessions', session.token);
+    }
+    removed.push(session);
+  }
+  if (removed.length) {
+    const removedTokens = new Set(removed.map((session) => session.token));
+    state.sessions = sessions.filter((session) => !removedTokens.has(session.token));
+  }
+  return removed;
+}
+
+async function revokeSessionsForUser(state, user, options = {}) {
+  const userKey = getSessionUserKey(user);
+  if (!userKey) return [];
+  const excludeToken = String(options.excludeToken || '').trim();
+  return deleteSessionsByMatcher(
+    state,
+    (session) => getSessionUserLookupKey(session) === userKey && String(session.token || '').trim() !== excludeToken
+  );
+}
+
+async function enforceSessionLimitForUser(state, user, maxActiveSessions) {
+  const userKey = getSessionUserKey(user);
+  const normalizedLimit = Math.max(1, Math.min(20, Number(maxActiveSessions) || 1));
+  if (!userKey) return [];
+  const rankedSessions = (Array.isArray(state.sessions) ? state.sessions : [])
+    .filter((session) => getSessionUserLookupKey(session) === userKey)
+    .sort((left, right) => {
+      const leftRank = new Date(left.lastSeenAt || left.updatedAt || left.createdAt || 0).getTime();
+      const rightRank = new Date(right.lastSeenAt || right.updatedAt || right.createdAt || 0).getTime();
+      return rightRank - leftRank;
+    });
+  if (rankedSessions.length <= normalizedLimit) return [];
+  const tokensToDelete = new Set(rankedSessions.slice(normalizedLimit).map((session) => session.token));
+  return deleteSessionsByMatcher(state, (session) => tokensToDelete.has(session.token));
+}
+
+async function enforceTenantSessionLimitPolicy(state, tenantId, maxActiveSessions) {
+  const scopedTenantId = normalizeTenantId(tenantId);
+  const normalizedLimit = Math.max(1, Math.min(20, Number(maxActiveSessions) || 1));
+  if (!scopedTenantId) return [];
+  const sessions = Array.isArray(state.sessions) ? state.sessions : [];
+  const keptByUserKey = new Map();
+  const tokensToDelete = new Set();
+
+  for (const session of sessions) {
+    if (normalizeTenantId(session?.tenantId || session?.user?.tenantId) !== scopedTenantId) continue;
+    const userKey = getSessionUserLookupKey(session);
+    if (!userKey) continue;
+    const existing = keptByUserKey.get(userKey) || [];
+    existing.push(session);
+    keptByUserKey.set(userKey, existing);
+  }
+
+  for (const userSessions of keptByUserKey.values()) {
+    userSessions.sort((left, right) => {
+      const leftRank = new Date(left.lastSeenAt || left.updatedAt || left.createdAt || 0).getTime();
+      const rightRank = new Date(right.lastSeenAt || right.updatedAt || right.createdAt || 0).getTime();
+      return rightRank - leftRank;
+    });
+    for (const session of userSessions.slice(normalizedLimit)) {
+      tokensToDelete.add(session.token);
+    }
+  }
+
+  if (!tokensToDelete.size) return [];
+  return deleteSessionsByMatcher(state, (session) => tokensToDelete.has(session.token));
+}
+
+async function resolveSessionUser(state, session) {
+  if (!session?.user) return null;
+  if (isPlatformUser(session.user)) {
+    if (!PLATFORM_ADMIN_EMAIL || !PLATFORM_ADMIN_PASSWORD) return null;
+    const email = String(session.userEmail || session.user.email || '').trim().toLowerCase();
+    if (email !== PLATFORM_ADMIN_EMAIL.toLowerCase()) return null;
+    return sanitizeUser(PLATFORM_ADMIN_USER);
+  }
+  const tenantId = normalizeTenantId(session.tenantId || session.user?.tenantId);
+  if (!tenantId) return null;
+  if (tenantId === DEFAULT_TENANT_ID) {
+    const admins = db.isDbEnabled()
+      ? await db.listRecords('admins', DEFAULT_TENANT_ID)
+      : getTenantCollection(state, 'admins', DEFAULT_TENANT_ID);
+    const sessionUserId = String(session.userId || session.user?.id || '').trim();
+    const sessionEmail = String(session.userEmail || session.user?.email || '').trim().toLowerCase();
+    const matchedAdmin = admins.find((entry) => {
+      const entryId = String(entry?.id || '').trim();
+      const entryEmail = String(entry?.email || '').trim().toLowerCase();
+      return (sessionUserId && entryId === sessionUserId) || (sessionEmail && entryEmail === sessionEmail);
+    });
+    if (!matchedAdmin || matchedAdmin.status !== 'active') return null;
+    return sanitizeUser(withTenant(matchedAdmin, DEFAULT_TENANT_ID));
+  }
+  const users = await listTenantAdminUsersForAuth(state);
+  const sessionUserId = String(session.userId || session.user?.id || '').trim();
+  const sessionEmail = String(session.userEmail || session.user?.email || '').trim().toLowerCase();
+  const matchedUser = users.find((entry) => {
+    const entryTenantId = normalizeTenantId(entry?.tenantId);
+    const entryId = String(entry?.id || '').trim();
+    const entryEmail = String(entry?.email || '').trim().toLowerCase();
+    if (entryTenantId !== tenantId) return false;
+    return (sessionUserId && entryId === sessionUserId) || (sessionEmail && entryEmail === sessionEmail);
+  });
+  if (!matchedUser || matchedUser.status !== 'active') return null;
+  return sanitizeUser(matchedUser);
+}
+
+async function refreshSessionRecord(state, session, nextUser, policy) {
+  const now = nowIso();
+  const nextSession = {
+    ...session,
+    id: session.token,
+    token: session.token,
+    user: sanitizeUser(nextUser),
+    userId: String(nextUser?.id || '').trim(),
+    userEmail: String(nextUser?.email || '').trim().toLowerCase(),
+    tenantId: normalizeTenantId(getTenantIdForUser(nextUser)),
+    lastSeenAt: now,
+    updatedAt: now,
+    expiresAt: new Date(Date.now() + getSessionTimeoutSeconds(policy) * 1000).toISOString()
+  };
+  await upsertSessionRecord(state, nextSession);
+  return nextSession;
+}
+
+function shouldPersistSessionTouch(session) {
+  const lastSeenSource = session?.lastSeenAt || session?.updatedAt || session?.createdAt;
+  const lastSeenMs = new Date(lastSeenSource || 0).getTime();
+  if (!Number.isFinite(lastSeenMs)) return true;
+  return (Date.now() - lastSeenMs) >= SESSION_TOUCH_WRITE_INTERVAL_MS;
+}
+
 async function upsertSessionRecord(state, session) {
   if (db.isDbEnabled()) {
     await db.upsertRecord('sessions', session);
@@ -742,16 +1043,67 @@ async function deleteSessionRecord(state, token) {
 }
 
 async function buildRequestContext(req, state) {
+  const requestIp = getRequestIp(req);
   const token = getSessionToken(req);
   const session = await getSessionRecord(state, token);
-  const user = session && session.user ? sanitizeUser(session.user) : null;
-  const tenantId = getTenantIdForUser(user);
+  let nextSession = session;
+  let user = null;
+  let tenantId = '';
+  let sessionPolicy = normalizeSecurityPolicy(null);
+  let shouldClearSession = false;
+  let sessionInvalidReason = '';
+  let sessionTouched = false;
+
+  if (session) {
+    const resolvedUser = await resolveSessionUser(state, session);
+    if (!resolvedUser) {
+      await deleteSessionRecord(state, token);
+      shouldClearSession = true;
+      sessionInvalidReason = 'revoked';
+      nextSession = null;
+      sessionTouched = true;
+    } else {
+      user = resolvedUser;
+      tenantId = getTenantIdForUser(user);
+      sessionPolicy = getTenantPasswordPolicy(state, tenantId);
+      if (!isIpAllowed(sessionPolicy, requestIp)) {
+        await deleteSessionRecord(state, token);
+        shouldClearSession = true;
+        sessionInvalidReason = 'ip-blocked';
+        user = null;
+        tenantId = '';
+        nextSession = null;
+        sessionTouched = true;
+      } else if (isSessionExpired(session, sessionPolicy)) {
+        await deleteSessionRecord(state, token);
+        shouldClearSession = true;
+        sessionInvalidReason = 'expired';
+        user = null;
+        tenantId = '';
+        nextSession = null;
+        sessionTouched = true;
+      } else {
+        if (shouldPersistSessionTouch(session)) {
+          nextSession = await refreshSessionRecord(state, session, resolvedUser, sessionPolicy);
+          sessionTouched = true;
+        } else {
+          nextSession = session;
+        }
+      }
+    }
+  }
+
   return {
     token,
-    session,
+    session: nextSession,
     user,
     tenantId,
-    tenantStatus: await getTenantLifecycleStatus(state, tenantId)
+    tenantStatus: await getTenantLifecycleStatus(state, tenantId),
+    requestIp,
+    sessionPolicy,
+    shouldClearSession,
+    sessionInvalidReason,
+    sessionTouched
   };
 }
 
@@ -762,7 +1114,7 @@ function normalizeState(rawState) {
   merged.admins = Array.isArray(merged.admins) && merged.admins.length > 0
     ? merged.admins.map((admin) => normalizeStoredPasswordRecord(admin))
     : (defaultAdmin ? [defaultAdmin] : []);
-  merged.departments = mergeDepartmentDefaults(merged.departments);
+  merged.departments = dedupeDepartments(merged.departments);
   merged.globalPermissions = merged.globalPermissions || DEFAULT_ROLE_PERMISSIONS;
   merged.patients = Array.isArray(merged.patients) ? merged.patients : [];
   merged.appointments = Array.isArray(merged.appointments) ? merged.appointments : [];
@@ -800,26 +1152,19 @@ function extensionForMimeType(mimeType) {
   return '';
 }
 
-function writeTenantFile(tenantId, bucket, fileId, dataUrl, mimeTypeHint) {
+async function writeTenantFile(tenantId, bucket, fileId, dataUrl, mimeTypeHint) {
   const parsed = parseDataUrl(dataUrl);
   if (!parsed) {
     throw new Error('Invalid file payload.');
   }
   const mimeType = mimeTypeHint || parsed.mimeType || 'application/octet-stream';
-  const dir = tenantFileDirectory(tenantId, bucket);
-  ensureDirectory(dir);
-  const filename = `${String(fileId || createSessionToken()).trim()}${extensionForMimeType(mimeType)}`;
-  const absolutePath = path.join(dir, filename);
-  fs.writeFileSync(absolutePath, parsed.buffer);
-  return {
-    mimeType,
-    sizeBytes: parsed.buffer.length,
-    contentPath: path.relative(DATA_DIR, absolutePath).replace(/\\/g, '/')
-  };
-}
-
-function absoluteStoredPath(contentPath) {
-  return path.resolve(DATA_DIR, String(contentPath || '').replace(/\//g, path.sep));
+  return fileStorage.writeTenantFile({
+    tenantId: normalizeTenantId(tenantId),
+    bucket,
+    fileId: String(fileId || createSessionToken()).trim(),
+    buffer: parsed.buffer,
+    mimeType
+  });
 }
 
 function getPatientDocumentsByPatientId(state, tenantId) {
@@ -903,6 +1248,7 @@ function findStaffDocument(state, tenantId, documentId) {
 function buildHospitalConfigResponse(config) {
   if (!config || typeof config !== 'object') return config;
   const next = { ...config };
+  next.securityPolicy = normalizeSecurityPolicy(next.securityPolicy);
   if (String(next.logoPath || '').trim()) {
     next.logo = '/api/hospital-logo/content';
   }
@@ -933,9 +1279,27 @@ async function syncTenantHospitalConfig(state, tenant) {
   const nextConfig = buildTenantHospitalConfig(normalizedTenant, currentConfig);
   setTenantSingleton(state, tenantId, 'hospitalConfig', nextConfig);
   if (db.isDbEnabled()) {
-    await db.setSingleton(`${tenantId}:hospitalConfig`, nextConfig);
+    await db.setSingleton('hospitalConfig', nextConfig, tenantId);
   }
   return nextConfig;
+}
+
+async function syncTenantSubscription(state, tenant) {
+  const normalizedTenant = normalizePlatformTenant(tenant);
+  const tenantId = normalizeTenantId(normalizedTenant.id);
+  if (tenantId === DEFAULT_TENANT_ID) return state.subscription || {};
+  const currentSubscription = getTenantSingleton(state, tenantId, 'subscription', {});
+  const nextSubscription = {
+    ...(state.subscription || {}),
+    ...(currentSubscription || {}),
+    seatCount: normalizedTenant.seatLimit,
+    bedCount: normalizedTenant.bedLimit
+  };
+  setTenantSingleton(state, tenantId, 'subscription', nextSubscription);
+  if (db.isDbEnabled()) {
+    await db.setSingleton('subscription', nextSubscription, tenantId);
+  }
+  return nextSubscription;
 }
 
 function resolveTenantHospitalConfig(state, tenantId, config) {
@@ -950,11 +1314,18 @@ function resolveTenantHospitalConfig(state, tenantId, config) {
   return buildHospitalConfigResponse(buildTenantHospitalConfig(tenant, config));
 }
 
-function cleanupStoredFile(contentPath) {
-  const absolutePath = absoluteStoredPath(contentPath);
-  if (fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile()) {
-    fs.unlinkSync(absolutePath);
+async function cleanupStoredFile(contentPath) {
+  await fileStorage.deleteStoredFile(contentPath);
+}
+
+async function sendStoredContent(res, contentPath, mimeType) {
+  const stored = await fileStorage.readStoredFile(contentPath);
+  if (!stored?.body) {
+    return false;
   }
+  res.writeHead(200, { 'Content-Type': mimeType || 'application/octet-stream' });
+  res.end(stored.body);
+  return true;
 }
 
 function buildStaffResponse(staff) {
@@ -1033,9 +1404,54 @@ function purgeTenantStateData(state, tenantId) {
   }
 }
 
-function removeTenantFiles(tenantId) {
+async function collectTenantStoredPaths(state, tenantId) {
   const normalizedTenantId = normalizeTenantId(tenantId);
-  fs.rmSync(path.join(FILES_DIR, normalizedTenantId), { recursive: true, force: true });
+  const storedPaths = new Set();
+  const addPath = (value) => {
+    const normalized = String(value || '').trim();
+    if (normalized) storedPaths.add(normalized);
+  };
+
+  const hospitalConfig = db.isDbEnabled()
+    ? await db.getSingleton('hospitalConfig', normalizedTenantId) || {}
+    : getTenantSingleton(state, normalizedTenantId, 'hospitalConfig', {}) || {};
+  addPath(hospitalConfig.logoPath);
+
+  const staffDocuments = db.isDbEnabled()
+    ? await db.getSingleton('staffDocuments', normalizedTenantId) || {}
+    : getStaffDocumentsByStaffId(state, normalizedTenantId);
+  for (const documents of Object.values(staffDocuments || {})) {
+    for (const document of Array.isArray(documents) ? documents : []) {
+      addPath(document?.contentPath);
+    }
+  }
+
+  const patientDocuments = db.isDbEnabled()
+    ? await db.getSingleton('patientDocuments', normalizedTenantId) || {}
+    : getPatientDocumentsByPatientId(state, normalizedTenantId);
+  for (const documents of Object.values(patientDocuments || {})) {
+    for (const document of Array.isArray(documents) ? documents : []) {
+      addPath(document?.contentPath);
+    }
+  }
+
+  const staffRecords = db.isDbEnabled()
+    ? await db.listRecords('staff', normalizedTenantId)
+    : getTenantCollection(state, 'staff', normalizedTenantId);
+  for (const staff of Array.isArray(staffRecords) ? staffRecords : []) {
+    addPath(staff?.avatarPath);
+  }
+
+  return [...storedPaths];
+}
+
+async function removeTenantFiles(state, tenantId) {
+  const normalizedTenantId = normalizeTenantId(tenantId);
+  const storedPaths = await collectTenantStoredPaths(state, normalizedTenantId);
+  for (const storedPath of storedPaths) {
+    await cleanupStoredFile(storedPath);
+  }
+  await fileStorage.deleteTenantFiles(normalizedTenantId);
 }
 
 async function purgeTenantDatabaseData(tenantId) {
@@ -1049,12 +1465,12 @@ async function purgeTenantDatabaseData(tenantId) {
   await db.query(`delete from appointments where tenant_id = $1`, [normalizedTenantId]);
   await db.query(`delete from patients where tenant_id = $1`, [normalizedTenantId]);
   await db.query(`delete from app_records where tenant_id = $1`, [normalizedTenantId]);
-  await db.query(`delete from app_singletons where key like $1`, [`${normalizedTenantId}:%`]);
+  await db.query(`delete from app_singletons where tenant_id = $1`, [normalizedTenantId]);
 }
 
 async function cleanupTenantLifecycleResources(state, tenantId) {
   await removeTenantSessions(state, tenantId);
-  removeTenantFiles(tenantId);
+  await removeTenantFiles(state, tenantId);
   if (db.isDbEnabled()) {
     await purgeTenantDatabaseData(tenantId);
     return;
@@ -1169,7 +1585,13 @@ function sendFile(res, filePath, contentTypeOverride) {
         STATIC_FILE_CACHE.set(filePath, cached);
       }
     }
-    res.writeHead(200, { 'Content-Type': contentType });
+    const headers = { 'Content-Type': contentType };
+    if (String(contentType).includes('text/html')) {
+      headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+    } else if (/\/assets\/.+-[A-Za-z0-9_-]+\.(js|css)$/.test(filePath.replace(/\\/g, '/'))) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    }
+    res.writeHead(200, headers);
     res.end(cached.body);
     return true;
   } catch {
@@ -1182,7 +1604,7 @@ function parseBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
+      if (Buffer.byteLength(raw, 'utf8') > MAX_JSON_BODY_BYTES) {
         reject(new Error('Payload too large'));
       }
     });
@@ -1209,10 +1631,75 @@ function sanitizeUser(user) {
   return clone;
 }
 
+function canRevealUserPassword(actor, targetUser) {
+  if (!actor) return false;
+  if (isPlatformUser(actor)) return true;
+  if (String(actor.role || '').trim() !== 'Super Admin') return false;
+  if (!targetUser) return true;
+  const actorTenantId = normalizeTenantId(getTenantIdForUser(actor));
+  const targetTenantId = normalizeTenantId(targetUser.tenantId || getTenantIdForUser(targetUser));
+  return !!actorTenantId && actorTenantId === targetTenantId;
+}
+
+function serializeUserForActor(actor, user, options = {}) {
+  if (!user) return null;
+  const clone = { ...user };
+  delete clone.passwordHash;
+  if (!canRevealUserPassword(actor, user)) {
+    delete clone.password;
+  }
+  if (options.includeLoginId) {
+    clone.loginId = getAdminLoginId(user);
+  }
+  return clone;
+}
+
 function getAdminLoginId(admin) {
   const username = String(admin && admin.username ? admin.username : '').trim();
   if (username) return username;
   return String(admin && admin.email ? admin.email : '').trim().toLowerCase();
+}
+
+function normalizeAdminEmail(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function normalizeAdminUsername(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+async function findGlobalAdminIdentityConflict(state, options = {}) {
+  const email = normalizeAdminEmail(options.email);
+  const username = normalizeAdminUsername(options.username);
+  const excludedUserId = String(options.excludeUserId || '').trim();
+  const excludedTenantId = String(options.excludeTenantId || '').trim();
+
+  if (!email && !username) return null;
+
+  if (email && email === normalizeAdminEmail(PLATFORM_ADMIN_EMAIL)) {
+    return { field: 'email', message: 'This email is already taken.' };
+  }
+
+  const users = await listTenantAdminUsersForAuth(state);
+  const conflict = users.find((user) => {
+    const userId = String(user?.id || '').trim();
+    const tenantId = normalizeTenantId(user?.tenantId);
+    if (excludedUserId && userId === excludedUserId && (!excludedTenantId || tenantId === normalizeTenantId(excludedTenantId))) {
+      return false;
+    }
+    const sameEmail = email && normalizeAdminEmail(user?.email) === email;
+    const sameUsername = username && normalizeAdminUsername(user?.username) === username;
+    return sameEmail || sameUsername;
+  });
+
+  if (!conflict) return null;
+  if (email && normalizeAdminEmail(conflict.email) === email) {
+    return { field: 'email', message: 'This email is already taken.' };
+  }
+  if (username && normalizeAdminUsername(conflict.username) === username) {
+    return { field: 'username', message: 'This username is already taken.' };
+  }
+  return null;
 }
 
 function findMatchingRootAdmin(state, admin) {
@@ -1281,7 +1768,28 @@ function matchesUserPassword(user, candidatePassword) {
 
 function getTenantPasswordPolicy(state, tenantId) {
   const tenantConfig = tenantId ? resolveTenantHospitalConfig(state, tenantId, getTenantSingleton(state, tenantId, 'hospitalConfig', null)) : null;
-  return tenantConfig?.securityPolicy || null;
+  return normalizeSecurityPolicy(tenantConfig?.securityPolicy || null);
+}
+
+function getSessionUserKey(user) {
+  if (!user) return '';
+  const tenantId = normalizeTenantId(getTenantIdForUser(user));
+  const userId = String(user.id || '').trim();
+  const email = String(user.email || '').trim().toLowerCase();
+  const scope = isPlatformUser(user) ? 'platform' : tenantId;
+  return `${scope}:${userId || email}`;
+}
+
+function getSessionUserLookupKey(session) {
+  if (!session || typeof session !== 'object') return '';
+  const scope = isPlatformUser(session.user) ? 'platform' : normalizeTenantId(session.tenantId || session.user?.tenantId);
+  const userId = String(session.userId || session.user?.id || '').trim();
+  const email = String(session.userEmail || session.user?.email || '').trim().toLowerCase();
+  return `${scope}:${userId || email}`;
+}
+
+function getFailedLoginWindowMinutes(policy) {
+  return Math.max(5, Math.min(60, Number(policy?.sessionTimeoutMinutes || 15)));
 }
 
 function validatePasswordValue(password, minLength) {
@@ -1289,6 +1797,339 @@ function validatePasswordValue(password, minLength) {
   if (!normalized) return 'Password is required.';
   if (normalized.length < minLength) return `Password must be at least ${minLength} characters long.`;
   return null;
+}
+
+function normalizeEmailAddress(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function readPlatformPreference(key) {
+  const preferences = readPreferences();
+  const bucket = preferences[PLATFORM_PREFERENCES_SCOPE] && typeof preferences[PLATFORM_PREFERENCES_SCOPE] === 'object'
+    ? preferences[PLATFORM_PREFERENCES_SCOPE]
+    : {};
+  return bucket[key];
+}
+
+function writePlatformPreference(key, value) {
+  const preferences = readPreferences();
+  const bucket = preferences[PLATFORM_PREFERENCES_SCOPE] && typeof preferences[PLATFORM_PREFERENCES_SCOPE] === 'object'
+    ? preferences[PLATFORM_PREFERENCES_SCOPE]
+    : {};
+  if (value === undefined) {
+    delete bucket[key];
+  } else {
+    bucket[key] = value;
+  }
+  preferences[PLATFORM_PREFERENCES_SCOPE] = bucket;
+  writePreferences(preferences);
+  return bucket[key];
+}
+
+function getPlatformAdminPasswordHash() {
+  const stored = readPlatformPreference(PLATFORM_ADMIN_AUTH_PREFERENCE_KEY);
+  return String(stored?.passwordHash || '').trim();
+}
+
+function verifyPlatformAdminPassword(candidatePassword) {
+  const candidate = String(candidatePassword || '').trim();
+  if (!candidate) return false;
+  if (PLATFORM_ADMIN_PASSWORD && candidate === PLATFORM_ADMIN_PASSWORD) {
+    return true;
+  }
+  const storedHash = getPlatformAdminPasswordHash();
+  return storedHash ? verifyPassword(storedHash, candidate) : false;
+}
+
+function persistPlatformAdminPassword(newPassword) {
+  const normalized = String(newPassword || '').trim();
+  if (!normalized) {
+    throw new Error('Password is required.');
+  }
+  return writePlatformPreference(PLATFORM_ADMIN_AUTH_PREFERENCE_KEY, {
+    email: PLATFORM_ADMIN_EMAIL,
+    passwordHash: hashPassword(normalized),
+    updatedAt: nowIso()
+  });
+}
+
+function isEmailPasswordRecoveryConfigured() {
+  return Boolean(RESEND_API_KEY && EMAIL_FROM);
+}
+
+function isSuperAdminAccount(user) {
+  return ['Super Admin', 'App Super Admin'].includes(String(user?.role || '').trim());
+}
+
+function removeExpiredPasswordResetRequests() {
+  const now = Date.now();
+  for (const [email, entry] of passwordResetRequests.entries()) {
+    if (!entry?.expiresAt || entry.expiresAt <= now) {
+      passwordResetRequests.delete(email);
+    }
+  }
+}
+
+function deletePasswordResetRequestsForEmail(email) {
+  const normalizedEmail = normalizeEmailAddress(email);
+  if (!normalizedEmail) return;
+  passwordResetRequests.delete(normalizedEmail);
+}
+
+function hashPasswordResetToken(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function createPasswordResetRequest(account) {
+  removeExpiredPasswordResetRequests();
+  const email = normalizeEmailAddress(account?.email);
+  deletePasswordResetRequestsForEmail(email);
+  const otp = String(crypto.randomInt(0, 10 ** PASSWORD_RESET_OTP_LENGTH)).padStart(PASSWORD_RESET_OTP_LENGTH, '0');
+  passwordResetRequests.set(email, {
+    email,
+    userId: String(account?.id || '').trim(),
+    tenantId: normalizeTenantId(account?.tenantId),
+    role: String(account?.role || '').trim(),
+    otpHash: hashPasswordResetToken(`${email}:${otp}`),
+    expiresAt: Date.now() + PASSWORD_RESET_TOKEN_TTL_MS
+  });
+  return otp;
+}
+
+function consumePasswordResetRequest(email) {
+  const normalizedEmail = normalizeEmailAddress(email);
+  if (!normalizedEmail) return null;
+  removeExpiredPasswordResetRequests();
+  const entry = passwordResetRequests.get(normalizedEmail) || null;
+  if (!entry) return null;
+  passwordResetRequests.delete(normalizedEmail);
+  return entry;
+}
+
+function getPasswordResetRequest(email, otp) {
+  const normalizedEmail = normalizeEmailAddress(email);
+  const normalizedOtp = String(otp || '').trim();
+  if (!normalizedEmail || !normalizedOtp) return null;
+  removeExpiredPasswordResetRequests();
+  const entry = passwordResetRequests.get(normalizedEmail) || null;
+  if (!entry) return null;
+  const candidateHash = hashPasswordResetToken(`${normalizedEmail}:${normalizedOtp}`);
+  return candidateHash === String(entry.otpHash || '') ? entry : null;
+}
+
+async function sendPasswordResetEmail({ to, otp, name }) {
+  const recipient = normalizeEmailAddress(to);
+  if (!recipient) throw new Error('Recipient email is required.');
+  if (!isEmailPasswordRecoveryConfigured()) {
+    throw new Error('Password recovery email is not configured.');
+  }
+
+  const subject = 'Your Hitas BI password reset OTP';
+  const safeName = String(name || 'Super Admin').trim() || 'Super Admin';
+  const html = `
+    <div style="margin:0;padding:32px 16px;background:#eef4fb;font-family:Arial,Helvetica,sans-serif;color:#10233f;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 18px 48px rgba(15,35,61,0.12);">
+        <div style="padding:28px 32px;background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);color:#ffffff;">
+          <div style="font-size:14px;letter-spacing:0.18em;text-transform:uppercase;opacity:0.9;font-weight:700;">Hitas BI</div>
+          <h1 style="margin:12px 0 0;font-size:28px;line-height:1.2;font-weight:800;">Password reset request</h1>
+        </div>
+        <div style="padding:32px;">
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.7;">Hello ${safeName},</p>
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.7;color:#42526b;">
+            We received a request to reset the password for your Hitas BI Super Admin account.
+          </p>
+          <div style="margin:28px 0;padding:24px 20px;border-radius:22px;background:#0f172a;text-align:center;">
+            <div style="font-size:13px;letter-spacing:0.18em;text-transform:uppercase;color:#93c5fd;font-weight:700;">One-time password</div>
+            <div style="margin-top:10px;font-size:34px;letter-spacing:0.32em;text-indent:0.32em;color:#ffffff;font-weight:800;">${otp}</div>
+          </div>
+          <div style="margin:0 0 22px;padding:18px 20px;border-radius:18px;background:#f3f8fc;border:1px solid #d9e8f4;">
+            <p style="margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0f5f93;">Security note</p>
+            <p style="margin:0;font-size:14px;line-height:1.7;color:#4a6078;">
+              This OTP expires in 15 minutes and should only be used by you. If you did not request this reset, you can safely ignore this email.
+            </p>
+          </div>
+          <p style="margin:0;font-size:14px;line-height:1.7;color:#42526b;">
+            Enter this OTP on the Hitas BI login screen to finish resetting your password.
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+  const text = [
+    `Hello ${safeName},`,
+    '',
+    'We received a request to reset your Hitas BI password.',
+    `Your one-time password is: ${otp}`,
+    '',
+    'This OTP expires in 15 minutes. If you did not request this, you can ignore this email.'
+  ].join('\n');
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [recipient],
+      subject,
+      html,
+      text
+    })
+  });
+
+  if (!response.ok) {
+    const payload = await response.text();
+    throw new Error(payload || 'Resend rejected the password reset email request.');
+  }
+}
+
+async function findPasswordRecoveryAccount(state, email) {
+  const normalizedEmail = normalizeEmailAddress(email);
+  if (!normalizedEmail) return { matched: false, eligible: false, account: null };
+
+  if (normalizedEmail === normalizeEmailAddress(PLATFORM_ADMIN_EMAIL)) {
+    return {
+      matched: true,
+      eligible: true,
+      account: { ...PLATFORM_ADMIN_USER, tenantId: null }
+    };
+  }
+
+  const defaultAdmins = db.isDbEnabled()
+    ? await db.listRecords('admins', DEFAULT_TENANT_ID)
+    : getTenantCollection(state, 'admins', DEFAULT_TENANT_ID);
+  const directAdmin = (defaultAdmins || []).find((entry) =>
+    normalizeEmailAddress(entry?.email) === normalizedEmail &&
+    String(entry?.status || '').trim().toLowerCase() === 'active'
+  );
+  if (directAdmin) {
+    if (!isSuperAdminAccount(directAdmin)) {
+      return {
+        matched: true,
+        eligible: false,
+        account: null,
+        message: 'Forgot password email is only available for Super Admin accounts. Please contact your admin.'
+      };
+    }
+    return {
+      matched: true,
+      eligible: true,
+      account: withTenant(normalizeStoredPasswordRecord(directAdmin), DEFAULT_TENANT_ID)
+    };
+  }
+
+  const tenantAdminUsers = await listTenantAdminUsersForAuth(state);
+  const tenantAdmin = tenantAdminUsers.find((entry) =>
+    normalizeEmailAddress(entry?.email) === normalizedEmail &&
+    String(entry?.status || '').trim().toLowerCase() === 'active'
+  );
+  if (!tenantAdmin) {
+    return { matched: false, eligible: false, account: null };
+  }
+  if (!isSuperAdminAccount(tenantAdmin)) {
+    return {
+      matched: true,
+      eligible: false,
+      account: null,
+      message: 'Forgot password email is only available for Super Admin accounts. Please contact your admin.'
+    };
+  }
+  if (isBlockedTenantStatus(tenantAdmin.tenantStatus)) {
+    return {
+      matched: true,
+      eligible: false,
+      account: null,
+      message: tenantStatusErrorMessage(tenantAdmin.tenantStatus)
+    };
+  }
+  return {
+    matched: true,
+    eligible: true,
+    account: normalizeStoredPasswordRecord(tenantAdmin)
+  };
+}
+
+async function updateRecoveredPassword(state, account, newPassword) {
+  const tenantId = normalizeTenantId(account?.tenantId);
+  const minLength = Math.max(6, Number(getTenantPasswordPolicy(state, tenantId)?.passwordMinLength || 8));
+  const validationError = validatePasswordValue(newPassword, minLength);
+  if (validationError) {
+    return { error: validationError };
+  }
+
+  if (isPlatformUser(account)) {
+    persistPlatformAdminPassword(newPassword);
+    const sanitizedUser = sanitizeUser({ ...PLATFORM_ADMIN_USER });
+    await revokeSessionsForUser(state, sanitizedUser);
+    if (db.isDbEnabled()) {
+      await db.audit('RESET_PASSWORD_OTP', 'Auth', `User ${sanitizedUser.email} reset their password by OTP`, sanitizedUser, null);
+    }
+    addAuditLog(state, 'RESET_PASSWORD_OTP', 'Auth', `User ${sanitizedUser.email} reset their password by OTP`, sanitizedUser);
+    writeState(state);
+    return { user: sanitizedUser };
+  }
+
+  const defaultTenantId = tenantId || DEFAULT_TENANT_ID;
+  const saveDirectAdminRecord = async () => {
+    const currentRecord = db.isDbEnabled()
+      ? await db.getRecord('admins', account.id, defaultTenantId)
+      : getTenantCollection(state, 'admins', defaultTenantId).find((entry) => String(entry?.id || '').trim() === String(account.id || '').trim()) || null;
+    if (!currentRecord) return null;
+    const nextUser = normalizeStoredPasswordRecord({
+      ...currentRecord,
+      passwordSetRequired: false,
+      updatedAt: nowIso()
+    }, newPassword);
+    if (db.isDbEnabled()) {
+      return db.upsertRecord('admins', nextUser, defaultTenantId);
+    }
+    return upsertTenantCollectionRecord(state, 'admins', nextUser, defaultTenantId);
+  };
+
+  let savedUser = await saveDirectAdminRecord();
+
+  if (tenantId && tenantId !== DEFAULT_TENANT_ID) {
+    const tenant = await getStoredPlatformTenant(state, tenantId);
+    if (tenant) {
+      const hasTenantAdmin = (tenant.adminUsers || []).some((admin) =>
+        String(admin?.id || '').trim() === String(account?.id || '').trim() ||
+        normalizeEmailAddress(admin?.email) === normalizeEmailAddress(account?.email)
+      );
+      if (hasTenantAdmin) {
+        const adminUsers = (tenant.adminUsers || []).map((admin) => {
+          const matchesAdmin =
+            String(admin?.id || '').trim() === String(account?.id || '').trim() ||
+            normalizeEmailAddress(admin?.email) === normalizeEmailAddress(account?.email);
+          if (!matchesAdmin) return admin;
+          return normalizeStoredPasswordRecord({
+            ...admin,
+            passwordSetRequired: false,
+            updatedAt: nowIso()
+          }, newPassword);
+        });
+        await savePlatformTenant(state, { ...tenant, adminUsers });
+        savedUser = adminUsers.find((admin) =>
+          String(admin?.id || '').trim() === String(account?.id || '').trim() ||
+          normalizeEmailAddress(admin?.email) === normalizeEmailAddress(account?.email)
+        ) || savedUser;
+      }
+    }
+  }
+
+  if (!savedUser) {
+    return { error: 'User account not found.' };
+  }
+
+  const sanitizedUser = sanitizeUser(withTenant(savedUser, tenantId));
+  await revokeSessionsForUser(state, sanitizedUser);
+  if (db.isDbEnabled()) {
+    await db.audit('RESET_PASSWORD_OTP', 'Auth', `User ${savedUser.email} reset their password by OTP`, sanitizedUser, tenantId || DEFAULT_TENANT_ID);
+  }
+  addAuditLog(state, 'RESET_PASSWORD_OTP', 'Auth', `User ${savedUser.email} reset their password by OTP`, sanitizedUser);
+  writeState(state);
+  return { user: sanitizedUser };
 }
 
 async function persistUserPasswordUpgrade(state, user, tenantId) {
@@ -1322,6 +2163,131 @@ async function persistTenantAdminPasswordUpgrade(state, user) {
   return normalizedUser;
 }
 
+async function saveTenantAdminUser(state, tenantId, userId, updater) {
+  const sources = await findTenantAdminUserSources(state, tenantId, userId);
+  if (!sources.mergedUser) return null;
+
+  let savedDirectUser = null;
+  let savedPlatformUser = null;
+
+  if (sources.directUser) {
+    const nextDirectUser = updater({ ...sources.directUser });
+    if (db.isDbEnabled()) {
+      savedDirectUser = await db.upsertRecord('admins', nextDirectUser, tenantId);
+    } else {
+      savedDirectUser = updateTenantCollectionRecord(state, 'admins', userId, () => nextDirectUser, tenantId);
+    }
+  }
+
+  if (sources.platformTenant && sources.platformUser) {
+    const nextPlatformUser = updater({ ...sources.platformUser });
+    const savedTenant = await saveTenantPlatformAdmin(
+      state,
+      sources.platformTenant,
+      (sources.platformTenant.adminUsers || []).map((entry) =>
+        String(entry && entry.id || '').trim() === String(userId || '').trim() ? nextPlatformUser : entry
+      )
+    );
+    savedPlatformUser = (savedTenant?.adminUsers || []).find((entry) => String(entry && entry.id || '').trim() === String(userId || '').trim()) || nextPlatformUser;
+  }
+
+  return sanitizeUser({
+    ...(sources.mergedUser || {}),
+    ...(savedPlatformUser || sources.platformUser || {}),
+    ...(savedDirectUser || sources.directUser || {}),
+    tenantId,
+    tenantName: sources.platformTenant?.name || sources.mergedUser.tenantName,
+    tenantCode: sources.platformTenant?.code || sources.mergedUser.tenantCode,
+    tenantStatus: sources.platformTenant?.status || sources.mergedUser.tenantStatus,
+  });
+}
+
+async function archiveTenantAdminUser(state, tenantId, userId) {
+  const savedUser = await saveTenantAdminUser(
+    state,
+    tenantId,
+    userId,
+    (user) => normalizeStoredPasswordRecord({
+      ...user,
+      status: 'archived',
+      updatedAt: nowIso()
+    })
+  );
+  if (!savedUser) return null;
+  await revokeSessionsForUser(state, savedUser);
+  return savedUser;
+}
+
+async function updateTenantAdminUserLifecycle(state, tenantId, userId, action) {
+  const normalizedAction = String(action || '').trim().toLowerCase();
+  if (!normalizedAction) return null;
+
+  const savedUser = await saveTenantAdminUser(state, tenantId, userId, (user) => {
+    const nextUser = {
+      ...user,
+      updatedAt: nowIso()
+    };
+
+    if (normalizedAction === 'activate') {
+      nextUser.status = 'active';
+    } else if (normalizedAction === 'suspend') {
+      nextUser.status = 'inactive';
+    } else if (normalizedAction === 'delete') {
+      nextUser.status = 'archived';
+    } else if (normalizedAction === 'make-super-admin') {
+      nextUser.role = 'Super Admin';
+      if (nextUser.status === 'archived') {
+        nextUser.status = 'active';
+      }
+    } else {
+      return user;
+    }
+
+    return normalizeStoredPasswordRecord(nextUser);
+  });
+
+  if (!savedUser) return null;
+  if (['suspend', 'delete'].includes(normalizedAction)) {
+    await revokeSessionsForUser(state, savedUser);
+  }
+  return savedUser;
+}
+
+function getLockedUntilIso(tenantPolicy) {
+  return new Date(Date.now() + getFailedLoginWindowMinutes(tenantPolicy) * 60 * 1000).toISOString();
+}
+
+function isUserLoginLocked(user) {
+  const lockedUntilMs = new Date(String(user?.lockedUntil || '')).getTime();
+  return Number.isFinite(lockedUntilMs) && lockedUntilMs > Date.now();
+}
+
+async function recordFailedLoginAttempt(state, user) {
+  if (!user || !user.tenantId || !user.id) return null;
+  const policy = getTenantPasswordPolicy(state, user.tenantId);
+  const attemptCount = Math.max(1, Number(policy.lockoutAttempts || 5));
+  return saveTenantAdminUser(state, user.tenantId, user.id, (current) => {
+    const nextAttempts = Number(current.failedLoginAttempts || 0) + 1;
+    const nextLockedUntil = nextAttempts >= attemptCount ? getLockedUntilIso(policy) : '';
+    return {
+      ...current,
+      failedLoginAttempts: nextAttempts,
+      lockedUntil: nextLockedUntil,
+      updatedAt: nowIso()
+    };
+  });
+}
+
+async function clearFailedLoginAttempts(state, user) {
+  if (!user || !user.tenantId || !user.id) return null;
+  return saveTenantAdminUser(state, user.tenantId, user.id, (current) => ({
+    ...current,
+    failedLoginAttempts: 0,
+    lockedUntil: '',
+    updatedAt: nowIso()
+  }));
+}
+
 function createId(prefix, hospitalCode) {
   const safePrefix = String(prefix || 'ID').toUpperCase();
   const safeHospital = String(hospitalCode || 'SR').toUpperCase();
@@ -1350,10 +2316,52 @@ function nextSimpleNumericId(values = []) {
   return String((matchingNumbers.length ? Math.max(...matchingNumbers) : 0) + 1);
 }
 
-function nextUhidFromPatients(patients = [], hospitalCode = 'SR') {
+function nextBusinessCodeFromValues(values = [], prefix, hospitalCode = 'SR', digits = 6) {
+  const normalizedHospitalCode = normalizeIdSegment(hospitalCode, 'SR');
+  const normalizedPrefix = normalizeIdSegment(prefix, 'ID');
+  const matchingSequences = values
+    .map((value) => String(value || '').trim().toUpperCase())
+    .map((value) => {
+      const parts = value.split('-');
+      if (parts.length < 3) return null;
+      if (parts[0] !== normalizedHospitalCode || parts[1] !== normalizedPrefix) return null;
+      const parsed = Number.parseInt(parts[2], 10);
+      return Number.isFinite(parsed) ? parsed : null;
+    })
+    .filter((value) => value !== null);
+  const nextSequence = (matchingSequences.length ? Math.max(...matchingSequences) : 0) + 1;
+  return `${normalizedHospitalCode}-${normalizedPrefix}-${String(nextSequence).padStart(digits, '0')}`;
+}
+
+function nextCompactCodeFromValues(values = [], legacyPrefix, compactPrefix, hospitalCode = 'SR', digits = 6) {
+  const normalizedHospitalCode = normalizeIdSegment(hospitalCode, 'SR');
+  const normalizedLegacyPrefix = normalizeIdSegment(legacyPrefix, 'ID');
+  const normalizedCompactPrefix = normalizeIdSegment(compactPrefix, 'ID').slice(0, 2) || 'ID';
+  const matchingSequences = values
+    .map((value) => String(value || '').trim().toUpperCase())
+    .map((value) => {
+      const compactCode = value.replace(/[^A-Z0-9]/g, '');
+      const compactMatch = compactCode.match(new RegExp(`^${normalizedCompactPrefix}(\\d{${digits}})$`));
+      if (compactMatch) {
+        const parsedCompact = Number.parseInt(compactMatch[1], 10);
+        return Number.isFinite(parsedCompact) ? parsedCompact : null;
+      }
+
+      const legacyParts = value.split('-');
+      if (legacyParts.length < 3) return null;
+      if (legacyParts[0] !== normalizedHospitalCode || legacyParts[1] !== normalizedLegacyPrefix) return null;
+      const parsedLegacy = Number.parseInt(legacyParts[2], 10);
+      return Number.isFinite(parsedLegacy) ? parsedLegacy : null;
+    })
+    .filter((value) => value !== null);
+  const nextSequence = (matchingSequences.length ? Math.max(...matchingSequences) : 0) + 1;
+  return `${normalizedCompactPrefix}${String(nextSequence).padStart(digits, '0')}`;
+}
+
+function nextUhidFromValues(values = [], hospitalCode = 'SR') {
   const codePrefix = normalizeIdSegment(hospitalCode, 'SR').slice(0, 2) || 'SR';
-  const matchingSequences = patients
-    .map((patient) => String(patient && patient.uhid ? patient.uhid : '').trim().toUpperCase())
+  const matchingSequences = values
+    .map((value) => String(value || '').trim().toUpperCase())
     .map((code) => {
       const compactCode = code.replace(/[^A-Z0-9]/g, '');
       const match = compactCode.match(new RegExp(`^${codePrefix}(?:\\d{2})?(\\d{6})$`));
@@ -1366,28 +2374,64 @@ function nextUhidFromPatients(patients = [], hospitalCode = 'SR') {
   return `${codePrefix}${String(nextSequence).padStart(6, '0')}`;
 }
 
-async function peekNextGeneratedValue(kind, state, tenantId) {
-  const hospitalCode = getTenantSingleton(state, tenantId, 'hospitalConfig', state.hospitalConfig)?.hospitalCode || 'SR';
+function nextUhidFromPatients(patients = [], hospitalCode = 'SR') {
+  return nextUhidFromValues(
+    patients.map((patient) => patient && patient.uhid ? patient.uhid : ''),
+    hospitalCode
+  );
+}
+
+async function peekNextGeneratedValue(kind, state, tenantId, overrideHospitalCode) {
+  const hospitalCode = overrideHospitalCode || getTenantSingleton(state, tenantId, 'hospitalConfig', state.hospitalConfig)?.hospitalCode || 'SR';
 
   if (kind === 'uhid') {
     const patients = db.isDbEnabled()
       ? await db.listPatients(tenantId)
       : getTenantCollection(state, 'patients', tenantId);
-    return nextUhidFromPatients(patients, hospitalCode);
+    const appointments = db.isDbEnabled()
+      ? await db.listAppointments(tenantId)
+      : getTenantCollection(state, 'appointments', tenantId);
+    return nextUhidFromValues(
+      [
+        ...patients.map((patient) => patient && patient.uhid ? patient.uhid : ''),
+        ...appointments.map((appointment) => appointment && appointment.uhid ? appointment.uhid : '')
+      ],
+      hospitalCode
+    );
   }
 
   if (kind === 'lab-order') {
     const labOrders = db.isDbEnabled()
       ? await db.listLabOrders(tenantId)
       : getTenantCollection(state, 'labOrders', tenantId);
-    return nextSimpleNumericId(labOrders.map((order) => order.orderNo || order.id));
+    return nextCompactCodeFromValues(
+      labOrders.flatMap((order) => [order.orderNo, order.id]),
+      'LBO',
+      'LB',
+      hospitalCode,
+      6
+    );
   }
 
   if (kind === 'surgery') {
     const surgeries = db.isDbEnabled()
       ? await db.listRecords('surgeries', tenantId)
       : getTenantCollection(state, 'surgeries', tenantId);
-    return nextSimpleNumericId(surgeries.map((surgery) => surgery.id));
+    return nextCompactCodeFromValues(surgeries.map((surgery) => surgery.id), 'SUR', 'SU', hospitalCode, 6);
+  }
+
+  if (kind === 'tariff') {
+    const tariffItems = db.isDbEnabled()
+      ? await db.listRecords('tariffMaster', tenantId)
+      : getTenantCollection(state, 'tariffMaster', tenantId);
+    return nextBusinessCodeFromValues(tariffItems.map((item) => item.id), 'TRF', hospitalCode, 6);
+  }
+
+  if (kind === 'staff') {
+    const staffRecords = db.isDbEnabled()
+      ? await db.listRecords('staff', tenantId)
+      : getTenantCollection(state, 'staff', tenantId);
+    return nextStaffNoFromRecords(staffRecords);
   }
 
   return null;
@@ -1463,6 +2507,7 @@ function normalizePlatformTenant(tenant) {
     logo: raw.logo || '',
     status: ['active', 'suspended', 'deleted'].includes(raw.status) ? raw.status : 'active',
     seatLimit: Math.max(1, Number(raw.seatLimit || raw.seatCount || 5)),
+    bedLimit: Math.max(1, Number(raw.bedLimit || raw.bedsLimit || raw.bedCount || 5)),
     modules: normalizeTenantModules(raw.modules),
     adminUsers: Array.isArray(raw.adminUsers) ? raw.adminUsers.map((admin) => normalizeStoredPasswordRecord({
       ...admin,
@@ -1480,6 +2525,7 @@ function normalizePlatformTenant(tenant) {
     })) : [],
     usage: {
       users: Number(raw.usage?.users || (Array.isArray(raw.adminUsers) ? raw.adminUsers.filter((admin) => admin.status !== 'archived').length : 0)),
+      beds: Number(raw.usage?.beds || 0),
       patients: Number(raw.usage?.patients || 0),
       invoices: Number(raw.usage?.invoices || 0),
       storageMb: Number(raw.usage?.storageMb || 0)
@@ -1501,9 +2547,11 @@ function getDefaultPlatformTenant(state) {
     logo: config.logo || '',
     status: 'active',
     seatLimit: state.subscription?.seatCount || 5,
+    bedLimit: state.subscription?.bedCount || 5,
     adminUsers: state.admins || [],
     usage: {
       users: (state.admins || []).filter((admin) => admin.status !== 'archived').length,
+      beds: (state.wards || []).reduce((total, ward) => total + ((ward?.beds || []).length), 0),
       patients: (state.patients || []).length,
       invoices: (state.invoices || []).length,
       storageMb: 0
@@ -1546,10 +2594,18 @@ async function listPlatformTenants(state) {
 
       const incomingAdminUsers = Array.isArray(tenant.adminUsers) ? tenant.adminUsers : [];
       const existingAdminUsers = Array.isArray(existing.adminUsers) ? existing.adminUsers : [];
+      const deletedAtEitherSource = existing.status === 'deleted' || tenant.status === 'deleted';
+      const adminUsers = incomingAdminUsers.length ? incomingAdminUsers : existingAdminUsers;
       mergedTenants.set(tenantId, normalizePlatformTenant({
         ...existing,
         ...tenant,
-        adminUsers: incomingAdminUsers.length ? incomingAdminUsers : existingAdminUsers,
+        status: deletedAtEitherSource ? 'deleted' : tenant.status,
+        adminUsers: deletedAtEitherSource
+          ? adminUsers.map((admin) => ({ ...admin, status: 'archived' }))
+          : adminUsers,
+        usage: deletedAtEitherSource
+          ? { ...existing.usage, ...tenant.usage, users: 0, patients: 0, invoices: 0 }
+          : { ...existing.usage, ...tenant.usage },
       }));
     });
 
@@ -1557,19 +2613,28 @@ async function listPlatformTenants(state) {
     const fallbackTenants = normalizedTenants.length ? normalizedTenants : [getDefaultPlatformTenant(state)];
     return Promise.all(fallbackTenants.map(async (tenant) => {
       const usage = await db.getTenantUsageCounts(tenant.id);
+      const wards = await db.listRecords('wards', tenant.id);
+      const bedUsage = Array.isArray(wards) ? wards.reduce((total, ward) => total + ((ward?.beds || []).length), 0) : 0;
       const fallbackUserCount = (tenant.adminUsers || []).filter((entry) => entry.status !== 'archived').length;
       return {
         ...tenant,
         usage: {
           ...tenant.usage,
           users: Math.max(usage.users, fallbackUserCount),
+          beds: bedUsage,
           patients: usage.patients,
           invoices: usage.invoices
         }
       };
     }));
   }
-  return stateTenants;
+  return stateTenants.map((tenant) => ({
+    ...tenant,
+    usage: {
+      ...tenant.usage,
+      beds: getTenantCollection(state, 'wards', tenant.id).reduce((total, ward) => total + ((ward?.beds || []).length), 0)
+    }
+  }));
 }
 
 async function listAdminUsersForTenant(state, tenantId) {
@@ -1602,14 +2667,22 @@ async function listAdminUsersForTenant(state, tenantId) {
 async function findTenantAdminUserSources(state, tenantId, userId) {
   const tenantKey = normalizeTenantId(tenantId);
   const normalizedUserId = String(userId || '').trim();
+  const normalizedUserEmail = normalizedUserId.toLowerCase();
   const directUsers = db.isDbEnabled()
     ? await db.listRecords('admins', tenantKey)
     : getTenantCollection(state, 'admins', tenantKey);
   const platformTenant = (await listPlatformTenants(state)).find((tenant) => normalizeTenantId(tenant.id) === tenantKey) || null;
   const platformUsers = (platformTenant && platformTenant.adminUsers) || [];
-  const directUser = directUsers.find((user) => String(user && user.id || '').trim() === normalizedUserId) || null;
-  const platformUser = platformUsers.find((user) => String(user && user.id || '').trim() === normalizedUserId) || null;
-  const mergedUser = directUser || platformUser
+  const matchesLookup = (user) => {
+    const entryId = String(user && user.id || '').trim();
+    const entryEmail = String(user && user.email || '').trim().toLowerCase();
+    return (normalizedUserId && entryId === normalizedUserId)
+      || (normalizedUserEmail && entryEmail === normalizedUserEmail);
+  };
+
+  let directUser = directUsers.find(matchesLookup) || null;
+  let platformUser = platformUsers.find(matchesLookup) || null;
+  let mergedUser = directUser || platformUser
     ? {
       ...(platformUser || {}),
       ...(directUser || {}),
@@ -1619,6 +2692,28 @@ async function findTenantAdminUserSources(state, tenantId, userId) {
       tenantStatus: platformTenant?.status || directUser?.tenantStatus || platformUser?.tenantStatus,
     }
     : null;
+
+  if (!mergedUser) {
+    const visibleUser = (await listAdminUsersForTenant(state, tenantKey)).find(matchesLookup) || null;
+    const visibleEmail = String(visibleUser && visibleUser.email || '').trim().toLowerCase();
+    if (visibleUser) {
+      if (!directUser && visibleEmail) {
+        directUser = directUsers.find((user) => String(user && user.email || '').trim().toLowerCase() === visibleEmail) || null;
+      }
+      if (!platformUser && visibleEmail) {
+        platformUser = platformUsers.find((user) => String(user && user.email || '').trim().toLowerCase() === visibleEmail) || null;
+      }
+      mergedUser = {
+        ...(platformUser || {}),
+        ...(directUser || {}),
+        ...visibleUser,
+        tenantId: tenantKey,
+        tenantName: platformTenant?.name || visibleUser.tenantName,
+        tenantCode: platformTenant?.code || visibleUser.tenantCode,
+        tenantStatus: platformTenant?.status || visibleUser.tenantStatus,
+      };
+    }
+  }
 
   return {
     tenantKey,
@@ -1656,7 +2751,23 @@ async function savePlatformTenant(state, tenant) {
     normalized,
     ...existingTenants.filter((entry) => entry.id !== normalized.id)
   ];
+  const tenantKey = normalizeTenantId(normalized.id);
+  for (const admin of normalized.adminUsers || []) {
+    const mirroredAdmin = normalizeStoredPasswordRecord({
+      ...admin,
+      tenantId: tenantKey,
+      tenantName: normalized.name,
+      tenantCode: normalized.code,
+      tenantStatus: normalized.status,
+    });
+    if (db.isDbEnabled()) {
+      await db.upsertRecord('admins', mirroredAdmin, tenantKey);
+    } else {
+      upsertTenantCollectionRecord(state, 'admins', mirroredAdmin, tenantKey);
+    }
+  }
   await syncTenantHospitalConfig(state, normalized);
+  await syncTenantSubscription(state, normalized);
   writeState(state);
   if (db.isDbEnabled()) {
     await db.upsertRecord('platformTenants', normalized);
@@ -1678,11 +2789,30 @@ function getUserModulePermission(state, user, moduleKey) {
   const tenantId = getTenantIdForUser(user);
   const permissionProfile = resolvePermissionProfile(user.role);
   const globalPermissions = getTenantSingleton(state, tenantId, 'globalPermissions', DEFAULT_ROLE_PERMISSIONS) || DEFAULT_ROLE_PERMISSIONS;
-  return overrides[moduleKey]
-    || (globalPermissions[permissionProfile] && globalPermissions[permissionProfile][moduleKey])
-    || (globalPermissions[user.role] && globalPermissions[user.role][moduleKey])
-    || (DEFAULT_ROLE_PERMISSIONS[permissionProfile] && DEFAULT_ROLE_PERMISSIONS[permissionProfile][moduleKey])
-    || 'none';
+  const hasOverride = Object.prototype.hasOwnProperty.call(overrides, moduleKey);
+  const resolvedPermission = hasOverride
+    ? (overrides[moduleKey] || 'none')
+    : (globalPermissions[permissionProfile] && globalPermissions[permissionProfile][moduleKey])
+      || (globalPermissions[user.role] && globalPermissions[user.role][moduleKey])
+      || (DEFAULT_ROLE_PERMISSIONS[permissionProfile] && DEFAULT_ROLE_PERMISSIONS[permissionProfile][moduleKey])
+      || 'none';
+  if (resolvedPermission !== 'none') return resolvedPermission;
+
+  if (hasOverride) return resolvedPermission;
+
+  const hasAppointmentsOverride = Object.prototype.hasOwnProperty.call(overrides, 'appointments');
+  const appointmentsPermission = hasAppointmentsOverride
+    ? (overrides.appointments || 'none')
+    : (globalPermissions[permissionProfile] && globalPermissions[permissionProfile].appointments)
+      || (globalPermissions[user.role] && globalPermissions[user.role].appointments)
+      || (DEFAULT_ROLE_PERMISSIONS[permissionProfile] && DEFAULT_ROLE_PERMISSIONS[permissionProfile].appointments)
+      || 'none';
+  const appointmentWeight = PERMISSION_WEIGHT[String(appointmentsPermission || 'none').toLowerCase()] ?? 0;
+  if (appointmentWeight >= PERMISSION_WEIGHT.edit) {
+    if (moduleKey === 'patients') return 'edit';
+    if (['labs', 'pharmacy', 'services', 'surgeries'].includes(String(moduleKey || ''))) return 'order';
+  }
+  return resolvedPermission;
 }
 
 function requireModuleAccess(res, state, moduleKey, minimumLevel, body) {
@@ -1701,6 +2831,33 @@ function requireModuleAccess(res, state, moduleKey, minimumLevel, body) {
   return actor;
 }
 
+function hasAnyModuleAccessForUser(state, user, requirements) {
+  if (!user) return false;
+  return Array.isArray(requirements) && requirements.some(([moduleKey, minimumLevel]) => {
+    const granted = getUserModulePermission(state, user, moduleKey);
+    const grantedWeight = PERMISSION_WEIGHT[String(granted || 'none').toLowerCase()] ?? 0;
+    const requiredWeight = PERMISSION_WEIGHT[String(minimumLevel || 'none').toLowerCase()] ?? 0;
+    return grantedWeight >= requiredWeight;
+  });
+}
+
+function requireAnyModuleAccess(res, state, requirements, body) {
+  const actor = getActor(state, body);
+  if (!actor) {
+    sendJson(res, 401, { message: 'Authentication is required for this action.' });
+    return null;
+  }
+  const allowed = hasAnyModuleAccessForUser(state, actor, requirements);
+  if (!allowed) {
+    const labels = (Array.isArray(requirements) ? requirements : [])
+      .map(([moduleKey, minimumLevel]) => `${moduleKey}:${minimumLevel}`)
+      .join(' or ');
+    sendJson(res, 403, { message: `You do not have permission to access this workflow (${labels}).` });
+    return null;
+  }
+  return actor;
+}
+
 function hasModuleAccess(state, user, moduleKey, minimumLevel = 'view') {
   if (!user) return false;
   const granted = getUserModulePermission(state, user, moduleKey);
@@ -1709,9 +2866,21 @@ function hasModuleAccess(state, user, moduleKey, minimumLevel = 'view') {
   return grantedWeight >= requiredWeight;
 }
 
+function isDoctorDirectoryEntry(entry) {
+  return Boolean(entry)
+    && String(entry.status || 'active').toLowerCase() !== 'archived'
+    && (isDoctorScopedRole(entry.role) || String(entry.name || '').trim().startsWith('Dr.'));
+}
+
 async function buildBootstrapPayload(state, requestContext) {
   const user = requestContext.user ? sanitizeUser(requestContext.user) : null;
   if (!user) return { currentUser: null };
+  const canUseClinicalWorkspace = hasAnyModuleAccessForUser(state, user, [
+    ['patients', 'edit'],
+    ['appointments', 'edit'],
+    ['labs', 'order'],
+    ['pharmacy', 'order'],
+  ]);
   if (isPlatformUser(user)) {
     return {
       currentUser: user,
@@ -1759,6 +2928,12 @@ async function buildBootstrapPayload(state, requestContext) {
 
   const tenantId = requestContext.tenantId;
   const tenantState = buildTenantStateView(state, tenantId);
+  const canViewSettings = hasModuleAccess(state, user, 'settings', 'view');
+  const canViewHr = hasModuleAccess(state, user, 'hr', 'view');
+  const canViewDoctorDirectory = canViewSettings
+    || canViewHr
+    || hasModuleAccess(state, user, 'labs', 'view')
+    || canUseClinicalWorkspace;
 
   if (db.isDbEnabled()) {
     const [
@@ -1797,23 +2972,27 @@ async function buildBootstrapPayload(state, requestContext) {
       surgeryTemplateMeta,
       labTemplateMeta
     ] = await Promise.all([
-      hasModuleAccess(state, user, 'settings', 'view') ? listAdminUsersForTenant(state, tenantId) : [],
-      hasModuleAccess(state, user, 'hr', 'view') ? db.listRecords('staff', tenantId) : [],
+      canViewSettings
+        ? listAdminUsersForTenant(state, tenantId)
+        : (canViewDoctorDirectory ? listAdminUsersForTenant(state, tenantId).then((records) => records.filter(isDoctorDirectoryEntry)) : []),
+      canViewHr
+        ? db.listRecords('staff', tenantId)
+        : (canViewDoctorDirectory ? db.listRecords('staff', tenantId).then((records) => records.filter(isDoctorDirectoryEntry)) : []),
       hasModuleAccess(state, user, 'beds', 'view') ? db.listRecords('wards', tenantId) : [],
       hasModuleAccess(state, user, 'beds', 'view') ? db.listRecords('operationTheatres', tenantId) : [],
       hasModuleAccess(state, user, 'patients', 'view') ? db.listPatients(tenantId) : [],
-      hasModuleAccess(state, user, 'pharmacy', 'view') ? db.listDrugs(tenantId) : [],
+      (hasModuleAccess(state, user, 'pharmacy', 'view') || canUseClinicalWorkspace) ? db.listDrugs(tenantId) : [],
       hasModuleAccess(state, user, 'appointments', 'view') ? db.listAppointments(tenantId) : [],
       hasModuleAccess(state, user, 'settings', 'view') ? db.listRecords('departments', tenantId) : [],
       hasModuleAccess(state, user, 'settings', 'view') ? db.listRecords('accessRequests', tenantId) : [],
       hasModuleAccess(state, user, 'settings', 'view') ? db.listRecords('userInvites', tenantId) : [],
       hasModuleAccess(state, user, 'hr', 'view') ? db.listRecords('leaveRequests', tenantId) : [],
-      hasModuleAccess(state, user, 'labs', 'view') ? db.listRecords('labResults', tenantId) : [],
-      hasModuleAccess(state, user, 'labs', 'view') ? db.listLabOrders(tenantId) : [],
-      hasModuleAccess(state, user, 'pharmacy', 'view') ? db.listPharmacyOrders(tenantId) : [],
+      (hasModuleAccess(state, user, 'labs', 'view') || canUseClinicalWorkspace) ? db.listRecords('labResults', tenantId) : [],
+      (hasModuleAccess(state, user, 'labs', 'view') || canUseClinicalWorkspace) ? db.listLabOrders(tenantId) : [],
+      (hasModuleAccess(state, user, 'pharmacy', 'view') || canUseClinicalWorkspace) ? db.listPharmacyOrders(tenantId) : [],
       hasModuleAccess(state, user, 'pharmacy', 'view') ? db.listRecords('pharmacyReturns', tenantId) : [],
       hasModuleAccess(state, user, 'pharmacy', 'view') ? db.listRecords('purchaseOrders', tenantId) : [],
-      hasModuleAccess(state, user, 'patients', 'view') ? db.listRecords('consultations', tenantId) : [],
+      (hasModuleAccess(state, user, 'patients', 'view') || canUseClinicalWorkspace) ? db.listRecords('consultations', tenantId) : [],
       hasModuleAccess(state, user, 'billing', 'view') ? db.listInvoices(tenantId) : [],
       hasModuleAccess(state, user, 'surgeries', 'view') ? db.listRecords('surgeries', tenantId) : [],
       hasModuleAccess(state, user, 'billing', 'view') ? db.listUnbilledCharges(tenantId) : [],
@@ -1824,39 +3003,51 @@ async function buildBootstrapPayload(state, requestContext) {
       hasModuleAccess(state, user, 'settings', 'view') ? db.listRecords('tariffMaster', tenantId) : [],
       hasModuleAccess(state, user, 'surgeries', 'view') ? db.listRecords('surgeryTemplates', tenantId) : [],
       hasModuleAccess(state, user, 'labs', 'view') ? db.listRecords('labTemplates', tenantId) : [],
-      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton(`${tenantId}:subscription`) : undefined,
-      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton(`${tenantId}:hospitalConfig`) : undefined,
-      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton(`${tenantId}:globalPermissions`) : undefined,
-      hasModuleAccess(state, user, 'hr', 'view') ? db.getSingleton(`${tenantId}:staffDocuments`) : undefined,
-      hasModuleAccess(state, user, 'hr', 'view') ? db.getSingleton(`${tenantId}:salaryStructures`) : undefined,
-      hasModuleAccess(state, user, 'surgeries', 'view') ? db.getSingleton(`${tenantId}:surgeryTemplateMeta`) : undefined,
-      hasModuleAccess(state, user, 'labs', 'view') ? db.getSingleton(`${tenantId}:labTemplateMeta`) : undefined
+      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton('subscription', tenantId) : undefined,
+      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton('hospitalConfig', tenantId) : undefined,
+      hasModuleAccess(state, user, 'settings', 'view') ? db.getSingleton('globalPermissions', tenantId) : undefined,
+      hasModuleAccess(state, user, 'hr', 'view') ? db.getSingleton('staffDocuments', tenantId) : undefined,
+      hasModuleAccess(state, user, 'hr', 'view') ? db.getSingleton('salaryStructures', tenantId) : undefined,
+      hasModuleAccess(state, user, 'surgeries', 'view') ? db.getSingleton('surgeryTemplateMeta', tenantId) : undefined,
+      hasModuleAccess(state, user, 'labs', 'view') ? db.getSingleton('labTemplateMeta', tenantId) : undefined
     ]);
+
+    const scopedCollections = filterCollectionsForDoctorUser(user, {
+      patients,
+      appointments,
+      consultations,
+      labOrders,
+      pharmacyOrders,
+      surgeries,
+      labResults,
+      unbilledCharges,
+      pharmacyReturns,
+    });
 
     return {
       currentUser: user,
       subscription,
-      admins: (admins || []).map(sanitizeUser),
+      admins: (admins || []).map((entry) => serializeUserForActor(user, entry)),
       staff,
       wards,
       operationTheatres,
-      patients,
+      patients: scopedCollections.patients,
       drugs,
-      appointments,
-      departments: mergeDepartmentDefaults(departments),
+      appointments: scopedCollections.appointments,
+      departments: dedupeDepartments(departments),
       hospitalConfig: resolveTenantHospitalConfig(state, tenantId, hospitalConfigRecord),
       accessRequests,
       userInvites,
       leaveRequests,
-      labResults,
-      labOrders,
-      pharmacyOrders,
-      pharmacyReturns,
+      labResults: scopedCollections.labResults,
+      labOrders: scopedCollections.labOrders,
+      pharmacyOrders: scopedCollections.pharmacyOrders,
+      pharmacyReturns: scopedCollections.pharmacyReturns,
       purchaseOrders,
-      consultations,
+      consultations: scopedCollections.consultations,
       invoices,
-      surgeries,
-      unbilledCharges,
+      surgeries: scopedCollections.surgeries,
+      unbilledCharges: scopedCollections.unbilledCharges,
       hospitalAssets,
       globalPermissions,
       auditLogs: hasModuleAccess(state, user, 'settings', 'full') ? await db.listRecords('auditLogs', tenantId) : [],
@@ -1873,42 +3064,60 @@ async function buildBootstrapPayload(state, requestContext) {
     };
   }
 
+  const scopedCollections = filterCollectionsForDoctorUser(user, {
+    patients: hasModuleAccess(state, user, 'patients', 'view') ? getTenantCollection(tenantState, 'patients', tenantId) : [],
+    appointments: hasModuleAccess(state, user, 'appointments', 'view') ? getTenantCollection(tenantState, 'appointments', tenantId) : [],
+    consultations: (hasModuleAccess(state, user, 'patients', 'view') || canUseClinicalWorkspace) ? getTenantCollection(tenantState, 'consultations', tenantId) : [],
+    labOrders: (hasModuleAccess(state, user, 'labs', 'view') || canUseClinicalWorkspace) ? getTenantCollection(tenantState, 'labOrders', tenantId) : [],
+    pharmacyOrders: (hasModuleAccess(state, user, 'pharmacy', 'view') || canUseClinicalWorkspace) ? getTenantCollection(tenantState, 'pharmacyOrders', tenantId) : [],
+    surgeries: hasModuleAccess(state, user, 'surgeries', 'view') ? getTenantCollection(tenantState, 'surgeries', tenantId) : [],
+    labResults: (hasModuleAccess(state, user, 'labs', 'view') || canUseClinicalWorkspace) ? getTenantCollection(tenantState, 'labResults', tenantId) : [],
+    unbilledCharges: hasModuleAccess(state, user, 'billing', 'view') ? getTenantCollection(tenantState, 'unbilledCharges', tenantId) : [],
+    pharmacyReturns: hasModuleAccess(state, user, 'pharmacy', 'view') ? getTenantCollection(tenantState, 'pharmacyReturns', tenantId) : [],
+  });
+
   return {
     currentUser: user,
-    subscription: hasModuleAccess(state, user, 'settings', 'view') ? getTenantSingleton(tenantState, tenantId, 'subscription', null) : undefined,
-    admins: hasModuleAccess(state, user, 'settings', 'view') ? (await listAdminUsersForTenant(state, tenantId)).map(sanitizeUser) : [],
-    staff: hasModuleAccess(state, user, 'hr', 'view')
+    subscription: canViewSettings ? getTenantSingleton(tenantState, tenantId, 'subscription', null) : undefined,
+    admins: canViewSettings
+      ? (await listAdminUsersForTenant(state, tenantId)).map((entry) => serializeUserForActor(user, entry))
+      : (canViewDoctorDirectory
+        ? (await listAdminUsersForTenant(state, tenantId)).filter(isDoctorDirectoryEntry).map((entry) => serializeUserForActor(user, entry))
+        : []),
+    staff: canViewHr
       ? normalizeStaffListResponse(getTenantCollection(tenantState, 'staff', tenantId))
-      : [],
+      : (canViewDoctorDirectory
+        ? normalizeStaffListResponse(getTenantCollection(tenantState, 'staff', tenantId).filter(isDoctorDirectoryEntry))
+        : []),
     wards: hasModuleAccess(state, user, 'beds', 'view') ? getTenantCollection(tenantState, 'wards', tenantId) : [],
     operationTheatres: hasModuleAccess(state, user, 'beds', 'view') ? getTenantCollection(tenantState, 'operationTheatres', tenantId) : [],
-    patients: hasModuleAccess(state, user, 'patients', 'view') ? getTenantCollection(tenantState, 'patients', tenantId) : [],
-    drugs: hasModuleAccess(state, user, 'pharmacy', 'view') ? getTenantCollection(tenantState, 'drugs', tenantId) : [],
-    appointments: hasModuleAccess(state, user, 'appointments', 'view') ? getTenantCollection(tenantState, 'appointments', tenantId) : [],
-    departments: hasModuleAccess(state, user, 'settings', 'view') ? mergeDepartmentDefaults(getTenantCollection(tenantState, 'departments', tenantId)) : [],
-    hospitalConfig: hasModuleAccess(state, user, 'settings', 'view')
+    patients: scopedCollections.patients,
+    drugs: (hasModuleAccess(state, user, 'pharmacy', 'view') || canUseClinicalWorkspace) ? getTenantCollection(tenantState, 'drugs', tenantId) : [],
+    appointments: scopedCollections.appointments,
+      departments: canViewSettings ? dedupeDepartments(getTenantCollection(tenantState, 'departments', tenantId)) : [],
+    hospitalConfig: canViewSettings
       ? resolveTenantHospitalConfig(state, tenantId, getTenantSingleton(tenantState, tenantId, 'hospitalConfig', null))
       : undefined,
-    accessRequests: hasModuleAccess(state, user, 'settings', 'view') ? getTenantCollection(tenantState, 'accessRequests', tenantId) : [],
-    userInvites: hasModuleAccess(state, user, 'settings', 'view') ? getTenantCollection(tenantState, 'userInvites', tenantId) : [],
-    leaveRequests: hasModuleAccess(state, user, 'hr', 'view') ? getTenantCollection(tenantState, 'leaveRequests', tenantId) : [],
-    labResults: hasModuleAccess(state, user, 'labs', 'view') ? getTenantCollection(tenantState, 'labResults', tenantId) : [],
-    labOrders: hasModuleAccess(state, user, 'labs', 'view') ? getTenantCollection(tenantState, 'labOrders', tenantId) : [],
-    pharmacyOrders: hasModuleAccess(state, user, 'pharmacy', 'view') ? getTenantCollection(tenantState, 'pharmacyOrders', tenantId) : [],
-    pharmacyReturns: hasModuleAccess(state, user, 'pharmacy', 'view') ? getTenantCollection(tenantState, 'pharmacyReturns', tenantId) : [],
+    accessRequests: canViewSettings ? getTenantCollection(tenantState, 'accessRequests', tenantId) : [],
+    userInvites: canViewSettings ? getTenantCollection(tenantState, 'userInvites', tenantId) : [],
+    leaveRequests: canViewHr ? getTenantCollection(tenantState, 'leaveRequests', tenantId) : [],
+    labResults: scopedCollections.labResults,
+    labOrders: scopedCollections.labOrders,
+    pharmacyOrders: scopedCollections.pharmacyOrders,
+    pharmacyReturns: scopedCollections.pharmacyReturns,
     purchaseOrders: hasModuleAccess(state, user, 'pharmacy', 'view') ? getTenantCollection(tenantState, 'purchaseOrders', tenantId) : [],
-    consultations: hasModuleAccess(state, user, 'patients', 'view') ? getTenantCollection(tenantState, 'consultations', tenantId) : [],
+    consultations: scopedCollections.consultations,
     invoices: hasModuleAccess(state, user, 'billing', 'view') ? getTenantCollection(tenantState, 'invoices', tenantId) : [],
-    surgeries: hasModuleAccess(state, user, 'surgeries', 'view') ? getTenantCollection(tenantState, 'surgeries', tenantId) : [],
-    unbilledCharges: hasModuleAccess(state, user, 'billing', 'view') ? getTenantCollection(tenantState, 'unbilledCharges', tenantId) : [],
+    surgeries: scopedCollections.surgeries,
+    unbilledCharges: scopedCollections.unbilledCharges,
     hospitalAssets: hasModuleAccess(state, user, 'reports', 'view') ? getTenantCollection(tenantState, 'hospitalAssets', tenantId) : [],
-    globalPermissions: hasModuleAccess(state, user, 'settings', 'view') ? getTenantSingleton(tenantState, tenantId, 'globalPermissions', null) : undefined,
+    globalPermissions: canViewSettings ? getTenantSingleton(tenantState, tenantId, 'globalPermissions', null) : undefined,
     auditLogs: hasModuleAccess(state, user, 'settings', 'full') ? getTenantCollection(tenantState, 'auditLogs', tenantId) : [],
-    attendance: hasModuleAccess(state, user, 'hr', 'view') ? getTenantCollection(tenantState, 'attendance', tenantId) : [],
-    staffDocuments: hasModuleAccess(state, user, 'hr', 'view')
+    attendance: canViewHr ? getTenantCollection(tenantState, 'attendance', tenantId) : [],
+    staffDocuments: canViewHr
       ? normalizeStaffDocumentsResponse(getTenantSingleton(tenantState, tenantId, 'staffDocuments', undefined))
       : undefined,
-    salaryStructures: hasModuleAccess(state, user, 'hr', 'view') ? getTenantSingleton(tenantState, tenantId, 'salaryStructures', undefined) : undefined,
+    salaryStructures: canViewHr ? getTenantSingleton(tenantState, tenantId, 'salaryStructures', undefined) : undefined,
     systemAlerts: hasModuleAccess(state, user, 'reports', 'view') ? getTenantCollection(tenantState, 'systemAlerts', tenantId) : [],
     performanceTrendData: hasModuleAccess(state, user, 'reports', 'view') ? getTenantCollection(tenantState, 'performanceTrendData', tenantId) : [],
     tariffMaster: hasModuleAccess(state, user, 'settings', 'view') ? getTenantCollection(tenantState, 'tariffMaster', tenantId) : [],
@@ -1963,8 +3172,8 @@ const APPOINTMENT_STATUS_TRANSITIONS = {
 
 const LAB_ORDER_STATUS_TRANSITIONS = {
   ordered: ['sample-collected', 'processing', 'completed', 'rejected', 'recollect-requested'],
-  'sample-collected': ['processing', 'completed', 'rejected', 'recollect-requested'],
-  processing: ['completed', 'rejected', 'recollect-requested'],
+  'sample-collected': ['processing', 'completed', 'delivered', 'rejected', 'recollect-requested'],
+  processing: ['completed', 'delivered', 'rejected', 'recollect-requested'],
   completed: ['delivered'],
   delivered: [],
   rejected: ['recollect-requested'],
@@ -1972,8 +3181,10 @@ const LAB_ORDER_STATUS_TRANSITIONS = {
 };
 
 const SURGERY_STATUS_TRANSITIONS = {
-  scheduled: ['in-progress', 'completed', 'cancelled'],
-  'in-progress': ['completed', 'cancelled'],
+  scheduled: ['pre-op', 'in-progress', 'completed', 'cancelled'],
+  'pre-op': ['in-progress', 'completed', 'cancelled'],
+  'in-progress': ['post-op', 'completed', 'cancelled'],
+  'post-op': ['completed', 'cancelled'],
   completed: [],
   cancelled: []
 };
@@ -2123,15 +3334,17 @@ function isPendingLabOrder(order) {
 }
 
 function buildDashboardAnalytics(state) {
-  const today = nowIso().slice(0, 10);
+  const today = currentDateKey();
   const settledInvoices = (state.invoices || []).filter((invoice) => invoice.status === 'settled');
   const todaySettledInvoices = settledInvoices.filter((invoice) => String(invoice.date || '').slice(0, 10) === today);
-  const pendingInvoices = (state.invoices || []).filter((invoice) => invoice.status !== 'settled');
   const labPending = (state.labOrders || []).filter(isPendingLabOrder).length;
   const pharmacyAlerts = (state.drugs || []).filter((drug) => {
     const meta = getInventoryMeta(drug);
     return meta.lowStock || meta.outOfStock || meta.expired || meta.expiringSoon;
   }).length;
+  const unbilledChargesTotal = (state.unbilledCharges || [])
+    .filter((charge) => charge.status === 'pending')
+    .reduce((sum, charge) => sum + Number(charge.amount || 0), 0);
 
   return {
     generatedAt: nowIso(),
@@ -2142,7 +3355,7 @@ function buildDashboardAnalytics(state) {
       labPending,
       pharmacyAlerts,
       revenueToday: todaySettledInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0),
-      pendingBillsTotal: pendingInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0),
+      unbilledChargesTotal,
       activeDepartments: new Set((state.departments || []).filter(isPerformanceClinicalDepartment).map((department) => canonicalPerformanceDepartmentName(department.name))).size,
       appointmentsTotal: (state.appointments || []).length,
       surgeriesTotal: (state.surgeries || []).length,
@@ -2152,7 +3365,7 @@ function buildDashboardAnalytics(state) {
 }
 
 function buildAppointmentsAnalytics(state) {
-  const today = nowIso().slice(0, 10);
+  const today = currentDateKey();
   const normalizeStatus = (appointment) => String(appointment.status || '').trim().toLowerCase();
   const parseClockTime = (value) => {
     const raw = String(value || '').trim();
@@ -2282,7 +3495,7 @@ function buildAppointmentsAnalytics(state) {
 }
 
 function buildLabsAnalytics(state) {
-  const today = nowIso().slice(0, 10);
+  const today = currentDateKey();
   const orders = state.labOrders || [];
   const todayOrders = orders.filter((order) => toIsoDateKey(order.date) === today);
   const queueOrders = todayOrders.filter(isQueueLabOrder);
@@ -2358,7 +3571,7 @@ function buildLabsAnalytics(state) {
 }
 
 function buildPharmacyAnalytics(state) {
-  const today = nowIso().slice(0, 10);
+  const today = currentDateKey();
   const todayOrders = (state.pharmacyOrders || []).filter((order) => toIsoDateKey(order.date) === today);
   const todayReturns = (state.pharmacyReturns || []).filter((entry) => toIsoDateKey(entry.date) === today);
   const todayProcurement = (state.purchaseOrders || []).filter((entry) => toIsoDateKey(entry.date) === today);
@@ -2407,41 +3620,46 @@ function buildPharmacyAnalytics(state) {
 }
 
 function buildSurgeriesAnalytics(state) {
-  const today = nowIso().slice(0, 10);
+  const today = currentDateKey();
   const allSurgeries = state.surgeries || [];
+  const surgeryStatus = (surgery) => String(surgery.status || '').trim().toLowerCase();
   const todayAllSurgeries = allSurgeries.filter((surgery) => toIsoDateKey(surgery.date) === today);
-  const queueSurgeries = allSurgeries.filter((surgery) => surgery.status === 'scheduled' || surgery.status === 'pre-op');
+  const queueSurgeries = allSurgeries.filter((surgery) => {
+    const status = surgeryStatus(surgery);
+    const surgeryDate = toIsoDateKey(surgery.date);
+    return status === 'scheduled' && (!surgeryDate || surgeryDate > today);
+  });
   const queuedCases = queueSurgeries.length;
   const staffOnDutyTotal = Math.max(1, (state.staff || []).filter((member) => /surgery|ot|surgeon|anesth/i.test(`${member.department || ''} ${member.role || ''}`)).length);
 
   return {
     generatedAt: nowIso(),
     totals: {
-      todayPendingCount: todayAllSurgeries.filter((surgery) => surgery.status !== 'completed' && surgery.status !== 'cancelled').length,
-      todayCompletedCount: todayAllSurgeries.filter((surgery) => surgery.status === 'completed').length,
-      urgentPriorityCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency' && surgery.status !== 'completed' && surgery.status !== 'cancelled').length,
-      approvalRequiredCount: todayAllSurgeries.filter((surgery) => surgery.status === 'post-op').length,
-      recollectRescheduleCount: todayAllSurgeries.filter((surgery) => surgery.status === 'cancelled').length,
-      analysingCount: todayAllSurgeries.filter((surgery) => surgery.status === 'pre-op' || surgery.status === 'in-progress' || surgery.status === 'post-op').length,
-      preOpCount: todayAllSurgeries.filter((surgery) => surgery.status === 'pre-op').length,
-      inProgressCount: todayAllSurgeries.filter((surgery) => surgery.status === 'in-progress').length,
-      postOpCount: todayAllSurgeries.filter((surgery) => surgery.status === 'post-op').length,
-      recoveryCount: todayAllSurgeries.filter((surgery) => surgery.status === 'completed').length,
+      todayPendingCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) !== 'completed' && surgeryStatus(surgery) !== 'cancelled').length,
+      todayCompletedCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'completed').length,
+      urgentPriorityCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency' && surgeryStatus(surgery) !== 'completed' && surgeryStatus(surgery) !== 'cancelled').length,
+      approvalRequiredCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'post-op').length,
+      recollectRescheduleCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'cancelled').length,
+      analysingCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'pre-op' || surgeryStatus(surgery) === 'in-progress' || surgeryStatus(surgery) === 'post-op').length,
+      preOpCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'pre-op').length,
+      inProgressCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'in-progress').length,
+      postOpCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'post-op').length,
+      recoveryCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'completed').length,
       emergencyCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency').length,
-      throughputPercent: todayAllSurgeries.length ? Math.round((todayAllSurgeries.filter((surgery) => surgery.status === 'completed').length / todayAllSurgeries.length) * 100) : 0,
-      pulseTrend: todayAllSurgeries.length ? Math.round(((todayAllSurgeries.filter((surgery) => surgery.status === 'completed').length - Math.max(1, queuedCases)) / todayAllSurgeries.length) * 100) : 0,
-      scheduledCount: todayAllSurgeries.filter((surgery) => surgery.status === 'scheduled').length,
-      doneCases: todayAllSurgeries.filter((surgery) => surgery.status === 'completed').length,
+      throughputPercent: todayAllSurgeries.length ? Math.round((todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'completed').length / todayAllSurgeries.length) * 100) : 0,
+      pulseTrend: todayAllSurgeries.length ? Math.round(((todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'completed').length - Math.max(1, queuedCases)) / todayAllSurgeries.length) * 100) : 0,
+      scheduledCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'scheduled').length,
+      doneCases: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) === 'completed').length,
       queuedCases,
       avgWaitMinutes: Math.max(0, Math.round((queuedCases * 25) / Math.max(1, todayAllSurgeries.length || 1))),
       visitsTodayCount: todayAllSurgeries.length,
       walkInsCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency').length,
-      confirmedCount: todayAllSurgeries.filter((surgery) => surgery.status !== 'cancelled').length,
+      confirmedCount: todayAllSurgeries.filter((surgery) => surgeryStatus(surgery) !== 'cancelled').length,
       availableSlots: Math.max(0, 20 - todayAllSurgeries.length),
       capacityPercent: Math.max(0, Math.min(100, Math.round((todayAllSurgeries.length / 20) * 100))),
       staffOnDutyTotal,
       staffOnDutyActive: Math.max(1, Math.min(staffOnDutyTotal, staffOnDutyTotal - Math.floor(Math.max(0, queuedCases - 2) / 4))),
-      criticalPendingCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency' && surgery.status !== 'completed' && surgery.status !== 'cancelled').length,
+      criticalPendingCount: todayAllSurgeries.filter((surgery) => surgery.type === 'emergency' && surgeryStatus(surgery) !== 'completed' && surgeryStatus(surgery) !== 'cancelled').length,
       unbilledCompletedCount: (state.unbilledCharges || []).filter((charge) => charge.sourceType === 'surgery' && charge.status === 'pending').length,
       workloadPercent: Math.max(0, 100 - Math.round((queuedCases / Math.max(1, todayAllSurgeries.length || 1)) * 100)),
     }
@@ -2466,9 +3684,12 @@ async function handleRequest(req, res) {
   const platformPath = normalizedPathname === '/api/platform' || normalizedPathname.startsWith('/api/platform/')
     ? normalizedPathname.slice(4)
     : normalizedPathname;
-  const requestState = readState();
+  const requestState = await readState();
   const requestContext = await buildRequestContext(req, requestState);
   attachRequestContext(requestState, requestContext);
+  if (requestContext.sessionTouched) {
+    writeState(requestState);
+  }
 
   if (req.method === 'OPTIONS') {
     sendNoContent(res);
@@ -2476,7 +3697,38 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'GET' && normalizedPathname === '/api/health') {
-    sendJson(res, 200, { ok: true, service: 'hitas-backend', port: PORT, database: db.isDbEnabled() ? 'postgres' : 'json', timestamp: nowIso() });
+    const health = await db.getHealthStatus();
+    const fileStorageHealth = await fileStorage.getHealthStatus();
+    const ok = health.ok && fileStorageHealth.ok;
+    sendJson(res, ok ? 200 : 503, {
+      ok,
+      service: 'hitas-backend',
+      port: PORT,
+      database: health.mode,
+      databaseConfigured: health.databaseConfigured,
+      productionRequiresDatabase: health.productionRequiresDatabase,
+      migrations: health.migrations,
+      fileStorage: fileStorageHealth,
+      ...(health.error ? { error: health.error } : {}),
+      timestamp: nowIso()
+    });
+    return;
+  }
+
+  if (requestContext.shouldClearSession && normalizedPathname !== '/api/auth/logout') {
+    writeState(requestState);
+    const statusCode = requestContext.sessionInvalidReason === 'ip-blocked' ? 403 : 401;
+    const message = requestContext.sessionInvalidReason === 'expired'
+      ? 'Your session has expired. Please log in again.'
+      : requestContext.sessionInvalidReason === 'ip-blocked'
+        ? 'This session is not allowed from the current IP address.'
+        : 'Your session is no longer valid. Please log in again.';
+    sendJsonWithCookie(
+      res,
+      statusCode,
+      { message },
+      clearSessionCookie()
+    );
     return;
   }
 
@@ -2610,18 +3862,20 @@ async function handleRequest(req, res) {
       return;
     }
     const email = String(body.email || '').trim().toLowerCase();
+    const username = String(body.username || '').trim();
     if (!String(body.name || '').trim() || !email) {
       sendJson(res, 400, { message: 'Admin name and email are required.' });
       return;
     }
-    if ((current.adminUsers || []).some((admin) => String(admin.email || '').trim().toLowerCase() === email && admin.status !== 'archived')) {
-      sendJson(res, 409, { message: 'This tenant already has an admin with that email.' });
+    const identityConflict = await findGlobalAdminIdentityConflict(state, { email, username });
+    if (identityConflict) {
+      sendJson(res, 409, { message: identityConflict.message });
       return;
     }
     const admin = normalizeStoredPasswordRecord({
       id: body.id || createId('ADM', current.code),
       name: String(body.name).trim(),
-      username: String(body.username || '').trim(),
+      username,
       email,
       password: String(body.password || 'ChangeMe123').trim(),
       role: body.role || 'Super Admin',
@@ -2636,7 +3890,7 @@ async function handleRequest(req, res) {
     });
     addAuditLog(state, 'CREATE_TENANT_ADMIN', 'Platform', `Created admin ${email} for ${tenant.name}`, getActor(state, body) || SYSTEM_ACTOR);
     writeState(state);
-    sendJson(res, 201, { tenant, admin: sanitizeUser(admin) });
+    sendJson(res, 201, { tenant, admin: serializeUserForActor(requestContext.user, admin) });
     return;
   }
 
@@ -2656,6 +3910,21 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Tenant not found.' });
       return;
     }
+    const existingAdmin = (current.adminUsers || []).find((admin) => admin.id === adminId) || null;
+    if (!existingAdmin) {
+      sendJson(res, 404, { message: 'Tenant admin not found.' });
+      return;
+    }
+    const identityConflict = await findGlobalAdminIdentityConflict(state, {
+      email: body.email ? String(body.email).trim().toLowerCase() : existingAdmin.email,
+      username: body.username !== undefined ? String(body.username || '').trim() : existingAdmin.username,
+      excludeUserId: adminId,
+      excludeTenantId: tenantId
+    });
+    if (identityConflict) {
+      sendJson(res, 409, { message: identityConflict.message });
+      return;
+    }
     const adminUsers = (current.adminUsers || []).map((admin) => {
       if (admin.id !== adminId) return admin;
       return normalizeStoredPasswordRecord({
@@ -2664,14 +3933,11 @@ async function handleRequest(req, res) {
         username: body.username !== undefined ? String(body.username || '').trim() : admin.username,
         email: body.email ? String(body.email).trim().toLowerCase() : admin.email,
         password: body.password ? String(body.password).trim() : admin.password,
+        role: body.role ? String(body.role).trim() : admin.role,
         status: body.status || admin.status,
         updatedAt: nowIso()
       }, body.password !== undefined ? body.password : undefined);
     });
-    if (!adminUsers.some((admin) => admin.id === adminId)) {
-      sendJson(res, 404, { message: 'Tenant admin not found.' });
-      return;
-    }
     const tenant = await savePlatformTenant(state, {
       ...current,
       adminUsers,
@@ -2690,10 +3956,118 @@ async function handleRequest(req, res) {
       return;
     }
     const users = await listTenantAdminUsersForAuth(state);
-    sendJson(res, 200, { users: users.map((admin) => ({
-      ...sanitizeUser(admin),
-      loginId: getAdminLoginId(admin),
-    })) });
+    sendJson(res, 200, {
+      users: users.map((admin) => serializeUserForActor(requestContext.user, admin, { includeLoginId: true }))
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && platformPath === '/platform/users/archive') {
+    const body = await parseBody(req);
+    const state = requestState;
+    if (!isPlatformUser(requestContext.user)) {
+      sendJson(res, 403, { message: 'Platform admin access is required.' });
+      return;
+    }
+
+    const requestedUsers = Array.isArray(body.users) ? body.users : [];
+    const uniqueTargets = new Map();
+    for (const entry of requestedUsers) {
+      const tenantId = normalizeTenantId(entry?.tenantId);
+      const userId = String(entry?.userId || '').trim();
+      if (!tenantId || !userId) continue;
+      uniqueTargets.set(`${tenantId}:${userId}`, { tenantId, userId });
+    }
+
+    if (!uniqueTargets.size) {
+      sendJson(res, 400, { message: 'Select at least one tenant user to archive.' });
+      return;
+    }
+
+    let archivedCount = 0;
+    for (const { tenantId, userId } of uniqueTargets.values()) {
+      const archivedUser = await archiveTenantAdminUser(state, tenantId, userId);
+      if (archivedUser) archivedCount += 1;
+    }
+
+    if (db.isDbEnabled()) {
+      await db.audit(
+        'ARCHIVE_PLATFORM_USERS',
+        'Platform',
+        `Archived ${archivedCount} tenant users from platform admin`,
+        requestContext.user || SYSTEM_ACTOR
+      );
+    } else {
+      addAuditLog(
+        state,
+        'ARCHIVE_PLATFORM_USERS',
+        'Platform',
+        `Archived ${archivedCount} tenant users from platform admin`,
+        requestContext.user || SYSTEM_ACTOR
+      );
+      writeState(state);
+    }
+
+    sendJson(res, 200, { archivedCount });
+    return;
+  }
+
+  if (req.method === 'POST' && platformPath === '/platform/users/bulk') {
+    const body = await parseBody(req);
+    const state = requestState;
+    if (!isPlatformUser(requestContext.user)) {
+      sendJson(res, 403, { message: 'Platform admin access is required.' });
+      return;
+    }
+
+    const action = String(body.action || '').trim().toLowerCase();
+    const supportedActions = new Set(['activate', 'suspend', 'delete', 'make-super-admin']);
+    if (!supportedActions.has(action)) {
+      sendJson(res, 400, { message: 'Choose a valid bulk action.' });
+      return;
+    }
+
+    const requestedUsers = Array.isArray(body.users) ? body.users : [];
+    const uniqueTargets = new Map();
+    for (const entry of requestedUsers) {
+      const tenantId = normalizeTenantId(entry?.tenantId);
+      const userId = String(entry?.userId || '').trim();
+      if (!tenantId || !userId) continue;
+      uniqueTargets.set(`${tenantId}:${userId}`, { tenantId, userId });
+    }
+
+    if (!uniqueTargets.size) {
+      sendJson(res, 400, { message: 'Select at least one tenant user first.' });
+      return;
+    }
+
+    let updatedCount = 0;
+    for (const { tenantId, userId } of uniqueTargets.values()) {
+      const updatedUser = await updateTenantAdminUserLifecycle(state, tenantId, userId, action);
+      if (updatedUser) updatedCount += 1;
+    }
+
+    const auditAction = action.replace(/-/g, '_').toUpperCase();
+    const auditMessage = `${action} ${updatedCount} tenant users from platform admin`;
+    if (db.isDbEnabled()) {
+      await db.audit(
+        `BULK_${auditAction}_PLATFORM_USERS`,
+        'Platform',
+        auditMessage,
+        requestContext.user || SYSTEM_ACTOR
+      );
+    } else {
+      addAuditLog(
+        state,
+        `BULK_${auditAction}_PLATFORM_USERS`,
+        'Platform',
+        auditMessage,
+        requestContext.user || SYSTEM_ACTOR
+      );
+      writeState(state);
+    }
+
+    sendJson(res, 200, { updatedCount, action });
     return;
   }
 
@@ -2725,7 +4099,7 @@ async function handleRequest(req, res) {
         labOrders: await db.listLabOrders(requestContext.tenantId),
         drugs: await db.listDrugs(requestContext.tenantId),
         invoices: await db.listInvoices(requestContext.tenantId),
-        departments: mergeDepartmentDefaults(await db.listRecords('departments', requestContext.tenantId)),
+        departments: dedupeDepartments(await db.listRecords('departments', requestContext.tenantId)),
         surgeries: await db.listRecords('surgeries', requestContext.tenantId)
       };
       sendJson(res, 200, buildDashboardAnalytics(state));
@@ -2743,6 +4117,17 @@ async function handleRequest(req, res) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
       return;
     }
+    if (db.isDbEnabled()) {
+      const state = {
+        ...buildTenantStateView(requestState, requestContext.tenantId),
+        appointments: await db.listAppointments(requestContext.tenantId),
+        staff: normalizeStaffListResponse(await db.listRecords('staff', requestContext.tenantId)),
+        consultations: await db.listRecords('consultations', requestContext.tenantId),
+        unbilledCharges: await db.listUnbilledCharges(requestContext.tenantId),
+      };
+      sendJson(res, 200, buildAppointmentsAnalytics(state));
+      return;
+    }
     const state = buildTenantStateView(requestState, requestContext.tenantId);
     sendJson(res, 200, buildAppointmentsAnalytics(state));
     return;
@@ -2753,6 +4138,15 @@ async function handleRequest(req, res) {
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
+      return;
+    }
+    if (db.isDbEnabled()) {
+      const state = {
+        ...buildTenantStateView(requestState, requestContext.tenantId),
+        labOrders: await db.listLabOrders(requestContext.tenantId),
+        staff: normalizeStaffListResponse(await db.listRecords('staff', requestContext.tenantId)),
+      };
+      sendJson(res, 200, buildLabsAnalytics(state));
       return;
     }
     const state = buildTenantStateView(requestState, requestContext.tenantId);
@@ -2767,6 +4161,18 @@ async function handleRequest(req, res) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
       return;
     }
+    if (db.isDbEnabled()) {
+      const state = {
+        ...buildTenantStateView(requestState, requestContext.tenantId),
+        pharmacyOrders: await db.listPharmacyOrders(requestContext.tenantId),
+        pharmacyReturns: await db.listRecords('pharmacyReturns', requestContext.tenantId),
+        purchaseOrders: await db.listRecords('purchaseOrders', requestContext.tenantId),
+        drugs: await db.listDrugs(requestContext.tenantId),
+        staff: normalizeStaffListResponse(await db.listRecords('staff', requestContext.tenantId)),
+      };
+      sendJson(res, 200, buildPharmacyAnalytics(state));
+      return;
+    }
     const state = buildTenantStateView(requestState, requestContext.tenantId);
     sendJson(res, 200, buildPharmacyAnalytics(state));
     return;
@@ -2777,6 +4183,16 @@ async function handleRequest(req, res) {
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
+      return;
+    }
+    if (db.isDbEnabled()) {
+      const state = {
+        ...buildTenantStateView(requestState, requestContext.tenantId),
+        surgeries: await db.listRecords('surgeries', requestContext.tenantId),
+        staff: normalizeStaffListResponse(await db.listRecords('staff', requestContext.tenantId)),
+        operationTheatres: await db.listRecords('operationTheatres', requestContext.tenantId),
+      };
+      sendJson(res, 200, buildSurgeriesAnalytics(state));
       return;
     }
     const state = buildTenantStateView(requestState, requestContext.tenantId);
@@ -2792,7 +4208,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { subscription: await db.getSingleton(`${requestContext.tenantId}:subscription`) });
+      sendJson(res, 200, { subscription: await db.getSingleton('subscription', requestContext.tenantId) });
       return;
     }
     const state = requestState;
@@ -2951,7 +4367,7 @@ async function handleRequest(req, res) {
     }
     if (db.isDbEnabled()) {
       sendJson(res, 200, {
-        staffDocuments: normalizeStaffDocumentsResponse(await db.getSingleton(`${requestContext.tenantId}:staffDocuments`) || {})
+        staffDocuments: normalizeStaffDocumentsResponse(await db.getSingleton('staffDocuments', requestContext.tenantId) || {})
       });
       return;
     }
@@ -2970,7 +4386,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { salaryStructures: await db.getSingleton(`${requestContext.tenantId}:salaryStructures`) || {} });
+      sendJson(res, 200, { salaryStructures: await db.getSingleton('salaryStructures', requestContext.tenantId) || {} });
       return;
     }
     const state = requestState;
@@ -3055,7 +4471,7 @@ async function handleRequest(req, res) {
     }
     const tariffItem = {
       ...body,
-      id: body.id || createId('TRF', state.hospitalConfig && state.hospitalConfig.hospitalCode),
+      id: String(body.id || await peekNextGeneratedValue('tariff', state, requestContext.tenantId)).trim(),
       name: String(body.name || '').trim(),
       category: body.category || 'other',
       billingLink: body.billingLink || body.category || 'other',
@@ -3117,7 +4533,7 @@ async function handleRequest(req, res) {
     if (db.isDbEnabled()) {
       sendJson(res, 200, {
         surgeryTemplates: await db.listRecords('surgeryTemplates', requestContext.tenantId),
-        surgeryTemplateMeta: await db.getSingleton(`${requestContext.tenantId}:surgeryTemplateMeta`) || { favorites: [], recent: [] }
+        surgeryTemplateMeta: await db.getSingleton('surgeryTemplateMeta', requestContext.tenantId) || { favorites: [], recent: [] }
       });
       return;
     }
@@ -3139,7 +4555,7 @@ async function handleRequest(req, res) {
     if (db.isDbEnabled()) {
       sendJson(res, 200, {
         labTemplates: await db.listRecords('labTemplates', requestContext.tenantId),
-        labTemplateMeta: await db.getSingleton(`${requestContext.tenantId}:labTemplateMeta`) || { favorites: [], recent: [] }
+        labTemplateMeta: await db.getSingleton('labTemplateMeta', requestContext.tenantId) || { favorites: [], recent: [] }
       });
       return;
     }
@@ -3180,12 +4596,14 @@ async function handleRequest(req, res) {
       return;
     }
     const kind = decodeURIComponent(normalizedPathname.slice('/api/id-sequences/'.length)).trim().toLowerCase();
-    const value = await peekNextGeneratedValue(kind, requestState, requestContext.tenantId);
+    const requestedHospitalCode = requestUrl.searchParams.get('hospitalCode');
+    const overrideHospitalCode = requestedHospitalCode ? normalizeIdSegment(requestedHospitalCode, 'SR') : undefined;
+    const value = await peekNextGeneratedValue(kind, requestState, requestContext.tenantId, overrideHospitalCode);
     if (!value) {
       sendJson(res, 404, { message: 'Generated id type not found.' });
       return;
     }
-    sendJson(res, 200, { kind, value });
+    sendJson(res, 200, { kind, value, hospitalCode: overrideHospitalCode || getTenantSingleton(requestState, requestContext.tenantId, 'hospitalConfig', requestState.hospitalConfig)?.hospitalCode || 'SR' });
     return;
   }
 
@@ -3195,45 +4613,76 @@ async function handleRequest(req, res) {
     const password = String(body.password || '').trim();
     const state = requestState;
     const createSessionResponse = async (user, action, details, actor) => {
-      const token = createSessionToken();
       const sanitizedUser = sanitizeUser(user);
+      const tenantId = getTenantIdForUser(sanitizedUser);
+      const sessionPolicy = getTenantPasswordPolicy(state, tenantId);
+      if (!isIpAllowed(sessionPolicy, requestContext.requestIp)) {
+        sendJson(res, 403, { message: 'This account is not allowed to sign in from the current IP address.' });
+        return;
+      }
+      await clearFailedLoginAttempts(state, sanitizedUser);
+      const token = createSessionToken();
+      const issuedAt = nowIso();
       await upsertSessionRecord(state, {
         id: token,
         token,
         user: sanitizedUser,
-        createdAt: nowIso(),
-        updatedAt: nowIso()
+        userId: String(sanitizedUser.id || '').trim(),
+        userEmail: String(sanitizedUser.email || '').trim().toLowerCase(),
+        tenantId: normalizeTenantId(tenantId),
+        createdAt: issuedAt,
+        updatedAt: issuedAt,
+        lastSeenAt: issuedAt,
+        expiresAt: new Date(Date.now() + getSessionTimeoutSeconds(sessionPolicy) * 1000).toISOString()
       });
+      await enforceSessionLimitForUser(state, sanitizedUser, sessionPolicy.maxActiveSessions);
       if (db.isDbEnabled()) {
-        await db.audit(action, 'Auth', details, actor || sanitizedUser, getTenantIdForUser(sanitizedUser));
+        await db.audit(action, 'Auth', details, actor || sanitizedUser, tenantId);
       }
       addAuditLog(state, action, 'Auth', details, actor || sanitizedUser);
       writeState(state);
-      sendJsonWithCookie(res, 200, { user: sanitizedUser }, buildSessionCookie(token));
+      sendJsonWithCookie(res, 200, { user: sanitizedUser }, buildSessionCookie(token, getSessionTimeoutSeconds(sessionPolicy)));
     };
-    if (PLATFORM_ADMIN_PASSWORD && email === PLATFORM_ADMIN_EMAIL && password === PLATFORM_ADMIN_PASSWORD) {
+    const handleFailedLogin = async (matchedUser) => {
+      if (matchedUser?.tenantId && matchedUser?.id) {
+        const savedUser = await recordFailedLoginAttempt(state, matchedUser);
+        writeState(state);
+        if (savedUser && isUserLoginLocked(savedUser)) {
+          sendJson(res, 423, { message: 'Your account is temporarily locked because of repeated failed login attempts.' });
+          return true;
+        }
+      }
+      sendJson(res, 401, { message: 'Invalid email or password' });
+      return true;
+    };
+    if (email === PLATFORM_ADMIN_EMAIL && verifyPlatformAdminPassword(password)) {
       await createSessionResponse(PLATFORM_ADMIN_USER, 'PLATFORM_LOGIN', `App Super Admin ${email} logged in`, PLATFORM_ADMIN_USER);
       return;
     }
     if (db.isDbEnabled()) {
-      const dbAdmin = (await db.listRecords('admins', DEFAULT_TENANT_ID)).find((entry) =>
+      const dbAdmins = await db.listRecords('admins', DEFAULT_TENANT_ID);
+      const dbAdmin = dbAdmins.find((entry) =>
         String(entry.email || '').trim().toLowerCase() === email &&
-        entry.status !== 'archived' &&
-        matchesUserPassword(entry, password)
+        entry.status === 'active'
       );
-      if (dbAdmin) {
+      if (dbAdmin && matchesUserPassword(dbAdmin, password)) {
         const persistedAdmin = await persistUserPasswordUpgrade(state, dbAdmin, DEFAULT_TENANT_ID);
         await createSessionResponse(withTenant(persistedAdmin, getTenantIdForUser(persistedAdmin)), 'LOGIN', `User ${persistedAdmin.email} logged in`, persistedAdmin);
         return;
       }
 
-      const tenantAdmin = (await listTenantAdminUsersForAuth(state)).find((entry) =>
+      const tenantAdminUsers = await listTenantAdminUsersForAuth(state);
+      const tenantAdmin = tenantAdminUsers.find((entry) =>
         String(entry.email || '').trim().toLowerCase() === email &&
-        entry.status !== 'archived' &&
-        matchesUserPassword(entry, password)
+        entry.status === 'active'
       );
-      if (!tenantAdmin) {
-        sendJson(res, 401, { message: 'Invalid email or password' });
+      const matchedUser = tenantAdmin || (dbAdmin ? withTenant(dbAdmin, DEFAULT_TENANT_ID) : null);
+      if (matchedUser && isUserLoginLocked(matchedUser)) {
+        sendJson(res, 423, { message: 'Your account is temporarily locked because of repeated failed login attempts.' });
+        return;
+      }
+      if (!tenantAdmin || !matchesUserPassword(tenantAdmin, password)) {
+        await handleFailedLogin(matchedUser);
         return;
       }
       if (isBlockedTenantStatus(tenantAdmin.tenantStatus)) {
@@ -3244,20 +4693,26 @@ async function handleRequest(req, res) {
       await createSessionResponse(persistedTenantAdmin, 'LOGIN', `User ${persistedTenantAdmin.email} logged in`, persistedTenantAdmin);
       return;
     }
-    const admin = getTenantCollection(state, 'admins', DEFAULT_TENANT_ID).find((entry) =>
+    const adminCollection = getTenantCollection(state, 'admins', DEFAULT_TENANT_ID);
+    const admin = adminCollection.find((entry) =>
       String(entry.email || '').trim().toLowerCase() === email &&
-      entry.status !== 'archived' &&
-      matchesUserPassword(entry, password)
+      entry.status === 'active'
     );
 
-    if (!admin) {
-      const tenantAdmin = (await listTenantAdminUsersForAuth(state)).find((entry) =>
-        String(entry.email || '').trim().toLowerCase() === email &&
-        entry.status !== 'archived' &&
-        matchesUserPassword(entry, password)
-      );
-      if (!tenantAdmin) {
-        sendJson(res, 401, { message: 'Invalid email or password' });
+    const tenantAdminUsers = await listTenantAdminUsersForAuth(state);
+    const tenantAdmin = tenantAdminUsers.find((entry) =>
+      String(entry.email || '').trim().toLowerCase() === email &&
+      entry.status === 'active'
+    );
+    const matchedUser = tenantAdmin || (admin ? withTenant(admin, DEFAULT_TENANT_ID) : null);
+    if (matchedUser && isUserLoginLocked(matchedUser)) {
+      sendJson(res, 423, { message: 'Your account is temporarily locked because of repeated failed login attempts.' });
+      return;
+    }
+
+    if (!admin || !matchesUserPassword(admin, password)) {
+      if (!tenantAdmin || !matchesUserPassword(tenantAdmin, password)) {
+        await handleFailedLogin(matchedUser);
         return;
       }
       if (isBlockedTenantStatus(tenantAdmin.tenantStatus)) {
@@ -3287,6 +4742,92 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (req.method === 'POST' && normalizedPathname === '/api/auth/forgot-password') {
+    const state = requestState;
+    const body = await parseBody(req);
+    const email = normalizeEmailAddress(body.email);
+
+    if (!email) {
+      sendJson(res, 400, { message: 'Email is required.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      sendJson(res, 400, { message: 'Enter a valid email address.' });
+      return;
+    }
+
+    const lookup = await findPasswordRecoveryAccount(state, email);
+    if (lookup.matched && !lookup.eligible) {
+      sendJson(res, 403, { message: lookup.message || 'Forgot password OTP is only available for Super Admin accounts. Please contact your admin.' });
+      return;
+    }
+    if (!lookup.account) {
+      sendJson(res, 200, { message: 'If this email belongs to an eligible Super Admin account, a reset OTP will be sent shortly.' });
+      return;
+    }
+    if (!isEmailPasswordRecoveryConfigured()) {
+      sendJson(res, 503, { message: 'Password recovery email is not configured yet. Please contact the system owner.' });
+      return;
+    }
+
+    const otp = createPasswordResetRequest(lookup.account);
+
+    try {
+      await sendPasswordResetEmail({
+        to: lookup.account.email,
+        otp,
+        name: lookup.account.name
+      });
+    } catch (error) {
+      deletePasswordResetRequestsForEmail(lookup.account.email);
+      sendJson(res, 502, { message: error instanceof Error ? error.message : 'Unable to send the password reset OTP.' });
+      return;
+    }
+
+    sendJson(res, 200, { message: 'A password reset OTP has been sent to your email.' });
+    return;
+  }
+
+  if (req.method === 'POST' && normalizedPathname === '/api/auth/reset-password') {
+    const state = requestState;
+    const body = await parseBody(req);
+    const email = normalizeEmailAddress(body.email);
+    const otp = String(body.otp || '').trim();
+    const newPassword = String(body.newPassword || '').trim();
+
+    if (!email) {
+      sendJson(res, 400, { message: 'Email is required.' });
+      return;
+    }
+    if (!otp) {
+      sendJson(res, 400, { message: 'OTP is required.' });
+      return;
+    }
+
+    const requestEntry = getPasswordResetRequest(email, otp);
+    if (!requestEntry) {
+      sendJson(res, 400, { message: 'This OTP is invalid or has expired.' });
+      return;
+    }
+
+    const lookup = await findPasswordRecoveryAccount(state, requestEntry.email);
+    if (!lookup.account || !lookup.eligible) {
+      consumePasswordResetRequest(email);
+      sendJson(res, 400, { message: 'This OTP is no longer valid.' });
+      return;
+    }
+
+    const result = await updateRecoveredPassword(state, lookup.account, newPassword);
+    if (result.error) {
+      sendJson(res, 400, { message: result.error });
+      return;
+    }
+
+    consumePasswordResetRequest(email);
+    sendJson(res, 200, { message: 'Your password has been reset. You can log in now.' });
+    return;
+  }
+
   if (req.method === 'POST' && normalizedPathname === '/api/auth/change-password') {
     const actor = requestContext.user;
     if (!actor) {
@@ -3304,17 +4845,18 @@ async function handleRequest(req, res) {
     const body = await parseBody(req);
     const currentPassword = String(body.currentPassword || '').trim();
     const newPassword = String(body.newPassword || '').trim();
+    const passwordSetupRequired = Boolean(actor.passwordSetRequired);
     const minLength = Math.max(6, Number(getTenantPasswordPolicy(requestState, requestContext.tenantId)?.passwordMinLength || 8));
     const validationError = validatePasswordValue(newPassword, minLength);
     if (validationError) {
       sendJson(res, 400, { message: validationError });
       return;
     }
-    if (!currentPassword) {
+    if (!passwordSetupRequired && !currentPassword) {
       sendJson(res, 400, { message: 'Current password is required.' });
       return;
     }
-    if (currentPassword === newPassword) {
+    if (currentPassword && currentPassword === newPassword) {
       sendJson(res, 400, { message: 'New password must be different from the current password.' });
       return;
     }
@@ -3324,8 +4866,12 @@ async function handleRequest(req, res) {
         sendJson(res, 404, { message: 'User account not found.' });
         return;
       }
-      if (!matchesUserPassword(currentRecord, currentPassword)) {
+      if (!passwordSetupRequired && !matchesUserPassword(currentRecord, currentPassword)) {
         sendJson(res, 401, { message: 'Current password is incorrect.' });
+        return;
+      }
+      if (matchesUserPassword(currentRecord, newPassword)) {
+        sendJson(res, 400, { message: 'New password must be different from the current password.' });
         return;
       }
       const nextUser = normalizeStoredPasswordRecord({
@@ -3337,12 +4883,17 @@ async function handleRequest(req, res) {
         ? await db.upsertRecord('admins', nextUser, requestContext.tenantId)
         : upsertTenantCollectionRecord(requestState, 'admins', nextUser, requestContext.tenantId);
       const sanitizedUser = sanitizeUser(savedUser);
+      await revokeSessionsForUser(requestState, sanitizedUser, { excludeToken: requestContext.token });
       if (requestContext.token) {
         await upsertSessionRecord(requestState, {
           ...(requestContext.session || { id: requestContext.token, token: requestContext.token, createdAt: nowIso() }),
           id: requestContext.token,
           token: requestContext.token,
           user: sanitizedUser,
+          userId: String(sanitizedUser.id || '').trim(),
+          userEmail: String(sanitizedUser.email || '').trim().toLowerCase(),
+          tenantId: normalizeTenantId(requestContext.tenantId),
+          lastSeenAt: nowIso(),
           updatedAt: nowIso()
         });
       }
@@ -3396,7 +4947,7 @@ async function handleRequest(req, res) {
       return;
     }
     const existingStaff = db.isDbEnabled() ? await db.listRecords('staff', requestContext.tenantId) : getTenantCollection(state, 'staff', requestContext.tenantId);
-    const staffNoValue = String(body.staffNo || '').trim().toUpperCase();
+    const staffNoValue = resolveCreatedStaffNo(body.staffNo, existingStaff);
     if (staffNoValue.length > 8) {
       sendJson(res, 400, { message: 'Staff number must be 8 characters or fewer.' });
       return;
@@ -3418,7 +4969,7 @@ async function handleRequest(req, res) {
     const created = {
       id: body.id || createId('ST', state.hospitalConfig && state.hospitalConfig.hospitalCode),
       ...body,
-      staffNo: staffNoValue || body.staffNo || '',
+      staffNo: staffNoValue,
       name,
       role: body.role || '',
       department: body.department || '',
@@ -3430,6 +4981,13 @@ async function handleRequest(req, res) {
       currentStatus: body.currentStatus || 'available',
       tenantId: requestContext.tenantId
     };
+    if (String(created.department || '').trim()) {
+      await ensureDepartmentExists(state, requestContext.tenantId, actor, {
+        name: created.department,
+        role: created.role,
+        floor: created.location || body.location || ''
+      });
+    }
     if (db.isDbEnabled()) {
       const saved = await db.upsertRecord('staff', created, requestContext.tenantId);
       await db.audit('CREATE_STAFF', 'HR', `Created staff ${saved.name}`, actor, requestContext.tenantId);
@@ -3505,7 +5063,7 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Staff member not found.' });
       return;
     }
-    const fileMeta = writeTenantFile(
+    const fileMeta = await writeTenantFile(
       requestContext.tenantId,
       'staff-avatars',
       `avatar-${staffId}`,
@@ -3513,7 +5071,7 @@ async function handleRequest(req, res) {
       String(body.mimeType || '').trim()
     );
     if (String(current.avatarPath || '').trim() && current.avatarPath !== fileMeta.contentPath) {
-      cleanupStoredFile(current.avatarPath);
+      await cleanupStoredFile(current.avatarPath);
     }
     const next = {
       ...current,
@@ -3559,12 +5117,11 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Avatar not found.' });
       return;
     }
-    const absolutePath = absoluteStoredPath(current.avatarPath);
-    if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
+    const sent = await sendStoredContent(res, current.avatarPath, String(current.avatarMimeType || '').trim() || 'application/octet-stream');
+    if (!sent) {
       sendJson(res, 404, { message: 'Avatar file not found.' });
       return;
     }
-    sendFile(res, absolutePath, String(current.avatarMimeType || '').trim() || 'application/octet-stream');
     return;
   }
 
@@ -3584,20 +5141,20 @@ async function handleRequest(req, res) {
         return;
       }
       if (String(removedRecord.avatarPath || '').trim()) {
-        cleanupStoredFile(removedRecord.avatarPath);
+        await cleanupStoredFile(removedRecord.avatarPath);
       }
       const staffDocuments = getStaffDocumentsByStaffId(
-        { tenantState: { [requestContext.tenantId]: { staffDocuments: await db.getSingleton(`${requestContext.tenantId}:staffDocuments`) || {} } } },
+        { tenantState: { [requestContext.tenantId]: { staffDocuments: await db.getSingleton('staffDocuments', requestContext.tenantId) || {} } } },
         requestContext.tenantId
       );
-      const salaryStructures = { ...(await db.getSingleton(`${requestContext.tenantId}:salaryStructures`) || {}) };
+      const salaryStructures = { ...(await db.getSingleton('salaryStructures', requestContext.tenantId) || {}) };
       for (const document of Array.isArray(staffDocuments[staffId]) ? staffDocuments[staffId] : []) {
-        cleanupStoredFile(document?.contentPath);
+        await cleanupStoredFile(document?.contentPath);
       }
       delete staffDocuments[staffId];
       delete salaryStructures[staffId];
-      await db.setSingleton(`${requestContext.tenantId}:staffDocuments`, staffDocuments);
-      await db.setSingleton(`${requestContext.tenantId}:salaryStructures`, salaryStructures);
+      await db.setSingleton('staffDocuments', staffDocuments, requestContext.tenantId);
+      await db.setSingleton('salaryStructures', salaryStructures, requestContext.tenantId);
       await db.audit('DELETE_STAFF', 'HR', `Deleted staff ${removedRecord.name}`, actor, requestContext.tenantId);
       sendJson(res, 200, { staff: removedRecord });
       return;
@@ -3608,12 +5165,12 @@ async function handleRequest(req, res) {
       return;
     }
     if (String(removed.avatarPath || '').trim()) {
-      cleanupStoredFile(removed.avatarPath);
+      await cleanupStoredFile(removed.avatarPath);
     }
     const staffDocuments = getStaffDocumentsByStaffId(state, requestContext.tenantId);
     const salaryStructures = { ...(getTenantSingleton(state, requestContext.tenantId, 'salaryStructures', {}) || {}) };
     for (const document of Array.isArray(staffDocuments[staffId]) ? staffDocuments[staffId] : []) {
-      cleanupStoredFile(document?.contentPath);
+      await cleanupStoredFile(document?.contentPath);
     }
     delete staffDocuments[staffId];
     delete salaryStructures[staffId];
@@ -3640,7 +5197,7 @@ async function handleRequest(req, res) {
       return;
     }
     const documentId = String(body.id || createId('SDOC', getTenantSingleton(state, requestContext.tenantId, 'hospitalConfig', state.hospitalConfig)?.hospitalCode)).trim();
-    const fileMeta = writeTenantFile(
+    const fileMeta = await writeTenantFile(
       requestContext.tenantId,
       'staff-documents',
       documentId,
@@ -3685,7 +5242,7 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Document not found.' });
       return;
     }
-    cleanupStoredFile(removed.contentPath);
+    await cleanupStoredFile(removed.contentPath);
     staffDocuments[staffId] = nextDocs;
     setStaffDocumentsByStaffId(state, requestContext.tenantId, staffDocuments);
     addAuditLog(state, 'DELETE_STAFF_DOCUMENT', 'HR', `Removed document ${documentId} for ${staffId}`, actor);
@@ -3707,12 +5264,11 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Document not found.' });
       return;
     }
-    const absolutePath = absoluteStoredPath(found.document.contentPath);
-    if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
+    const sent = await sendStoredContent(res, found.document.contentPath, found.document.mimeType || 'application/octet-stream');
+    if (!sent) {
       sendJson(res, 404, { message: 'Document file not found.' });
       return;
     }
-    sendFile(res, absolutePath, found.document.mimeType || 'application/octet-stream');
     return;
   }
 
@@ -3758,9 +5314,9 @@ async function handleRequest(req, res) {
     }
     const nextRecord = {
       ...body,
-      id: body.id || `${body.staffId}-${body.date || nowIso().slice(0, 10)}`,
+      id: body.id || `${body.staffId}-${body.date || currentDateKey()}`,
       staffId: body.staffId,
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       checkIn: body.checkIn || '-',
       checkOut: body.checkOut || '-',
       status: body.status || 'Present',
@@ -3997,7 +5553,11 @@ async function handleRequest(req, res) {
       return;
     }
     const state = requestState;
-    sendJson(res, 200, { users: (await listAdminUsersForTenant(state, requestContext.tenantId)).map(sanitizeUser) });
+    sendJson(res, 200, {
+      users: (await listAdminUsersForTenant(state, requestContext.tenantId)).map((user) =>
+        serializeUserForActor(actor, user)
+      )
+    });
     return;
   }
 
@@ -4011,13 +5571,17 @@ async function handleRequest(req, res) {
       return;
     }
     const email = String(body.email || '').trim().toLowerCase();
+    const username = String(body.username || '').trim();
     if (!email) {
       sendJson(res, 400, { message: 'User email is required.' });
       return;
     }
-    const existingUsers = await listAdminUsersForTenant(state, requestContext.tenantId);
-    if (existingUsers.some((entry) => String(entry.email || '').trim().toLowerCase() === email)) {
-      sendJson(res, 409, { message: 'A user with this email already exists.' });
+    const identityConflict = await findGlobalAdminIdentityConflict(state, {
+      email,
+      username
+    });
+    if (identityConflict) {
+      sendJson(res, 409, { message: identityConflict.message });
       return;
     }
     if (!ensureCanManageUserRole(res, actor, null, body.role || 'Admin')) {
@@ -4035,7 +5599,7 @@ async function handleRequest(req, res) {
     const created = normalizeStoredPasswordRecord({
       id: body.id || createId('ADM', state.hospitalConfig && state.hospitalConfig.hospitalCode),
       name: String(body.name || '').trim() || 'New User',
-      username: body.username || '',
+      username,
       email,
       password: requestedPassword || 'changeme123',
       staffId: body.staffId || undefined,
@@ -4044,21 +5608,26 @@ async function handleRequest(req, res) {
       joinDate: body.joinDate || new Date().toISOString().slice(0, 10),
       avatar: body.avatar || '',
       department: body.department || '',
-      mfaRequired: !!body.mfaRequired,
       passwordSetRequired: body.passwordSetRequired !== undefined ? !!body.passwordSetRequired : true,
       moduleRights: body.moduleRights || undefined,
       tenantId: requestContext.tenantId
     });
+    if (String(created.department || '').trim()) {
+      await ensureDepartmentExists(state, requestContext.tenantId, actor || created, {
+        name: created.department,
+        role: created.role
+      });
+    }
     if (db.isDbEnabled()) {
       const saved = await db.upsertRecord('admins', created, requestContext.tenantId);
       await db.audit('CREATE_USER', 'Settings', `Created user ${saved.email}`, actor || saved, requestContext.tenantId);
-      sendJson(res, 201, { user: sanitizeUser(saved) });
+      sendJson(res, 201, { user: serializeUserForActor(actor, saved) });
       return;
     }
     upsertTenantCollectionRecord(state, 'admins', created, requestContext.tenantId);
     addAuditLog(state, 'CREATE_USER', 'Settings', `Created user ${created.email}`, actor || created);
     writeState(state);
-    sendJson(res, 201, { user: sanitizeUser(created) });
+    sendJson(res, 201, { user: serializeUserForActor(actor, created) });
     return;
   }
 
@@ -4124,7 +5693,8 @@ async function handleRequest(req, res) {
       savedPlatformUser = (savedTenant?.adminUsers || []).find((user) => String(user && user.id || '').trim() === String(userId || '').trim()) || nextPlatformUser;
     }
 
-    const savedUser = sanitizeUser(savedDirectUser || savedPlatformUser || mergedUser);
+    const savedUser = serializeUserForActor(actor, savedDirectUser || savedPlatformUser || mergedUser);
+    await revokeSessionsForUser(state, savedUser);
     if (db.isDbEnabled()) {
       await db.audit('RESET_USER_PASSWORD', 'Settings', `Reset password for ${savedUser.email}`, actor, requestContext.tenantId);
     } else {
@@ -4152,6 +5722,18 @@ async function handleRequest(req, res) {
       return;
     }
     if (!ensureCanManageUserRole(res, actor, mergedUser, body.role || mergedUser.role)) {
+      return;
+    }
+    const nextEmailForCheck = body.email ? String(body.email).trim().toLowerCase() : String(mergedUser.email || '').trim().toLowerCase();
+    const nextUsernameForCheck = body.username !== undefined ? String(body.username || '').trim() : String(mergedUser.username || '').trim();
+    const identityConflict = await findGlobalAdminIdentityConflict(state, {
+      email: nextEmailForCheck,
+      username: nextUsernameForCheck,
+      excludeUserId: userId,
+      excludeTenantId: requestContext.tenantId
+    });
+    if (identityConflict) {
+      sendJson(res, 409, { message: identityConflict.message });
       return;
     }
     const nextPassword = body.password !== undefined && String(body.password || '').trim()
@@ -4201,7 +5783,7 @@ async function handleRequest(req, res) {
       savedPlatformUser = (savedTenant?.adminUsers || []).find((user) => String(user && user.id || '').trim() === String(userId || '').trim()) || nextPlatformUser;
     }
 
-    const savedUser = sanitizeUser({
+    const savedUser = serializeUserForActor(actor, {
       ...(savedPlatformUser || platformUser || {}),
       ...(savedDirectUser || directUser || {}),
       tenantId: requestContext.tenantId,
@@ -4209,6 +5791,9 @@ async function handleRequest(req, res) {
       tenantCode: platformTenant?.code || mergedUser.tenantCode,
       tenantStatus: platformTenant?.status || mergedUser.tenantStatus,
     });
+    if (savedUser.status !== 'active') {
+      await revokeSessionsForUser(state, savedUser);
+    }
     if (db.isDbEnabled()) {
       await db.audit('UPDATE_USER', 'Settings', `Updated user ${savedUser.email}`, actor, requestContext.tenantId);
     } else {
@@ -4263,6 +5848,7 @@ async function handleRequest(req, res) {
     }
 
     const removedUser = sanitizeUser(removedDirectUser || removedPlatformUser || mergedUser);
+    await revokeSessionsForUser(state, removedUser);
     if (db.isDbEnabled()) {
       await db.audit('DELETE_USER', 'Settings', `Deleted user ${removedUser.email}`, actor, requestContext.tenantId);
     } else {
@@ -4281,7 +5867,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { departments: mergeDepartmentDefaults(await db.listRecords('departments', requestContext.tenantId)) });
+      sendJson(res, 200, { departments: dedupeDepartments(await db.listRecords('departments', requestContext.tenantId)) });
       return;
     }
     const state = requestState;
@@ -4303,7 +5889,10 @@ async function handleRequest(req, res) {
       sendJson(res, 400, { message: 'Department name is required.' });
       return;
     }
-    if (getTenantCollection(state, 'departments', requestContext.tenantId).some((department) => String(department.name || '').trim().toLowerCase() === name.toLowerCase())) {
+    const existingDepartments = db.isDbEnabled()
+      ? await db.listRecords('departments', requestContext.tenantId)
+      : getTenantCollection(state, 'departments', requestContext.tenantId);
+    if ((existingDepartments || []).some((department) => String(department.name || '').trim().toLowerCase() === name.toLowerCase())) {
       sendJson(res, 409, { message: 'Department already exists.' });
       return;
     }
@@ -4406,7 +5995,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      const storedConfig = await db.getSingleton(`${requestContext.tenantId}:hospitalConfig`) || {};
+      const storedConfig = await db.getSingleton('hospitalConfig', requestContext.tenantId) || {};
       sendJson(res, 200, {
         hospitalConfig: resolveTenantHospitalConfig(requestState, requestContext.tenantId, storedConfig)
       });
@@ -4429,18 +6018,17 @@ async function handleRequest(req, res) {
       return;
     }
     const config = db.isDbEnabled()
-      ? await db.getSingleton(`${requestContext.tenantId}:hospitalConfig`) || {}
+      ? await db.getSingleton('hospitalConfig', requestContext.tenantId) || {}
       : getTenantSingleton(requestState, requestContext.tenantId, 'hospitalConfig', {}) || {};
     if (!String(config?.logoPath || '').trim()) {
       sendJson(res, 404, { message: 'Hospital logo not found.' });
       return;
     }
-    const absolutePath = absoluteStoredPath(config.logoPath);
-    if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
+    const sent = await sendStoredContent(res, config.logoPath, String(config.logoMimeType || '').trim() || 'application/octet-stream');
+    if (!sent) {
       sendJson(res, 404, { message: 'Hospital logo file not found.' });
       return;
     }
-    sendFile(res, absolutePath, String(config.logoMimeType || '').trim() || 'application/octet-stream');
     return;
   }
 
@@ -4459,23 +6047,29 @@ async function handleRequest(req, res) {
       getTenantSingleton(state, requestContext.tenantId, 'hospitalConfig', {}) || {}
     );
     const nextConfig = { ...currentConfig, ...(body || {}) };
+    const normalizedSecurityPolicy = normalizeSecurityPolicy(nextConfig.securityPolicy);
+    if (normalizedSecurityPolicy.ipAllowlistEnabled && !(normalizedSecurityPolicy.ipAllowlist || []).length) {
+      sendJson(res, 400, { message: 'Add at least one IP address to the allowlist before enabling IP allowlist enforcement.' });
+      return;
+    }
+    nextConfig.securityPolicy = normalizedSecurityPolicy;
     const nextLogo = String(body?.logo ?? currentConfig.logo ?? '').trim();
     const currentLogoPath = String(currentConfig.logoPath || '').trim();
     if (Object.prototype.hasOwnProperty.call(body || {}, 'logo')) {
       if (!nextLogo) {
-        if (currentLogoPath) cleanupStoredFile(currentLogoPath);
+        if (currentLogoPath) await cleanupStoredFile(currentLogoPath);
         nextConfig.logo = '';
         delete nextConfig.logoPath;
         delete nextConfig.logoMimeType;
       } else if (parseDataUrl(nextLogo)) {
-        const fileMeta = writeTenantFile(
+        const fileMeta = await writeTenantFile(
           requestContext.tenantId,
           'hospital-branding',
           `hospital-logo-${requestContext.tenantId}`,
           nextLogo,
           ''
         );
-        if (currentLogoPath && currentLogoPath !== fileMeta.contentPath) cleanupStoredFile(currentLogoPath);
+        if (currentLogoPath && currentLogoPath !== fileMeta.contentPath) await cleanupStoredFile(currentLogoPath);
         nextConfig.logo = '/api/hospital-logo/content';
         nextConfig.logoPath = fileMeta.contentPath;
         nextConfig.logoMimeType = fileMeta.mimeType;
@@ -4484,15 +6078,20 @@ async function handleRequest(req, res) {
         nextConfig.logoPath = currentLogoPath;
         nextConfig.logoMimeType = currentConfig.logoMimeType;
       } else {
-        if (currentLogoPath) cleanupStoredFile(currentLogoPath);
+        if (currentLogoPath) await cleanupStoredFile(currentLogoPath);
         nextConfig.logo = nextLogo;
         delete nextConfig.logoPath;
         delete nextConfig.logoMimeType;
       }
     }
     setTenantSingleton(state, requestContext.tenantId, 'hospitalConfig', nextConfig);
+    await enforceTenantSessionLimitPolicy(
+      state,
+      requestContext.tenantId,
+      normalizeSecurityPolicy(nextConfig.securityPolicy).maxActiveSessions
+    );
     if (db.isDbEnabled()) {
-      const saved = await db.setSingleton(`${requestContext.tenantId}:hospitalConfig`, nextConfig);
+      const saved = await db.setSingleton('hospitalConfig', nextConfig, requestContext.tenantId);
       await db.audit('UPDATE_HOSPITAL_CONFIG', 'Settings', 'Updated hospital configuration', actor, requestContext.tenantId);
       sendJson(res, 200, { hospitalConfig: buildHospitalConfigResponse(saved) });
       return;
@@ -4682,7 +6281,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { globalPermissions: await db.getSingleton(`${requestContext.tenantId}:globalPermissions`) || DEFAULT_ROLE_PERMISSIONS });
+      sendJson(res, 200, { globalPermissions: await db.getSingleton('globalPermissions', requestContext.tenantId) || DEFAULT_ROLE_PERMISSIONS });
       return;
     }
     const state = requestState;
@@ -4715,7 +6314,7 @@ async function handleRequest(req, res) {
     };
     setTenantSingleton(state, requestContext.tenantId, 'globalPermissions', nextPermissions);
     if (db.isDbEnabled()) {
-      const saved = await db.setSingleton(`${requestContext.tenantId}:globalPermissions`, nextPermissions);
+      const saved = await db.setSingleton('globalPermissions', nextPermissions, requestContext.tenantId);
       await db.audit('UPDATE_GLOBAL_PERMISSIONS', 'Settings', `Updated global permissions for ${role}`, actor, requestContext.tenantId);
       sendJson(res, 200, { globalPermissions: saved });
       return;
@@ -4811,6 +6410,14 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
+      const platformTenant = (await listPlatformTenants(state)).find((tenant) => normalizeTenantId(tenant.id) === normalizeTenantId(requestContext.tenantId));
+      const bedLimit = Math.max(1, Number(platformTenant?.bedLimit || 5));
+      const tenantWards = await db.listRecords('wards', requestContext.tenantId);
+      const totalBeds = Array.isArray(tenantWards) ? tenantWards.reduce((total, ward) => total + ((ward?.beds || []).length), 0) : 0;
+      if (totalBeds >= bedLimit) {
+        sendJson(res, 409, { message: `Bed limit reached (${totalBeds}/${bedLimit}). Contact SuperApp admin to increase the bed limit.` });
+        return;
+      }
       const ward = await db.getRecord('wards', wardId, requestContext.tenantId);
       if (!ward) {
         sendJson(res, 404, { message: 'Ward not found.' });
@@ -4884,6 +6491,13 @@ async function handleRequest(req, res) {
     const wardIndex = (state.wards || []).findIndex((ward) => ward.id === wardId && matchesTenant(ward, requestContext.tenantId));
     if (wardIndex < 0) {
       sendJson(res, 404, { message: 'Ward not found.' });
+      return;
+    }
+    const platformTenant = (await listPlatformTenants(state)).find((tenant) => normalizeTenantId(tenant.id) === normalizeTenantId(requestContext.tenantId));
+    const bedLimit = Math.max(1, Number(platformTenant?.bedLimit || 5));
+    const totalBeds = getTenantCollection(state, 'wards', requestContext.tenantId).reduce((total, ward) => total + ((ward?.beds || []).length), 0);
+    if (totalBeds >= bedLimit) {
+      sendJson(res, 409, { message: `Bed limit reached (${totalBeds}/${bedLimit}). Contact SuperApp admin to increase the bed limit.` });
       return;
     }
     const existingBeds = state.wards[wardIndex].beds || [];
@@ -5468,7 +7082,7 @@ async function handleRequest(req, res) {
       const nextBeds = [...(ward.beds || [])];
       nextBeds[bedIndex] = nextBed;
       const savedWard = await db.upsertRecord('wards', { ...ward, beds: nextBeds }, requestContext.tenantId);
-      const savedPatient = await db.upsertPatient({ ...patient, status: 'discharged', ward: '', bed: '' }, requestContext.tenantId);
+      const savedPatient = await db.upsertPatient({ ...patient, status: 'discharged', ward: '', bed: '', dischargeDate: currentDateKey() }, requestContext.tenantId);
       await db.audit('DISCHARGE_PATIENT', 'Beds', `Discharged ${body.patientUhid} from ${savedWard.name} / ${currentBed.number}`, actor, requestContext.tenantId);
       sendJson(res, 200, { ward: savedWard, bed: nextBed, patient: savedPatient });
       return;
@@ -5515,6 +7129,7 @@ async function handleRequest(req, res) {
     state.patients[patientIndex] = {
       ...state.patients[patientIndex],
       status: 'discharged',
+      dischargeDate: currentDateKey(),
       ward: '',
       bed: ''
     };
@@ -5532,11 +7147,21 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { patients: await db.listPatients(requestContext.tenantId) });
+      const consultations = await db.listRecords('consultations', requestContext.tenantId);
+      const patients = filterCollectionsForDoctorUser(actor, {
+        patients: await db.listPatients(requestContext.tenantId),
+        consultations,
+      }).patients;
+      sendJson(res, 200, { patients });
       return;
     }
     const state = requestState;
-    sendJson(res, 200, { patients: getTenantCollection(state, 'patients', requestContext.tenantId) });
+    sendJson(res, 200, {
+      patients: filterCollectionsForDoctorUser(actor, {
+        patients: getTenantCollection(state, 'patients', requestContext.tenantId),
+        consultations: getTenantCollection(state, 'consultations', requestContext.tenantId),
+      }).patients
+    });
     return;
   }
 
@@ -5576,7 +7201,7 @@ async function handleRequest(req, res) {
       return;
     }
     const documentId = String(body.id || createId('PDOC', getTenantSingleton(state, requestContext.tenantId, 'hospitalConfig', state.hospitalConfig)?.hospitalCode)).trim();
-    const fileMeta = writeTenantFile(
+    const fileMeta = await writeTenantFile(
       requestContext.tenantId,
       'patient-documents',
       documentId,
@@ -5621,10 +7246,7 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Document not found.' });
       return;
     }
-    const absolutePath = absoluteStoredPath(removed.contentPath);
-    if (fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile()) {
-      fs.unlinkSync(absolutePath);
-    }
+    await cleanupStoredFile(removed.contentPath);
     patientDocuments[patientId] = nextDocs;
     setPatientDocumentsByPatientId(state, requestContext.tenantId, patientDocuments);
     addAuditLog(state, 'DELETE_PATIENT_DOCUMENT', 'Patients', `Removed patient document ${documentId} for ${patientId}`, actor);
@@ -5646,19 +7268,18 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { message: 'Document not found.' });
       return;
     }
-    const absolutePath = absoluteStoredPath(found.document.contentPath);
-    if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
+    const sent = await sendStoredContent(res, found.document.contentPath, found.document.mimeType || 'application/octet-stream');
+    if (!sent) {
       sendJson(res, 404, { message: 'Document file not found.' });
       return;
     }
-    sendFile(res, absolutePath, found.document.mimeType || 'application/octet-stream');
     return;
   }
 
   if (req.method === 'POST' && normalizedPathname === '/api/patients') {
     const body = await parseBody(req);
     const state = requestState;
-    const actor = requireModuleAccess(res, state, 'patients', 'edit', body);
+    const actor = requireAnyModuleAccess(res, state, [['patients', 'edit'], ['appointments', 'edit']], body);
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
@@ -5689,6 +7310,8 @@ async function handleRequest(req, res) {
         ward: body.ward || '',
         bed: body.bed || '',
         admitDate: body.admitDate || new Date().toISOString().slice(0, 10),
+        doctorStaffId: body.doctorStaffId || undefined,
+        doctorStaffIds: Array.isArray(body.doctorStaffIds) ? [...new Set(body.doctorStaffIds.map((value) => String(value || '').trim()).filter(Boolean))] : [],
         doctor: body.doctor || '',
         diagnosis: body.diagnosis || '',
         status: body.status || 'outpatient',
@@ -5698,6 +7321,10 @@ async function handleRequest(req, res) {
         address: body.address || '',
         medicalHistory: body.medicalHistory || '',
         allergies: body.allergies || '',
+        regDate: body.regDate || '',
+        regTime: body.regTime || '',
+        dischargeDate: body.dischargeDate || undefined,
+        uploadedDocuments: Array.isArray(body.uploadedDocuments) ? body.uploadedDocuments : [],
         tenantId: requestContext.tenantId
       };
       const saved = await db.upsertPatient(created, requestContext.tenantId);
@@ -5723,6 +7350,8 @@ async function handleRequest(req, res) {
       ward: body.ward || '',
       bed: body.bed || '',
       admitDate: body.admitDate || new Date().toISOString().slice(0, 10),
+      doctorStaffId: body.doctorStaffId || undefined,
+      doctorStaffIds: Array.isArray(body.doctorStaffIds) ? [...new Set(body.doctorStaffIds.map((value) => String(value || '').trim()).filter(Boolean))] : [],
       doctor: body.doctor || '',
       diagnosis: body.diagnosis || '',
       status: body.status || 'outpatient',
@@ -5732,6 +7361,10 @@ async function handleRequest(req, res) {
       address: body.address || '',
       medicalHistory: body.medicalHistory || '',
       allergies: body.allergies || '',
+      regDate: body.regDate || '',
+      regTime: body.regTime || '',
+      dischargeDate: body.dischargeDate || undefined,
+      uploadedDocuments: Array.isArray(body.uploadedDocuments) ? body.uploadedDocuments : [],
       tenantId: requestContext.tenantId
     };
     upsertTenantCollectionRecord(state, 'patients', created, requestContext.tenantId);
@@ -5757,6 +7390,10 @@ async function handleRequest(req, res) {
         sendJson(res, 404, { message: 'Patient not found.' });
         return;
       }
+      if (isDoctorScopedRole(actor.role) && !patientBelongsToDoctorUser(current, actor, await db.listRecords('consultations', requestContext.tenantId))) {
+        sendJson(res, 403, { message: 'You can only update patients treated by your account.' });
+        return;
+      }
       const next = { ...current, ...body, id: current.id, uhid: body.uhid ? String(body.uhid).trim().toUpperCase() : current.uhid };
       const validationError = validatePatient(next);
       if (validationError) {
@@ -5768,17 +7405,22 @@ async function handleRequest(req, res) {
       sendJson(res, 200, { patient: saved });
       return;
     }
+    const current = getTenantCollection(state, 'patients', requestContext.tenantId).find((patient) => patient.id === patientId);
+    if (!current) {
+      sendJson(res, 404, { message: 'Patient not found.' });
+      return;
+    }
+    if (isDoctorScopedRole(actor.role) && !patientBelongsToDoctorUser(current, actor, getTenantCollection(state, 'consultations', requestContext.tenantId))) {
+      sendJson(res, 403, { message: 'You can only update patients treated by your account.' });
+      return;
+    }
     const next = updateTenantCollectionRecord(
       state,
       'patients',
       patientId,
-      (current) => ({ ...current, ...body, id: current.id, uhid: body.uhid ? String(body.uhid).trim().toUpperCase() : current.uhid }),
+      (patient) => ({ ...patient, ...body, id: patient.id, uhid: body.uhid ? String(body.uhid).trim().toUpperCase() : patient.uhid }),
       requestContext.tenantId
     );
-    if (!next) {
-      sendJson(res, 404, { message: 'Patient not found.' });
-      return;
-    }
     addAuditLog(state, 'UPDATE_PATIENT', 'Patients', `Updated patient ${next.uhid}`, actor);
     writeState(state);
     sendJson(res, 200, { patient: next });
@@ -5823,11 +7465,18 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { appointments: await db.listAppointments(requestContext.tenantId) });
+      const appointments = filterCollectionsForDoctorUser(actor, {
+        appointments: await db.listAppointments(requestContext.tenantId),
+      }).appointments;
+      sendJson(res, 200, { appointments });
       return;
     }
     const state = requestState;
-    sendJson(res, 200, { appointments: getTenantCollection(state, 'appointments', requestContext.tenantId) });
+    sendJson(res, 200, {
+      appointments: filterCollectionsForDoctorUser(actor, {
+        appointments: getTenantCollection(state, 'appointments', requestContext.tenantId),
+      }).appointments
+    });
     return;
   }
 
@@ -5849,6 +7498,10 @@ async function handleRequest(req, res) {
       sendJson(res, 409, { message: 'Doctor already has an appointment at the selected date and time.' });
       return;
     }
+    if (isDoctorScopedRole(actor.role) && !appointmentBelongsToDoctorUser(body, actor)) {
+      sendJson(res, 403, { message: 'You can only create appointments assigned to your account.' });
+      return;
+    }
     const created = {
       id: body.id || createId('APT', state.hospitalConfig && state.hospitalConfig.hospitalCode),
       patientId: body.patientId || undefined,
@@ -5861,6 +7514,8 @@ async function handleRequest(req, res) {
       type: body.type || 'Consultation',
       patientPhone: body.patientPhone || '',
       patientEmail: body.patientEmail || '',
+      patientAge: body.patientAge === undefined ? undefined : Number(body.patientAge || 0),
+      patientGender: body.patientGender || undefined,
       notes: body.notes || '',
       status: body.status || 'scheduled',
       journeyId: body.journeyId || undefined,
@@ -5900,6 +7555,10 @@ async function handleRequest(req, res) {
         sendJson(res, 404, { message: 'Appointment not found.' });
         return;
       }
+      if (isDoctorScopedRole(actor.role) && !appointmentBelongsToDoctorUser(current, actor)) {
+        sendJson(res, 403, { message: 'You can only update appointments assigned to your account.' });
+        return;
+      }
       const candidate = { ...current, ...body, id: current.id };
       const transitionError = validateStatusTransition(current.status, candidate.status, APPOINTMENT_STATUS_TRANSITIONS);
       if (transitionError) {
@@ -5920,6 +7579,10 @@ async function handleRequest(req, res) {
     const existing = getTenantCollection(state, 'appointments', requestContext.tenantId).find((appointment) => appointment.id === appointmentId);
     if (!existing) {
       sendJson(res, 404, { message: 'Appointment not found.' });
+      return;
+    }
+    if (isDoctorScopedRole(actor.role) && !appointmentBelongsToDoctorUser(existing, actor)) {
+      sendJson(res, 403, { message: 'You can only update appointments assigned to your account.' });
       return;
     }
     const candidate = { ...existing, ...body, id: existing.id };
@@ -5955,20 +7618,30 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      const removed = await db.deleteAppointment(appointmentId, requestContext.tenantId);
-      if (!removed) {
+      const current = await db.getAppointmentById(appointmentId, requestContext.tenantId);
+      if (!current) {
         sendJson(res, 404, { message: 'Appointment not found.' });
         return;
       }
+      if (isDoctorScopedRole(actor.role) && !appointmentBelongsToDoctorUser(current, actor)) {
+        sendJson(res, 403, { message: 'You can only delete appointments assigned to your account.' });
+        return;
+      }
+      const removed = await db.deleteAppointment(appointmentId, requestContext.tenantId);
       await db.audit('DELETE_APPOINTMENT', 'Appointments', `Deleted appointment ${removed.id}`, actor, requestContext.tenantId);
       sendJson(res, 200, { appointment: removed });
       return;
     }
-    const removed = deleteTenantCollectionRecord(state, 'appointments', appointmentId, requestContext.tenantId);
-    if (!removed) {
+    const current = getTenantCollection(state, 'appointments', requestContext.tenantId).find((appointment) => appointment.id === appointmentId);
+    if (!current) {
       sendJson(res, 404, { message: 'Appointment not found.' });
       return;
     }
+    if (isDoctorScopedRole(actor.role) && !appointmentBelongsToDoctorUser(current, actor)) {
+      sendJson(res, 403, { message: 'You can only delete appointments assigned to your account.' });
+      return;
+    }
+    const removed = deleteTenantCollectionRecord(state, 'appointments', appointmentId, requestContext.tenantId);
     addAuditLog(state, 'DELETE_APPOINTMENT', 'Appointments', `Deleted appointment ${removed.id}`, actor);
     writeState(state);
     sendJson(res, 200, { appointment: removed });
@@ -5976,7 +7649,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'GET' && normalizedPathname === '/api/lab-orders') {
-    const actor = requireModuleAccess(res, requestState, 'labs', 'view');
+    const actor = requireAnyModuleAccess(res, requestState, [['labs', 'view'], ['appointments', 'edit']]);
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
@@ -5994,7 +7667,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && normalizedPathname === '/api/lab-orders') {
     const body = await parseBody(req);
     const state = requestState;
-    const actor = requireModuleAccess(res, state, 'labs', 'order', body);
+    const actor = requireAnyModuleAccess(res, state, [['labs', 'order'], ['appointments', 'edit']], body);
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
@@ -6007,13 +7680,13 @@ async function handleRequest(req, res) {
     }
     const created = {
       ...body,
-      id: body.id || createId('LBO', state.hospitalConfig && state.hospitalConfig.hospitalCode),
-      orderNo: String(body.orderNo || await peekNextGeneratedValue('lab-order', state, requestContext.tenantId)).trim(),
+      id: String(body.id || await peekNextGeneratedValue('lab-order', state, requestContext.tenantId)).trim(),
+      orderNo: String(body.orderNo || body.id || await peekNextGeneratedValue('lab-order', state, requestContext.tenantId)).trim(),
       patientUhid: String(body.patientUhid || `LAB-WALKIN-${Date.now()}`).trim().toUpperCase(),
       testName: String(body.testName || '').trim(),
       category: String(body.category || 'General').trim() || 'General',
       status: body.status || 'ordered',
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       orderedAt: body.orderedAt || nowIso(),
       tenantId: requestContext.tenantId
     };
@@ -6034,7 +7707,7 @@ async function handleRequest(req, res) {
     const labOrderId = normalizedPathname.split('/').pop();
     const body = await parseBody(req);
     const state = requestState;
-    const actor = requireModuleAccess(res, state, 'labs', 'order', body);
+    const actor = requireAnyModuleAccess(res, state, [['labs', 'order'], ['appointments', 'edit']], body);
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
@@ -6122,7 +7795,7 @@ async function handleRequest(req, res) {
         sourceId,
         sourceType: body.sourceType || 'other',
         status: body.status || 'pending',
-        date: body.date || nowIso().slice(0, 10),
+        date: body.date || currentDateKey(),
         tenantId: requestContext.tenantId
       };
       const saved = await db.upsertUnbilledCharge(charge, requestContext.tenantId);
@@ -6143,7 +7816,7 @@ async function handleRequest(req, res) {
       description: String(body.description || '').trim(),
       amount: Number(body.amount || 0),
       status: body.status || 'pending',
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       tenantId: requestContext.tenantId
     };
     upsertTenantCollectionRecord(state, 'unbilledCharges', nextCharge, requestContext.tenantId);
@@ -6269,7 +7942,18 @@ async function handleRequest(req, res) {
       ...body,
       id: body.id || createId('DRG', state.hospitalConfig && state.hospitalConfig.hospitalCode),
       name: String(body.name || '').trim(),
+      generic: String(body.generic || body.name || '').trim(),
       category: String(body.category || '').trim(),
+      hsnSac: String(body.hsnSac || body.hsn_sac || '').trim(),
+      tags: Array.isArray(body.tags)
+        ? body.tags.map((tag) => String(tag || '').trim()).filter(Boolean)
+        : String(body.tags || '')
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+      gstRate: Math.min(100, Math.max(0, Number(body.gstRate ?? body.gst_rate ?? 5) || 0)),
+      cgstRate: Math.min(100, Math.max(0, Number(body.cgstRate ?? body.cgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? 5) || 0) / 2)) || 0)),
+      sgstRate: Math.min(100, Math.max(0, Number(body.sgstRate ?? body.sgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? 5) || 0) / 2)) || 0)),
       batchNo: String(body.batchNo || '').trim(),
       stock: Number(body.stock || 0),
       reorderLevel: Number(body.reorderLevel || 0),
@@ -6308,6 +7992,24 @@ async function handleRequest(req, res) {
         ...existing,
         ...body,
         id: existing.id,
+        name: String(body.name ?? existing.name ?? '').trim(),
+        generic: String(body.generic ?? existing.generic ?? body.name ?? existing.name ?? '').trim(),
+        category: String(body.category ?? existing.category ?? '').trim(),
+        hsnSac: String(body.hsnSac ?? body.hsn_sac ?? existing.hsnSac ?? existing.hsn_sac ?? '').trim(),
+        tags: Array.isArray(body.tags)
+          ? body.tags.map((tag) => String(tag || '').trim()).filter(Boolean)
+          : body.tags !== undefined
+            ? String(body.tags || '')
+                .split(',')
+                .map((tag) => tag.trim())
+                .filter(Boolean)
+            : Array.isArray(existing.tags)
+              ? existing.tags
+              : [],
+        gstRate: Math.min(100, Math.max(0, Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0)),
+        cgstRate: Math.min(100, Math.max(0, Number(body.cgstRate ?? body.cgst_rate ?? existing.cgstRate ?? existing.cgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0) / 2)) || 0)),
+        sgstRate: Math.min(100, Math.max(0, Number(body.sgstRate ?? body.sgst_rate ?? existing.sgstRate ?? existing.sgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0) / 2)) || 0)),
+        batchNo: String(body.batchNo ?? existing.batchNo ?? '').trim(),
         stock: Number(body.stock ?? existing.stock ?? 0),
         reorderLevel: Number(body.reorderLevel ?? existing.reorderLevel ?? 0),
         price: Number(body.price ?? existing.price ?? 0),
@@ -6332,6 +8034,24 @@ async function handleRequest(req, res) {
       ...existing,
       ...body,
       id: existing.id,
+      name: String(body.name ?? existing.name ?? '').trim(),
+      generic: String(body.generic ?? existing.generic ?? body.name ?? existing.name ?? '').trim(),
+      category: String(body.category ?? existing.category ?? '').trim(),
+      hsnSac: String(body.hsnSac ?? body.hsn_sac ?? existing.hsnSac ?? existing.hsn_sac ?? '').trim(),
+      tags: Array.isArray(body.tags)
+        ? body.tags.map((tag) => String(tag || '').trim()).filter(Boolean)
+        : body.tags !== undefined
+          ? String(body.tags || '')
+              .split(',')
+              .map((tag) => tag.trim())
+              .filter(Boolean)
+          : Array.isArray(existing.tags)
+            ? existing.tags
+            : [],
+      gstRate: Math.min(100, Math.max(0, Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0)),
+      cgstRate: Math.min(100, Math.max(0, Number(body.cgstRate ?? body.cgst_rate ?? existing.cgstRate ?? existing.cgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0) / 2)) || 0)),
+      sgstRate: Math.min(100, Math.max(0, Number(body.sgstRate ?? body.sgst_rate ?? existing.sgstRate ?? existing.sgst_rate ?? ((Number(body.gstRate ?? body.gst_rate ?? existing.gstRate ?? existing.gst_rate ?? 5) || 0) / 2)) || 0)),
+      batchNo: String(body.batchNo ?? existing.batchNo ?? '').trim(),
       stock: Number(body.stock ?? existing.stock ?? 0),
       reorderLevel: Number(body.reorderLevel ?? existing.reorderLevel ?? 0),
       price: Number(body.price ?? existing.price ?? 0),
@@ -6350,7 +8070,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === 'GET' && normalizedPathname === '/api/pharmacy-orders') {
-    const actor = requireModuleAccess(res, requestState, 'pharmacy', 'view');
+    const actor = requireAnyModuleAccess(res, requestState, [['pharmacy', 'view'], ['appointments', 'edit']]);
     if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
@@ -6368,6 +8088,8 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && normalizedPathname === '/api/pharmacy-orders') {
     const body = await parseBody(req);
     const state = requestState;
+    const actor = requireAnyModuleAccess(res, state, [['pharmacy', 'order'], ['appointments', 'edit']], body);
+    if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
       return;
@@ -6381,7 +8103,7 @@ async function handleRequest(req, res) {
       ...body,
       id: body.id || createId('PHR', state.hospitalConfig && state.hospitalConfig.hospitalCode),
       patientUhid: String(body.patientUhid || '').trim().toUpperCase(),
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       totalAmount: Number(body.totalAmount || 0),
       items: Array.isArray(body.items) ? body.items : [],
       status: body.status || 'pending',
@@ -6390,12 +8112,12 @@ async function handleRequest(req, res) {
     };
     if (db.isDbEnabled()) {
       const saved = await db.upsertPharmacyOrder(created, requestContext.tenantId);
-      await db.audit('CREATE_PHARMACY_ORDER', 'Pharmacy', `Created pharmacy order ${saved.id} for ${saved.patientUhid}`, requestContext.user || SYSTEM_ACTOR, requestContext.tenantId);
+      await db.audit('CREATE_PHARMACY_ORDER', 'Pharmacy', `Created pharmacy order ${saved.id} for ${saved.patientUhid}`, actor, requestContext.tenantId);
       sendJson(res, 201, { pharmacyOrder: saved });
       return;
     }
     upsertTenantCollectionRecord(state, 'pharmacyOrders', created, requestContext.tenantId);
-    addAuditLog(state, 'CREATE_PHARMACY_ORDER', 'Pharmacy', `Created pharmacy order ${created.id} for ${created.patientUhid}`, requestContext.user || SYSTEM_ACTOR);
+    addAuditLog(state, 'CREATE_PHARMACY_ORDER', 'Pharmacy', `Created pharmacy order ${created.id} for ${created.patientUhid}`, actor);
     writeState(state);
     sendJson(res, 201, { pharmacyOrder: created });
     return;
@@ -6405,6 +8127,8 @@ async function handleRequest(req, res) {
     const orderId = normalizedPathname.split('/').pop();
     const body = await parseBody(req);
     const state = requestState;
+    const actor = requireAnyModuleAccess(res, state, [['pharmacy', 'order'], ['appointments', 'edit']], body);
+    if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
       return;
@@ -6428,7 +8152,7 @@ async function handleRequest(req, res) {
         return;
       }
       const saved = await db.upsertPharmacyOrder(updated, requestContext.tenantId);
-      await db.audit('UPDATE_PHARMACY_ORDER', 'Pharmacy', `Updated pharmacy order ${saved.id}`, requestContext.user || SYSTEM_ACTOR, requestContext.tenantId);
+      await db.audit('UPDATE_PHARMACY_ORDER', 'Pharmacy', `Updated pharmacy order ${saved.id}`, actor, requestContext.tenantId);
       sendJson(res, 200, { pharmacyOrder: saved });
       return;
     }
@@ -6450,7 +8174,7 @@ async function handleRequest(req, res) {
       return;
     }
     updateTenantCollectionRecord(state, 'pharmacyOrders', orderId, () => updated, requestContext.tenantId);
-    addAuditLog(state, 'UPDATE_PHARMACY_ORDER', 'Pharmacy', `Updated pharmacy order ${updated.id}`, requestContext.user || SYSTEM_ACTOR);
+    addAuditLog(state, 'UPDATE_PHARMACY_ORDER', 'Pharmacy', `Updated pharmacy order ${updated.id}`, actor);
     writeState(state);
     sendJson(res, 200, { pharmacyOrder: updated });
     return;
@@ -6470,7 +8194,7 @@ async function handleRequest(req, res) {
       costPrice: Number(body.costPrice || 0),
       mrp: Number(body.mrp || 0),
       totalCost: Number(body.totalCost || 0),
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       status: body.status || 'Received',
       tenantId: requestContext.tenantId
     };
@@ -6522,7 +8246,7 @@ async function handleRequest(req, res) {
       patientName: String(body.patientName || body.patientUhid || 'Patient Pending').trim(),
       procedure: String(body.procedure || 'Procedure Pending').trim(),
       surgeon: String(body.surgeon || 'Doctor Pending').trim(),
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       startTime: body.startTime || '09:00',
       status: body.status || 'Scheduled',
       estimatedCost: Number(body.estimatedCost || 0),
@@ -6624,6 +8348,30 @@ async function handleRequest(req, res) {
       sendJson(res, 400, { message: validationError });
       return;
     }
+    const collectInvoiceSourceIds = (invoiceLike) => (
+      [...new Set((invoiceLike?.items || []).map((item) => String(item?.sourceId || '').trim()).filter(Boolean))]
+    );
+    const settleLinkedCharges = async (invoiceLike) => {
+      const sourceIds = collectInvoiceSourceIds(invoiceLike);
+      if (sourceIds.length === 0) return [];
+      if (db.isDbEnabled()) {
+        const charges = await db.listUnbilledCharges(requestContext.tenantId);
+        const linkedCharges = charges.filter((charge) => sourceIds.includes(String(charge?.sourceId || '').trim()));
+        for (const charge of linkedCharges) {
+          await db.upsertUnbilledCharge({ ...charge, status: 'settled' }, requestContext.tenantId);
+        }
+        return linkedCharges.map((charge) => charge.id).filter(Boolean);
+      }
+      const settledChargeIds = [];
+      state.unbilledCharges = (state.unbilledCharges || []).map((charge) => {
+        if (matchesTenant(charge, requestContext.tenantId) && sourceIds.includes(String(charge?.sourceId || '').trim())) {
+          if (charge.id) settledChargeIds.push(charge.id);
+          return { ...charge, status: 'settled' };
+        }
+        return charge;
+      });
+      return settledChargeIds;
+    };
     if (db.isDbEnabled()) {
       const created = {
         ...body,
@@ -6634,13 +8382,14 @@ async function handleRequest(req, res) {
         tax: Number(body.tax || 0),
         discount: Number(body.discount || 0),
         total: Number(body.total || 0),
-        date: body.date || nowIso().slice(0, 10),
+        date: body.date || currentDateKey(),
         status: body.status || 'draft',
         tenantId: requestContext.tenantId
       };
       const saved = await db.createInvoice(created, requestContext.tenantId);
+      const settledChargeIds = await settleLinkedCharges(saved);
       await db.audit('CREATE_INVOICE', 'Billing', `Created invoice ${saved.id} for ${saved.patientUhid}`, requestContext.user || SYSTEM_ACTOR, requestContext.tenantId);
-      sendJson(res, 201, { invoice: saved });
+      sendJson(res, 201, { invoice: saved, settledChargeIds });
       return;
     }
     const created = {
@@ -6652,14 +8401,141 @@ async function handleRequest(req, res) {
       tax: Number(body.tax || 0),
       discount: Number(body.discount || 0),
       total: Number(body.total || 0),
-      date: body.date || nowIso().slice(0, 10),
+      date: body.date || currentDateKey(),
       status: body.status || 'draft',
       tenantId: requestContext.tenantId
     };
     upsertTenantCollectionRecord(state, 'invoices', created, requestContext.tenantId);
+    const settledChargeIds = await settleLinkedCharges(created);
     addAuditLog(state, 'CREATE_INVOICE', 'Billing', `Created invoice ${created.id} for ${created.patientUhid}`, requestContext.user || SYSTEM_ACTOR);
     writeState(state);
-    sendJson(res, 201, { invoice: created });
+    sendJson(res, 201, { invoice: created, settledChargeIds });
+    return;
+  }
+
+  if (req.method === 'PATCH' && normalizedPathname.startsWith('/api/invoices/')) {
+    const invoiceId = normalizedPathname.split('/').pop();
+    const body = await parseBody(req);
+    const state = requestState;
+    const actor = requireModuleAccess(res, state, 'billing', 'edit', body);
+    if (!actor) return;
+    if (!requestContext.tenantId) {
+      sendJson(res, 403, { message: 'Tenant context is required.' });
+      return;
+    }
+    if (db.isDbEnabled()) {
+      const existing = await db.getInvoiceById(invoiceId, requestContext.tenantId);
+      if (!existing) {
+        sendJson(res, 404, { message: 'Invoice not found.' });
+        return;
+      }
+      const updated = {
+        ...existing,
+        ...body,
+        id: existing.id,
+        patientUhid: String(body.patientUhid || existing.patientUhid || '').trim().toUpperCase(),
+        items: Array.isArray(body.items) ? body.items : Array.isArray(existing.items) ? existing.items : [],
+        subtotal: Number(body.subtotal ?? existing.subtotal ?? 0),
+        tax: Number(body.tax ?? existing.tax ?? 0),
+        discount: Number(body.discount ?? existing.discount ?? 0),
+        total: Number(body.total ?? existing.total ?? 0)
+      };
+      const validationError = validateInvoice(updated);
+      if (validationError) {
+        sendJson(res, 400, { message: validationError });
+        return;
+      }
+      const saved = await db.createInvoice(updated, requestContext.tenantId);
+      await db.audit('UPDATE_INVOICE', 'Billing', `Updated invoice ${saved.id}`, actor, requestContext.tenantId);
+      sendJson(res, 200, { invoice: saved });
+      return;
+    }
+    const existing = getTenantCollection(state, 'invoices', requestContext.tenantId).find((invoice) => invoice.id === invoiceId);
+    if (!existing) {
+      sendJson(res, 404, { message: 'Invoice not found.' });
+      return;
+    }
+    const updated = {
+      ...existing,
+      ...body,
+      id: existing.id,
+      patientUhid: String(body.patientUhid || existing.patientUhid || '').trim().toUpperCase(),
+      items: Array.isArray(body.items) ? body.items : Array.isArray(existing.items) ? existing.items : [],
+      subtotal: Number(body.subtotal ?? existing.subtotal ?? 0),
+      tax: Number(body.tax ?? existing.tax ?? 0),
+      discount: Number(body.discount ?? existing.discount ?? 0),
+      total: Number(body.total ?? existing.total ?? 0)
+    };
+    const validationError = validateInvoice(updated);
+    if (validationError) {
+      sendJson(res, 400, { message: validationError });
+      return;
+    }
+    updateTenantCollectionRecord(state, 'invoices', invoiceId, () => updated, requestContext.tenantId);
+    addAuditLog(state, 'UPDATE_INVOICE', 'Billing', `Updated invoice ${updated.id}`, actor);
+    writeState(state);
+    sendJson(res, 200, { invoice: updated });
+    return;
+  }
+
+  if (req.method === 'DELETE' && normalizedPathname.startsWith('/api/invoices/')) {
+    const invoiceId = normalizedPathname.split('/').pop();
+    const state = requestState;
+    const actor = requireModuleAccess(res, state, 'billing', 'full');
+    if (!actor) return;
+    if (!requestContext.tenantId) {
+      sendJson(res, 403, { message: 'Tenant context is required.' });
+      return;
+    }
+    const collectInvoiceSourceIds = (invoice) => (
+      [...new Set((invoice?.items || []).map((item) => String(item?.sourceId || '').trim()).filter(Boolean))]
+    );
+    const reopenLinkedCharges = async (invoice) => {
+      const sourceIds = collectInvoiceSourceIds(invoice);
+      if (sourceIds.length === 0) return;
+      if (db.isDbEnabled()) {
+        const charges = await db.listUnbilledCharges(requestContext.tenantId);
+        const linkedCharges = charges.filter((charge) => sourceIds.includes(String(charge?.sourceId || '').trim()));
+        for (const charge of linkedCharges) {
+          await db.upsertUnbilledCharge({ ...charge, status: 'pending' }, requestContext.tenantId);
+        }
+        return;
+      }
+      state.unbilledCharges = (state.unbilledCharges || []).map((charge) => (
+        matchesTenant(charge, requestContext.tenantId) && sourceIds.includes(String(charge?.sourceId || '').trim())
+          ? { ...charge, status: 'pending' }
+          : charge
+      ));
+    };
+
+    if (db.isDbEnabled()) {
+      const existing = await db.getInvoiceById(invoiceId, requestContext.tenantId);
+      if (!existing) {
+        sendJson(res, 404, { message: 'Invoice not found.' });
+        return;
+      }
+      const removed = await db.deleteInvoice(invoiceId, requestContext.tenantId);
+      await db.audit('DELETE_INVOICE', 'Billing', `Deleted invoice ${existing.id}`, actor, requestContext.tenantId);
+      sendJson(res, 200, {
+        invoice: removed?.invoice || existing,
+        reopenedChargeIds: Array.isArray(removed?.reopenedChargeIds) ? removed.reopenedChargeIds : []
+      });
+      return;
+    }
+
+    const existing = getTenantCollection(state, 'invoices', requestContext.tenantId).find((invoice) => invoice.id === invoiceId);
+    if (!existing) {
+      sendJson(res, 404, { message: 'Invoice not found.' });
+      return;
+    }
+    await reopenLinkedCharges(existing);
+    const removed = deleteTenantCollectionRecord(state, 'invoices', invoiceId, requestContext.tenantId);
+    const reopenedChargeIds = getTenantCollection(state, 'unbilledCharges', requestContext.tenantId)
+      .filter((charge) => collectInvoiceSourceIds(existing).includes(String(charge?.sourceId || '').trim()) && charge.status === 'pending')
+      .map((charge) => charge.id);
+    addAuditLog(state, 'DELETE_INVOICE', 'Billing', `Deleted invoice ${existing.id}`, actor);
+    writeState(state);
+    sendJson(res, 200, { invoice: removed || existing, reopenedChargeIds });
     return;
   }
 
@@ -6671,26 +8547,55 @@ async function handleRequest(req, res) {
       return;
     }
     if (db.isDbEnabled()) {
-      sendJson(res, 200, { consultations: await db.listRecords('consultations', requestContext.tenantId) });
+      const consultations = filterCollectionsForDoctorUser(actor, {
+        consultations: await db.listRecords('consultations', requestContext.tenantId),
+        appointments: await db.listAppointments(requestContext.tenantId),
+      }).consultations;
+      sendJson(res, 200, { consultations });
       return;
     }
     const state = requestState;
-    sendJson(res, 200, { consultations: getTenantCollection(state, 'consultations', requestContext.tenantId) });
+    sendJson(res, 200, {
+      consultations: filterCollectionsForDoctorUser(actor, {
+        consultations: getTenantCollection(state, 'consultations', requestContext.tenantId),
+        appointments: getTenantCollection(state, 'appointments', requestContext.tenantId),
+      }).consultations
+    });
     return;
   }
 
   if (req.method === 'POST' && normalizedPathname === '/api/consultations') {
     const body = await parseBody(req);
     const state = requestState;
+    const actor = requireAnyModuleAccess(res, state, [['patients', 'edit'], ['appointments', 'edit']], body);
+    if (!actor) return;
     if (!requestContext.tenantId) {
       sendJson(res, 403, { message: 'Tenant context is required.' });
       return;
     }
+    const consultationAppointmentId = String(body.appointmentId || 'DIRECT').trim();
+    const requestedDoctorId = String(body.doctorId || '').trim();
+    const linkedDoctorIds = [...new Set([requestedDoctorId, actor.staffId, actor.id].map((value) => String(value || '').trim()).filter(Boolean))];
+    const preferredDoctorId = linkedDoctorIds[0] || 'SYSTEM';
+    const ensureDoctorLinkedPatient = (patientRecord, appointmentRecord) => {
+      const nextDoctorIds = [...new Set([
+        ...(Array.isArray(patientRecord?.doctorStaffIds) ? patientRecord.doctorStaffIds : []),
+        ...linkedDoctorIds,
+      ].map((value) => String(value || '').trim()).filter(Boolean))];
+      return {
+        ...patientRecord,
+        doctorStaffId: patientRecord?.doctorStaffId || requestedDoctorId || actor.staffId || undefined,
+        doctorStaffIds: nextDoctorIds,
+        doctor: patientRecord?.doctor || appointmentRecord?.doctor || actor.name || '',
+        phone: patientRecord?.phone || appointmentRecord?.patientPhone || '',
+        email: patientRecord?.email || appointmentRecord?.patientEmail || '',
+      };
+    };
     const created = {
       id: body.id || createId('CON', state.hospitalConfig && state.hospitalConfig.hospitalCode),
-      appointmentId: body.appointmentId || 'DIRECT',
+      appointmentId: consultationAppointmentId,
       patientUhid: String(body.patientUhid || '').trim().toUpperCase(),
-      doctorId: body.doctorId || 'SYSTEM',
+      doctorId: preferredDoctorId,
       journeyId: body.journeyId || undefined,
       date: body.date || nowIso(),
       chiefComplaint: body.chiefComplaint || '',
@@ -6702,15 +8607,120 @@ async function handleRequest(req, res) {
       tenantId: requestContext.tenantId
     };
     if (db.isDbEnabled()) {
-      const saved = await db.upsertRecord('consultations', created, requestContext.tenantId);
-      await db.audit('CREATE_CONSULTATION', 'Consultation', `Created consultation ${saved.id} for ${saved.patientUhid}`, requestContext.user || SYSTEM_ACTOR, requestContext.tenantId);
-      sendJson(res, 201, { consultation: saved });
+      const appointments = await db.listAppointments(requestContext.tenantId);
+      const linkedAppointment = appointments.find((appointment) => String(appointment?.id || '') === consultationAppointmentId) || null;
+      if (isDoctorScopedRole(actor.role) && linkedAppointment && !appointmentBelongsToDoctorUser(linkedAppointment, actor)) {
+        sendJson(res, 403, { message: 'You can only complete consultations for appointments assigned to your account.' });
+        return;
+      }
+      let patientRecord = null;
+      if (linkedAppointment?.patientId) {
+        patientRecord = await db.getPatientById(linkedAppointment.patientId, requestContext.tenantId);
+      }
+      if (!patientRecord && created.patientUhid) {
+        patientRecord = await db.getPatientByUhid(created.patientUhid, requestContext.tenantId);
+      }
+
+      const basePatient = patientRecord || {
+        id: linkedAppointment?.patientId || body.patientId || createId('PAT', state.hospitalConfig && state.hospitalConfig.hospitalCode),
+        journeyId: linkedAppointment?.journeyId || body.journeyId || undefined,
+        name: linkedAppointment?.patient || body.patientName || 'Patient Pending',
+        uhid: created.patientUhid,
+        age: Number(body.patientAge || patientRecord?.age || 0),
+        gender: body.patientGender || patientRecord?.gender || 'M',
+        phone: linkedAppointment?.patientPhone || body.patientPhone || '',
+        email: linkedAppointment?.patientEmail || body.patientEmail || '',
+        bloodGroup: body.patientBloodGroup || patientRecord?.bloodGroup || '',
+        ward: patientRecord?.ward || '',
+        bed: patientRecord?.bed || '',
+        admitDate: patientRecord?.admitDate || new Date().toISOString().slice(0, 10),
+        doctor: linkedAppointment?.doctor || actor.name || '',
+        diagnosis: body.patientDiagnosis || patientRecord?.diagnosis || 'Consultation Follow-up',
+        status: patientRecord?.status || 'outpatient',
+        vitals: patientRecord?.vitals || created.vitals || { bp: '', pulse: '', temp: '', spo2: '' },
+        emergencyContactName: patientRecord?.emergencyContactName || '',
+        emergencyContactPhone: patientRecord?.emergencyContactPhone || '',
+        address: patientRecord?.address || '',
+        medicalHistory: patientRecord?.medicalHistory || '',
+        allergies: patientRecord?.allergies || '',
+        tenantId: requestContext.tenantId,
+      };
+      const nextPatient = ensureDoctorLinkedPatient(basePatient, linkedAppointment);
+      const savedPatient = await db.upsertPatient(nextPatient, requestContext.tenantId);
+      const savedAppointment = linkedAppointment
+        ? await db.upsertAppointment({
+            ...linkedAppointment,
+            patientId: savedPatient.id,
+            journeyId: linkedAppointment.journeyId || savedPatient.journeyId,
+          }, requestContext.tenantId)
+        : null;
+      const saved = await db.upsertRecord('consultations', {
+        ...created,
+        journeyId: created.journeyId || savedPatient.journeyId,
+      }, requestContext.tenantId);
+      await db.audit('CREATE_CONSULTATION', 'Consultation', `Created consultation ${saved.id} for ${saved.patientUhid}`, actor, requestContext.tenantId);
+      sendJson(res, 201, { consultation: saved, patient: savedPatient, appointment: savedAppointment });
       return;
     }
-    upsertTenantCollectionRecord(state, 'consultations', created, requestContext.tenantId);
-    addAuditLog(state, 'CREATE_CONSULTATION', 'Consultation', `Saved consultation ${created.id} for ${created.patientUhid}`, requestContext.user || SYSTEM_ACTOR);
+    const linkedAppointment = getTenantCollection(state, 'appointments', requestContext.tenantId)
+      .find((appointment) => String(appointment?.id || '') === consultationAppointmentId) || null;
+    if (isDoctorScopedRole(actor.role) && linkedAppointment && !appointmentBelongsToDoctorUser(linkedAppointment, actor)) {
+      sendJson(res, 403, { message: 'You can only complete consultations for appointments assigned to your account.' });
+      return;
+    }
+    let patientRecord = null;
+    if (linkedAppointment?.patientId) {
+      patientRecord = getTenantCollection(state, 'patients', requestContext.tenantId)
+        .find((patient) => String(patient?.id || '') === String(linkedAppointment.patientId));
+    }
+    if (!patientRecord && created.patientUhid) {
+      patientRecord = getTenantCollection(state, 'patients', requestContext.tenantId)
+        .find((patient) => String(patient?.uhid || '').trim().toUpperCase() === created.patientUhid);
+    }
+    const basePatient = patientRecord || {
+      id: linkedAppointment?.patientId || body.patientId || createId('PAT', state.hospitalConfig && state.hospitalConfig.hospitalCode),
+      journeyId: linkedAppointment?.journeyId || body.journeyId || undefined,
+      name: linkedAppointment?.patient || body.patientName || 'Patient Pending',
+      uhid: created.patientUhid,
+      age: Number(body.patientAge || patientRecord?.age || 0),
+      gender: body.patientGender || patientRecord?.gender || 'M',
+      phone: linkedAppointment?.patientPhone || body.patientPhone || '',
+      email: linkedAppointment?.patientEmail || body.patientEmail || '',
+      bloodGroup: body.patientBloodGroup || patientRecord?.bloodGroup || '',
+      ward: patientRecord?.ward || '',
+      bed: patientRecord?.bed || '',
+      admitDate: patientRecord?.admitDate || new Date().toISOString().slice(0, 10),
+      doctor: linkedAppointment?.doctor || actor.name || '',
+      diagnosis: body.patientDiagnosis || patientRecord?.diagnosis || 'Consultation Follow-up',
+      status: patientRecord?.status || 'outpatient',
+      vitals: patientRecord?.vitals || created.vitals || { bp: '', pulse: '', temp: '', spo2: '' },
+      emergencyContactName: patientRecord?.emergencyContactName || '',
+      emergencyContactPhone: patientRecord?.emergencyContactPhone || '',
+      address: patientRecord?.address || '',
+      medicalHistory: patientRecord?.medicalHistory || '',
+      allergies: patientRecord?.allergies || '',
+      tenantId: requestContext.tenantId,
+    };
+    const savedPatient = upsertTenantCollectionRecord(
+      state,
+      'patients',
+      ensureDoctorLinkedPatient(basePatient, linkedAppointment),
+      requestContext.tenantId
+    );
+    const savedAppointment = linkedAppointment
+      ? updateTenantCollectionRecord(state, 'appointments', linkedAppointment.id, (current) => ({
+          ...current,
+          patientId: savedPatient.id,
+          journeyId: current.journeyId || savedPatient.journeyId,
+        }), requestContext.tenantId)
+      : null;
+    const savedConsultation = upsertTenantCollectionRecord(state, 'consultations', {
+      ...created,
+      journeyId: created.journeyId || savedPatient.journeyId,
+    }, requestContext.tenantId);
+    addAuditLog(state, 'CREATE_CONSULTATION', 'Consultation', `Saved consultation ${savedConsultation.id} for ${savedConsultation.patientUhid}`, actor);
     writeState(state);
-    sendJson(res, 201, { consultation: created });
+    sendJson(res, 201, { consultation: savedConsultation, patient: savedPatient, appointment: savedAppointment });
     return;
   }
 
@@ -6737,10 +8747,18 @@ async function handleRequest(req, res) {
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((error) => {
+    console.error('Request failed:', error);
     sendJson(res, 500, { message: error.message || 'Unexpected server error.' });
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Hitas backend listening on http://localhost:${PORT}`);
-});
+initializeServerRuntime()
+  .then(() => {
+    server.listen(PORT, () => {
+      console.log(`Hitas backend listening on http://localhost:${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error('Startup failed:', error.message || error);
+    process.exit(1);
+  });

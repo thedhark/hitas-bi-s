@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useDataStore, type PrescriptionItem } from '../../context/dataStore';
+import { resolveHospitalConfig, useDataStore, type PrescriptionItem } from '../../context/dataStore';
 
 interface PrintablePrescriptionProps {
     prescriptionId: string;
@@ -23,7 +23,7 @@ export default function PrintablePrescription({
     autoClose = false,
 }: PrintablePrescriptionProps) {
     const { state } = useDataStore();
-    const cfg = state.hospitalConfig;
+    const cfg = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
     const facilityName = cfg?.name || 'Healthcare Facility';
     const facilitySubtitle = cfg?.subtitle || 'Prescription';
     const facilityAddress = cfg?.address || '';

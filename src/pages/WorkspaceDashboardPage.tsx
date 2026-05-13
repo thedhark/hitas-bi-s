@@ -1,11 +1,17 @@
 // @ts-nocheck
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore, skipNextBackendStateSync, type StaffMember, type AttendanceStatus } from '../context/dataStore';
-import AppointmentCard from '../components/appointments/AppointmentCard';
+import QueueWorkflowCard from '../components/appointments/QueueWorkflowCard';
 import { FormSelect } from '../components/ui/form';
+import { useToast } from '../components/ui/Toast';
 import { markAttendance as markAttendanceRequest, updateAppointment as updateAppointmentRequest, updateLabOrder as updateLabOrderRequest, updateStaff as updateStaffRequest } from '../utils/api';
+import { appointmentMatchesDoctorUser, buildLiveQueueAppointments, doctorNameMatches, getAppointmentPatientUhid, getAppointmentVisitTag, getPatientWorkspacePath } from '../utils/appointments';
+import { normalizeAppointmentStatus } from '../utils/appointmentStatus';
+import { canTransitionAppointmentStatus } from '../utils/appointmentWorkflow';
 import { isLabOrderHistoryItem } from '../utils/labWorkflow';
+import { getRoleDisplayLabel, isDoctorScopedRole, isWorkspaceAllowedRole } from '../utils/roles';
+import { patientMatchesDoctorUser } from '../utils/doctorScope';
 
 const currentStatusStyle: Record<string, { label: string; color: string; icon: string }> = {
     idle: { label: 'Idle', color: 'bg-slate-100 text-slate-700', icon: 'pause_circle' },
@@ -92,6 +98,8 @@ const sortMasterEvents = (a: MasterCalendarEvent, b: MasterCalendarEvent) => {
     return a.title.localeCompare(b.title);
 };
 
+const normalizeCode = (value?: string) => String(value || '').trim().toUpperCase();
+
 
 function calcHours(inStr: string, outStr: string): string {
     if (inStr === '-' || outStr === '-') return '-';
@@ -109,14 +117,19 @@ function calcHours(inStr: string, outStr: string): string {
 export default function WorkspaceDashboardPage() {
     const { state, dispatch } = useDataStore();
     const navigate = useNavigate();
+    const { addToast } = useToast();
     const currentUser = state.currentUser;
+    const isDoctorWorkspace = isDoctorScopedRole(currentUser?.role);
+    const isAdminWorkspace = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
+    const canAccessWorkspace = isWorkspaceAllowedRole(currentUser?.role);
+    const canViewAppointmentsPanel = isDoctorWorkspace || isAdminWorkspace;
 
     // ─── Resolve Staff Member ─────────────────────────────────
     let staff = state.staff.find(s => s.id === currentUser?.staffId || s.id === currentUser?.id);
     
     if (!staff && currentUser) {
-        // Try to match by name
-        staff = state.staff.find(s => s.name === currentUser.name);
+        // Try to match by name before falling back to a synthetic profile
+        staff = state.staff.find(s => doctorNameMatches(s.name, currentUser.name));
     }
     
     if (!staff && currentUser) {
@@ -139,12 +152,18 @@ export default function WorkspaceDashboardPage() {
     const [showStatusMenu, setShowStatusMenu] = useState(false);
     const [showAddTask, setShowAddTask] = useState(false);
     const [viewDate, setViewDate] = useState(new Date());
+    const [queueNow, setQueueNow] = useState(() => new Date());
     const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
     const [taskForm, setTaskForm] = useState({ title: '', type: 'Clinical' as string, actionType: 'Execution' as string, startTime: '', endTime: '', priority: 'Medium' as string });
     const [selfReminderDraft, setSelfReminderDraft] = useState('');
     const [feedFilter, setFeedFilter] = useState<'Appointments' | 'My Patients'>('Appointments');
     const [dashboardSearch] = useState('');
+
+    useEffect(() => {
+        const intervalId = window.setInterval(() => setQueueNow(new Date()), 60000);
+        return () => window.clearInterval(intervalId);
+    }, []);
 
     // ─── Layout Configuration ────────────────────────────────
     const containerGap = 24;
@@ -195,17 +214,22 @@ export default function WorkspaceDashboardPage() {
 
     const todayAppointments = useMemo(() => {
         if (!staff || !currentUser) return [];
-        if (currentUser.role !== 'Doctor') return [];
-        
-        let apps = state.appointments.filter(a => {
-            const currentDoctorLastName = currentUser.name.split(' ').slice(-1)[0].toLowerCase();
-            const appDoctorName = a.doctor.toLowerCase();
+
+        const apps = state.appointments.filter(a => {
             const matchesSearch = !dashboardSearch || a.patient.toLowerCase().includes(dashboardSearch.toLowerCase()) || (a.uhid || '').toLowerCase().includes(dashboardSearch.toLowerCase());
-            return a.date === todayISO && appDoctorName.includes(currentDoctorLastName) && a.status !== 'completed' && matchesSearch;
+            if (a.date !== todayISO || a.status === 'completed' || !matchesSearch) return false;
+            if (isAdminWorkspace) return true;
+            if (isDoctorWorkspace) return appointmentMatchesDoctorUser(a, currentUser);
+            return false;
         });
-        
+
         return apps.sort((a, b) => a.time.localeCompare(b.time));
-    }, [state.appointments, staff, currentUser, todayISO, dashboardSearch]);
+    }, [state.appointments, staff, currentUser, todayISO, dashboardSearch, isAdminWorkspace, isDoctorWorkspace]);
+
+    const workspaceQueueAppointments = useMemo(
+        () => buildLiveQueueAppointments(todayAppointments, queueNow),
+        [todayAppointments, queueNow],
+    );
 
     interface ScheduleItem {
         id: string;
@@ -272,7 +296,7 @@ export default function WorkspaceDashboardPage() {
                 description: `Status: ${a.status}`,
                 color: '#06b6d4',
                 icon: 'person_search',
-                navigateTo: `/consultation?appointmentId=${encodeURIComponent(a.id)}`,
+                navigateTo: getPatientWorkspacePath(a.uhid, 'assessments') || '/appointments',
                 searchText: `${a.patient} ${a.doctor} ${a.uhid || ''} ${a.type || ''} ${a.status || ''}`.toLowerCase(),
             });
         });
@@ -455,17 +479,80 @@ export default function WorkspaceDashboardPage() {
         if (!state.patients || !currentUser) return [];
         const term = dashboardSearch.toLowerCase();
         const baseFilter = (p: any) => {
-            const matchesSearch = !term || p.name.toLowerCase().includes(term) || (p.uhid || '').toLowerCase().includes(term);
+            const name = String(p?.name || '').toLowerCase();
+            const uhid = String(p?.uhid || '').toLowerCase();
+            const matchesSearch = !term || name.includes(term) || uhid.includes(term);
             return p.status !== 'discharged' && matchesSearch;
         };
-        if (currentUser.role === 'Doctor') {
-            const currentDoctorLastName = currentUser.name.split(' ').slice(-1)[0].toLowerCase();
-            return state.patients.filter(p => 
-                baseFilter(p) && (p.doctor || '').toLowerCase().includes(currentDoctorLastName)
+        if (isDoctorWorkspace) {
+            const linkedDoctorIds = new Set([currentUser.staffId, currentUser.id].filter(Boolean).map((value) => String(value).trim()));
+            const doctorConsultations = state.consultations.filter((consultation) =>
+                linkedDoctorIds.has(String(consultation.doctorId || '').trim()),
+            );
+            const consultedPatientUhids = new Set(
+                doctorConsultations
+                    .map((consultation) => normalizeCode(consultation.patientUhid))
+                    .filter(Boolean),
+            );
+            const completedVisitUhids = new Set(
+                state.appointments
+                    .filter((appointment) =>
+                        appointment.status === 'completed'
+                        && appointmentMatchesDoctorUser(appointment, currentUser),
+                    )
+                    .map((appointment) => normalizeCode(appointment.uhid))
+                    .filter(Boolean),
+            );
+            const visibleUhids = new Set([...consultedPatientUhids, ...completedVisitUhids]);
+            const patientMap = new Map<string, any>();
+
+            state.patients.forEach((patient) => {
+                if (!baseFilter(patient)) return;
+                const patientUhid = normalizeCode(patient.uhid);
+                const isAssignedPatient = patientMatchesDoctorUser(patient, currentUser, state.consultations);
+                if (!patientUhid || (!isAssignedPatient && !visibleUhids.has(patientUhid))) return;
+                patientMap.set(patientUhid, patient);
+            });
+
+            visibleUhids.forEach((patientUhid) => {
+                if (!patientUhid || patientMap.has(patientUhid)) return;
+                const latestAppointment = state.appointments
+                    .filter((appointment) =>
+                        normalizeCode(appointment.uhid) === patientUhid
+                        && appointmentMatchesDoctorUser(appointment, currentUser),
+                    )
+                    .sort((left, right) => {
+                        const leftStamp = new Date(`${left.date} ${left.time || '00:00'}`).getTime();
+                        const rightStamp = new Date(`${right.date} ${right.time || '00:00'}`).getTime();
+                        return rightStamp - leftStamp;
+                    })[0];
+                const latestConsultation = doctorConsultations
+                    .filter((consultation) => normalizeCode(consultation.patientUhid) === patientUhid)
+                    .sort((left, right) => new Date(right.date || 0).getTime() - new Date(left.date || 0).getTime())[0];
+
+                const fallbackPatient = {
+                    id: latestAppointment?.patientId || `WORKSPACE-${patientUhid}`,
+                    uhid: latestAppointment?.uhid || latestConsultation?.patientUhid || patientUhid,
+                    name: latestAppointment?.patient || `Patient ${patientUhid}`,
+                    status: 'outpatient',
+                    ward: 'OPD',
+                    bed: 'N/A',
+                    vitals: latestConsultation?.vitals || { bp: '', pulse: '', temp: '', spo2: '' },
+                    doctor: latestAppointment?.doctor || currentUser.name || '',
+                    doctorStaffId: latestAppointment?.doctorStaffId || currentUser.staffId || currentUser.id,
+                    doctorStaffIds: [latestAppointment?.doctorStaffId || currentUser.staffId || currentUser.id].filter(Boolean),
+                };
+                if (baseFilter(fallbackPatient)) {
+                    patientMap.set(patientUhid, fallbackPatient);
+                }
+            });
+
+            return Array.from(patientMap.values()).sort((left, right) =>
+                String(left.name || '').localeCompare(String(right.name || '')),
             );
         }
         return state.patients.filter(baseFilter);
-    }, [state.patients, currentUser, dashboardSearch]);
+    }, [state.appointments, state.consultations, state.patients, currentUser, dashboardSearch, isDoctorWorkspace]);
 
     // ─── Handlers ─────────────────────────────────────────────
     const handleSetCurrentStatus = async (newStatus: NonNullable<StaffMember['currentStatus']>) => {
@@ -655,12 +742,83 @@ export default function WorkspaceDashboardPage() {
         }
     };
 
+    const resolveAppointmentPatientUhid = (appointmentId: string) => {
+        const appointment = state.appointments.find(a => a.id === appointmentId);
+        return getAppointmentPatientUhid(appointment, state.patients);
+    };
+
+    const openWorkspacePatientPortfolio = (appointmentId: string) => {
+        const uhid = resolveAppointmentPatientUhid(appointmentId);
+        const workspacePath = getPatientWorkspacePath(uhid || undefined, 'assessments');
+        if (!workspacePath) {
+            addToast('Patient portfolio is not available for this appointment yet.', 'error');
+            return;
+        }
+        navigate(workspacePath);
+    };
+
+    const openWorkspacePatientProfile = (appointmentId: string) => {
+        const uhid = resolveAppointmentPatientUhid(appointmentId);
+        if (!uhid) {
+            addToast('Patient ID not available for this appointment.', 'error');
+            return;
+        }
+        navigate(`/patients/${encodeURIComponent(uhid)}`);
+    };
+
+    const openWorkspaceLastRx = (appointmentId: string) => {
+        const uhid = resolveAppointmentPatientUhid(appointmentId);
+        const workspacePath = getPatientWorkspacePath(uhid || undefined, 'medications');
+        if (!workspacePath) {
+            addToast('Medication history is not available for this appointment yet.', 'error');
+            return;
+        }
+        navigate(workspacePath);
+    };
+
+    const updateWorkspaceAppointmentStatus = async (
+        appointmentId: string,
+        status: 'checked-in' | 'waiting' | 'in-progress' | 'no-show'
+    ) => {
+        const appointment = state.appointments.find(a => a.id === appointmentId);
+        if (!appointment) return;
+        const currentStatus = normalizeAppointmentStatus(String(appointment.status || ''));
+        if (!canTransitionAppointmentStatus(currentStatus, status)) {
+            addToast(`Invalid step: ${currentStatus} -> ${status}.`, 'error');
+            return;
+        }
+
+        try {
+            const savedAppointment = await updateAppointmentRequest(appointment.id, {
+                ...appointment,
+                status,
+                statusUpdatedAt: new Date().toISOString(),
+                statusReason: status === 'no-show' ? (appointment.statusReason || 'Did not arrive on time') : appointment.statusReason,
+            });
+            skipNextBackendStateSync();
+            dispatch({ type: 'UPDATE_APPOINTMENT', payload: savedAppointment });
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to update appointment.', 'error');
+            return;
+        }
+    };
+
     if (!staff || !currentUser) {
         return (
             <div className="p-8 text-center">
                 <h2 className="text-xl font-bold text-text-main mb-2">Profile Not Found</h2>
                 <p className="text-text-muted mb-4">Unable to load your workspace profile.</p>
                 <button onClick={() => navigate('/login')} className="px-4 py-2 bg-primary text-white rounded-lg">Return to Login</button>
+            </div>
+        );
+    }
+
+    if (!canAccessWorkspace) {
+        return (
+            <div className="p-8 text-center">
+                <h2 className="text-xl font-bold text-text-main mb-2">Workspace Access Restricted</h2>
+                <p className="text-text-muted mb-4">This workspace is available only for Doctors, Consultants, Admins, and Super Admins.</p>
+                <button onClick={() => navigate('/')} className="px-4 py-2 bg-primary text-white rounded-lg">Go Back</button>
             </div>
         );
     }
@@ -705,7 +863,7 @@ export default function WorkspaceDashboardPage() {
                     <div className="absolute bottom-6 left-6 right-6">
                         <div className="flex items-center gap-3 mb-2">
                             <div className="px-3 py-1 rounded-full bg-primary/20 backdrop-blur-md border border-primary/20">
-                                <p className="text-[9px] font-black text-primary uppercase tracking-[0.2em]">{currentUser.role === 'Super Admin' ? 'Clinical Director' : currentUser.role}</p>
+                                <p className="text-[9px] font-black text-primary uppercase tracking-[0.2em]">{currentUser.role === 'Super Admin' ? 'Clinical Director' : getRoleDisplayLabel(currentUser.role)}</p>
                             </div>
                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_#10b981]" />
                         </div>
@@ -871,7 +1029,7 @@ export default function WorkspaceDashboardPage() {
                                         <h3 className="text-[15px] font-black text-[#0f2b3d]">Today's Schedule</h3>
                                         <p className="text-[10px] font-bold uppercase tracking-widest text-[#8a9baa]">
                                             {feedFilter === 'Appointments'
-                                                ? `${todayAppointments.length} Appts`
+                                                ? `${workspaceQueueAppointments.length} Appts`
                                                 : `${myPatients.length} Patients`} - {todayFormatted}
                                         </p>
                                     </div>
@@ -908,39 +1066,47 @@ export default function WorkspaceDashboardPage() {
                         <div className="flex-1 overflow-y-auto px-4 py-4 no-scrollbar bg-gray-50/20">
                             {feedFilter === 'Appointments' ? (
                                 <section className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                                    <div className="flex items-center gap-2 mb-4">
-                                        <div className="w-1.5 h-6 rounded-full bg-primary" />
-                                        <h4 className="text-[12px] font-black uppercase tracking-[0.25em] text-[#0f2b3d]">Appointments</h4>
-                                    </div>
-                                    
-                                    {(['Doctor', 'Senior Doctor', 'Junior Doctor', 'Senior Consultant'].includes(currentUser?.role || '')) ? (
-                                        todayAppointments.length > 0 ? (
-                                            <div className="grid grid-cols-1 gap-3">
-                                                {todayAppointments.map(appt => (
-                                                    <AppointmentCard key={appt.id} appointment={appt as any} onCall={handleCallPatient} />
+                                    {canViewAppointmentsPanel ? (
+                                        workspaceQueueAppointments.length > 0 ? (
+                                            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 items-start">
+                                                {workspaceQueueAppointments.map((appt, index) => (
+                                                    <QueueWorkflowCard
+                                                        key={appt.id}
+                                                        appointmentId={appt.id}
+                                                        patient={appt.patient}
+                                                        patientId={appt.uhid}
+                                                        visitTag={getAppointmentVisitTag(state.appointments, appt.uhid)}
+                                                        time={appt.time}
+                                                        type={appt.type}
+                                                        status={appt.normalized}
+                                                        waitMins={appt.waitMins}
+                                                        queueIndex={index + 1}
+                                                        onTransition={updateWorkspaceAppointmentStatus}
+                                                        onOpenConsultation={openWorkspacePatientPortfolio}
+                                                        onOpenLastRx={openWorkspaceLastRx}
+                                                        onOpenPatientProfile={openWorkspacePatientProfile}
+                                                        onCallPatient={handleCallPatient}
+                                                    />
                                                 ))}
                                             </div>
                                         ) : (
                                             <div className="p-8 rounded-xl border border-dashed border-slate-200 text-center bg-white/50">
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">No clinical appointments scheduled</p>
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                                    {isAdminWorkspace ? 'No appointments scheduled today' : 'No clinical appointments scheduled'}
+                                                </p>
                                             </div>
                                         )
                                     ) : (
-                                        /* Not Available View for Non-Doctors */
+                                        /* Not Available View for roles outside workspace schedule scope */
                                         <div className="flex flex-col items-center justify-center py-16 text-center animate-in fade-in duration-500">
                                             <span className="material-icons-outlined mb-4 text-[32px] text-primary">calendar_today</span>
                                             <h4 className="text-[16px] font-black text-[#0f2b3d] mb-1">Not Available</h4>
-                                            <p className="text-[12px] font-bold text-[#b4c3d1] max-w-[240px]">Appointments view is only available for Doctors.</p>
+                                            <p className="text-[12px] font-bold text-[#b4c3d1] max-w-[240px]">Appointments view is available only for Doctors, Consultants, Admins, and Super Admins.</p>
                                         </div>
                                     )}
                                 </section>
                             ) : feedFilter === 'My Patients' ? (
                                 <section className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                                    <div className="flex items-center gap-2 mb-4">
-                                        <div className="w-1.5 h-6 rounded-full" style={{ backgroundColor: state.hospitalConfig.primaryColor }} />
-                                        <h4 className="text-[12px] font-black uppercase tracking-[0.25em] text-[#0f2b3d]">Assigned Patients</h4>
-                                    </div>
-                                    
                                     {myPatients.length > 0 ? (
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {myPatients.map(p => (

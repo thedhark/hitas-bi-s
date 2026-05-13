@@ -1,4 +1,12 @@
 import { API_BASE_URL } from '../config/env';
+import type { Appointment, Consultation, Patient } from '../context/dataStore';
+import { broadcastAuthSync } from './authSync';
+
+const NETWORK_ERROR_MESSAGES = new Set([
+    'Failed to fetch',
+    'Load failed',
+    'NetworkError when attempting to fetch resource.'
+]);
 
 function buildHeaders(headers?: HeadersInit) {
     return {
@@ -6,12 +14,42 @@ function buildHeaders(headers?: HeadersInit) {
     };
 }
 
-function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
-    return window.fetch(input, {
-        ...(init || {}),
-        credentials: 'include',
-        headers: buildHeaders(init?.headers)
-    });
+function buildNetworkErrorMessage(target: string) {
+    const normalizedBase = API_BASE_URL || '/api';
+    const normalizedTarget = target.startsWith('http') ? target : `${window.location.origin}${target}`;
+    return `Unable to reach the backend at ${normalizedBase}. Check that the API server is running and that ${normalizedTarget} is reachable.`;
+}
+
+function isFetchNetworkError(error: unknown) {
+    if (!(error instanceof TypeError)) return false;
+    const message = String(error.message || '').trim();
+    return NETWORK_ERROR_MESSAGES.has(message) || /fetch/i.test(message);
+}
+
+async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
+    const target = String(input);
+    let response: Response;
+    try {
+        response = await window.fetch(input, {
+            ...(init || {}),
+            credentials: 'include',
+            headers: buildHeaders(init?.headers)
+        });
+    } catch (error) {
+        if (isFetchNetworkError(error)) {
+            throw new Error(buildNetworkErrorMessage(target));
+        }
+        throw error;
+    }
+    if (
+        response.status === 401 &&
+        !target.includes('/auth/login') &&
+        !target.includes('/bootstrap') &&
+        !target.includes('/auth/me')
+    ) {
+        broadcastAuthSync('expired');
+    }
+    return response;
 }
 
 async function parseJsonSafe(response: Response) {
@@ -62,7 +100,7 @@ export async function logoutFromBackend() {
     }
 }
 
-export async function changeOwnPassword(currentPassword: string, newPassword: string) {
+export async function changeOwnPassword(currentPassword: string | undefined, newPassword: string) {
     const response = await apiFetch(`${API_BASE_URL}/auth/change-password`, {
         method: 'POST',
         headers: buildHeaders({ 'Content-Type': 'application/json' }),
@@ -75,11 +113,45 @@ export async function changeOwnPassword(currentPassword: string, newPassword: st
     return payload.user;
 }
 
-export async function getBootstrapState() {
-    const response = await apiFetch(`${API_BASE_URL}/bootstrap`, {
-        headers: buildHeaders()
+export async function requestPasswordReset(email: string) {
+    const response = await apiFetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ email })
     });
     const payload = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(payload.message || 'Unable to request a password reset email.');
+    }
+    return payload as { message: string };
+}
+
+export async function resetPasswordWithBackend(email: string, otp: string, newPassword: string) {
+    const response = await apiFetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ email, otp, newPassword })
+    });
+    const payload = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(payload.message || 'Unable to reset password.');
+    }
+    return payload as { message: string };
+}
+
+export async function getBootstrapState() {
+    let response: Response;
+    try {
+        response = await apiFetch(`${API_BASE_URL}/bootstrap`, {
+            headers: buildHeaders()
+        });
+    } catch {
+        return { currentUser: null };
+    }
+    const payload = await parseJsonSafe(response);
+    if (response.status === 401 || response.status === 403 || response.status >= 500) {
+        return { currentUser: null };
+    }
     if (!response.ok) {
         throw new Error(payload.message || 'Unable to load workspace state.');
     }
@@ -97,6 +169,7 @@ export interface PlatformTenantPayload {
     logo?: string;
     status?: 'active' | 'suspended' | 'deleted';
     seatLimit?: number;
+    bedLimit?: number;
     modules?: Record<string, boolean>;
     usage?: Record<string, number>;
 }
@@ -173,6 +246,37 @@ export async function getPlatformUsers() {
     return getJson<{ users: Array<Record<string, unknown>> }>('/platform/users', { users: [] });
 }
 
+export async function archivePlatformUsers(users: Array<{ tenantId: string; userId: string }>) {
+    const response = await apiFetch(`${API_BASE_URL}/platform/users/archive`, {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ users })
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to archive platform users.');
+    }
+    return data as { archivedCount: number };
+}
+
+export type PlatformUserBulkAction = 'activate' | 'suspend' | 'delete' | 'make-super-admin';
+
+export async function bulkUpdatePlatformUsers(
+    action: PlatformUserBulkAction,
+    users: Array<{ tenantId: string; userId: string }>
+) {
+    const response = await apiFetch(`${API_BASE_URL}/platform/users/bulk`, {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ action, users })
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to update platform users.');
+    }
+    return data as { updatedCount: number; action: PlatformUserBulkAction };
+}
+
 export async function getBackendPreference<T>(key: string): Promise<T | undefined> {
     const response = await apiFetch(`${API_BASE_URL}/preferences/${encodeURIComponent(key)}`);
     const payload = await parseJsonSafe(response);
@@ -195,8 +299,15 @@ export async function setBackendPreference<T>(key: string, value: T) {
     return payload.value as T;
 }
 
-export async function getNextGeneratedId(kind: 'uhid' | 'lab-order' | 'surgery') {
-    const response = await apiFetch(`${API_BASE_URL}/id-sequences/${encodeURIComponent(kind)}`);
+export async function getNextGeneratedId(
+    kind: 'uhid' | 'lab-order' | 'surgery' | 'staff',
+    options?: { hospitalCode?: string }
+) {
+    const params = new URLSearchParams();
+    if (options?.hospitalCode?.trim()) {
+        params.set('hospitalCode', options.hospitalCode.trim());
+    }
+    const response = await apiFetch(`${API_BASE_URL}/id-sequences/${encodeURIComponent(kind)}${params.size ? `?${params.toString()}` : ''}`);
     const data = await parseJsonSafe(response);
     if (!response.ok) {
         throw new Error(data.message || 'Unable to generate the next id.');
@@ -789,7 +900,11 @@ export async function createConsultation(payload: Record<string, unknown>) {
     if (!response.ok) {
         throw new Error(data.message || 'Unable to save consultation.');
     }
-    return data.consultation;
+    return data as {
+        consultation: Consultation;
+        patient?: Patient;
+        appointment?: Appointment | null;
+    };
 }
 
 export async function createLabOrder(payload: Record<string, unknown>) {
@@ -946,6 +1061,33 @@ export async function createInvoice(payload: Record<string, unknown>) {
     return data.invoice;
 }
 
+export async function updateInvoice(invoiceId: string, payload: Record<string, unknown>) {
+    const response = await apiFetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to update invoice.');
+    }
+    return data.invoice;
+}
+
+export async function deleteInvoice(invoiceId: string) {
+    const response = await apiFetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceId)}`, {
+        method: 'DELETE'
+    });
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.message || 'Unable to delete invoice.');
+    }
+    return {
+        invoice: data.invoice,
+        reopenedChargeIds: Array.isArray(data.reopenedChargeIds) ? data.reopenedChargeIds as string[] : []
+    };
+}
+
 export async function settleUnbilledCharges(ids: string[]) {
     const response = await apiFetch(`${API_BASE_URL}/unbilled-charges/settle`, {
         method: 'POST',
@@ -985,7 +1127,7 @@ export async function getDashboardAnalytics() {
             labPending: number;
             pharmacyAlerts: number;
             revenueToday: number;
-            pendingBillsTotal: number;
+            unbilledChargesTotal: number;
             activeDepartments: number;
             appointmentsTotal: number;
             surgeriesTotal: number;

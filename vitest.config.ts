@@ -5,9 +5,10 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'backend/**/*.test.ts'],
     exclude: ['tests/**', 'node_modules/**', 'dist/**'],
     environment: 'jsdom',
+    environmentMatchGlobs: [['backend/**/*.test.ts', 'node']],
     globals: true,
     setupFiles: './vitest.setup.ts',
     css: true,

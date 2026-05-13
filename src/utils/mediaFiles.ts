@@ -11,6 +11,9 @@ export const bytesToSizeLabel = (bytes: number) => {
     return `${rounded} ${units[unitIndex]}`;
 };
 
+export const MAX_LOGO_UPLOAD_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_LOGO_UPLOAD_SIZE_LABEL = bytesToSizeLabel(MAX_LOGO_UPLOAD_SIZE_BYTES);
+
 export const readFileAsDataUrl = (file: File) =>
     new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -18,4 +21,3 @@ export const readFileAsDataUrl = (file: File) =>
         reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
         reader.readAsDataURL(file);
     });
-

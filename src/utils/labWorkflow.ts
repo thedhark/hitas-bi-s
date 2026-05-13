@@ -21,7 +21,14 @@ export const isLabOrderQueueItem = (order?: Partial<LabOrder> | null) => {
 export const isLabOrderTodayItem = (order?: Partial<LabOrder> | null) => {
     if (!order || isLabOrderPublished(order)) return false;
     const status = getLabOrderStatus(order);
-    return isLabOrderAccepted(order) || status === 'sample-collected' || status === 'processing' || status === 'completed';
+    if (isLabOrderAccepted(order) || status === 'sample-collected' || status === 'processing' || status === 'completed') {
+        return true;
+    }
+    if (status !== 'ordered') return false;
+    const orderDate = String(order.date || '').trim();
+    if (!orderDate) return false;
+    const today = new Date().toISOString().slice(0, 10);
+    return orderDate === today;
 };
 
 export const isLabOrderHistoryItem = (order?: Partial<LabOrder> | null) => isLabOrderPublished(order);
@@ -43,7 +50,7 @@ export const isLabOrderBeingProcessed = (order?: Partial<LabOrder> | null) => {
 
 export const getLabOrderLifecycleLabel = (order?: Partial<LabOrder> | null) => {
     if (isLabOrderHistoryItem(order)) return 'Published Result';
-    if (isLabOrderQueueItem(order)) return 'Lab Queue';
+    if (isLabOrderQueueItem(order)) return 'Scheduled Tests';
     if (isLabOrderTodayItem(order)) return "Today's Tests";
     return 'Pending';
 };

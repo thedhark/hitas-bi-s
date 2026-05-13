@@ -1,0 +1,88 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 2878 >>
+stream
+BT /F2 18 Tf 1 0 0 1 42.00 799.89 Tm (aa) Tj ET
+BT /F2 9 Tf 1 0 0 1 42.00 782.89 Tm (Code YY) Tj ET
+BT /F1 8 Tf 1 0 0 1 42.00 770.89 Tm (Address not configured) Tj ET
+BT /F1 8 Tf 1 0 0 1 42.00 759.89 Tm (1234567890) Tj ET
+BT /F2 17 Tf 1 0 0 1 455.00 799.89 Tm (INVOICE) Tj ET
+BT /F2 10 Tf 1 0 0 1 425.00 777.89 Tm (INV00001) Tj ET
+BT /F1 9 Tf 1 0 0 1 425.00 761.89 Tm (Date: 2026-05-10) Tj ET
+BT /F2 9 Tf 1 0 0 1 425.00 746.89 Tm (Status: settled) Tj ET
+1.1 w 42.00 713.89 m 553.28 713.89 l S
+BT /F2 11 Tf 1 0 0 1 42.00 705.89 Tm (PATIENT AND PAYMENT) Tj ET
+0.8 w 42.00 697.89 m 553.28 697.89 l S
+BT /F2 7 Tf 1 0 0 1 42.00 679.89 Tm (PATIENT) Tj ET
+BT /F1 9 Tf 1 0 0 1 42.00 679.89 Tm (Unknown Patient) Tj ET
+BT /F2 7 Tf 1 0 0 1 220.00 679.89 Tm (UHID) Tj ET
+BT /F1 9 Tf 1 0 0 1 220.00 679.89 Tm (WALK-IN) Tj ET
+BT /F2 7 Tf 1 0 0 1 335.00 679.89 Tm (PAYMENT MODE) Tj ET
+BT /F1 9 Tf 1 0 0 1 335.00 679.89 Tm (Cash) Tj ET
+BT /F2 7 Tf 1 0 0 1 455.00 679.89 Tm (AUTHORIZED BY) Tj ET
+BT /F1 9 Tf 1 0 0 1 455.00 679.89 Tm (sri) Tj ET
+BT /F2 11 Tf 1 0 0 1 42.00 633.89 Tm (LINE ITEMS) Tj ET
+0.8 w 42.00 625.89 m 553.28 625.89 l S
+BT /F2 8 Tf 1 0 0 1 42.00 607.89 Tm (#) Tj ET
+BT /F2 8 Tf 1 0 0 1 68.00 607.89 Tm (Description) Tj ET
+BT /F2 8 Tf 1 0 0 1 270.00 607.89 Tm (HSN/SAC) Tj ET
+BT /F2 8 Tf 1 0 0 1 334.00 607.89 Tm (GST) Tj ET
+BT /F2 8 Tf 1 0 0 1 386.00 607.89 Tm (Qty) Tj ET
+BT /F2 8 Tf 1 0 0 1 432.00 607.89 Tm (Rate) Tj ET
+BT /F2 8 Tf 1 0 0 1 496.00 607.89 Tm (Amount) Tj ET
+0.6 w 42.00 602.89 m 553.28 602.89 l S
+BT /F1 8 Tf 1 0 0 1 42.00 588.89 Tm (1) Tj ET
+BT /F1 8 Tf 1 0 0 1 68.00 588.89 Tm (Emergency Consultation [Consultation]) Tj ET
+BT /F1 8 Tf 1 0 0 1 270.00 588.89 Tm (-) Tj ET
+BT /F1 8 Tf 1 0 0 1 334.00 588.89 Tm (-) Tj ET
+BT /F1 8 Tf 1 0 0 1 386.00 588.89 Tm (3) Tj ET
+BT /F1 8 Tf 1 0 0 1 432.00 588.89 Tm (Rs 1,000.00) Tj ET
+BT /F2 8 Tf 1 0 0 1 496.00 588.89 Tm (Rs 3,000.00) Tj ET
+0.3 w 42.00 570.89 m 553.28 570.89 l S
+BT /F2 11 Tf 1 0 0 1 42.00 558.89 Tm (AMOUNT SUMMARY) Tj ET
+0.8 w 42.00 550.89 m 553.28 550.89 l S
+BT /F1 9 Tf 1 0 0 1 330.00 532.89 Tm (Gross Amount) Tj ET
+BT /F2 9 Tf 1 0 0 1 470.00 532.89 Tm (Rs 3,000.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 330.00 516.89 Tm (Discount) Tj ET
+BT /F2 9 Tf 1 0 0 1 470.00 516.89 Tm (Rs 0.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 330.00 500.89 Tm (CGST) Tj ET
+BT /F2 9 Tf 1 0 0 1 470.00 500.89 Tm (Rs 0.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 330.00 484.89 Tm (SGST) Tj ET
+BT /F2 9 Tf 1 0 0 1 470.00 484.89 Tm (Rs 0.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 330.00 468.89 Tm (Tax) Tj ET
+BT /F2 9 Tf 1 0 0 1 470.00 468.89 Tm (Rs 0.00) Tj ET
+BT /F2 11 Tf 1 0 0 1 330.00 452.89 Tm (Net Payable) Tj ET
+BT /F2 12 Tf 1 0 0 1 470.00 452.89 Tm (Rs 3,000.00) Tj ET
+BT /F1 8 Tf 1 0 0 1 42.00 420.89 Tm (This is a computer-generated invoice and does not require a physical signature.) Tj ET
+BT /F2 8 Tf 1 0 0 1 42.00 409.89 Tm (Thank you for choosing aa.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000260 00000 n 
+0000003190 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3332
+%%EOF

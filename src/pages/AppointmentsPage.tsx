@@ -8,13 +8,13 @@ import { FormField, FormInput, FormSelect, FormTextarea, FormSection, FormRow, F
 import { useToast } from '../components/ui/Toast';
 import { usePermissions } from '../context/permissions';
 import QueueWorkflowCard from '../components/appointments/QueueWorkflowCard';
-import OpenSourceBannerVisual from '../components/common/OpenSourceBannerVisual';
 import { normalizeAppointmentStatus } from '../utils/appointmentStatus';
-import { canTransitionAppointmentStatus, getQueuePriority, isQueueEligibleStatus } from '../utils/appointmentWorkflow';
-import { getPatientWorkspacePath, type PatientWorkspaceTab } from '../utils/appointments';
+import { canTransitionAppointmentStatus } from '../utils/appointmentWorkflow';
+import { appointmentMatchesDoctorRecord, buildLiveQueueAppointments, doctorRecordMatchesUser, getAppointmentPatientUhid, getAppointmentQueueMetrics, getAppointmentVisitTag, getPatientWorkspacePath, type PatientWorkspaceTab } from '../utils/appointments';
 import DashboardPageWrapper from '../components/layout/DashboardPageWrapper';
-import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
 import { createAppointment, createPatient, getAppointmentsAnalytics, getNextGeneratedId, updateAppointment as updateAppointmentRequest, updatePatient as updatePatientRequest } from '../utils/api';
+import { toLocalIsoDate } from '../utils/dates';
+import { DOCTOR_SCOPED_ROLES, isDoctorRosterMember, isDoctorScopedRole } from '../utils/roles';
 
 interface TimeSlot {
     id?: string;
@@ -144,6 +144,11 @@ const slotStyle: Record<string, { bg: string; border: string; text: string; labe
 };
 
 const appointmentTypes = ['Prenatal Checkup', 'Post-natal Checkup', 'Consultation', 'Follow-up', 'Vaccination', 'Immunization', 'Ultrasound Review', 'Routine Checkup', 'Emergency'];
+const patientSexOptions = [
+    { value: 'F', label: 'Female' },
+    { value: 'M', label: 'Male' },
+    { value: 'O', label: 'Other' },
+];
 
 // Removed legacy static past-appointments list
 
@@ -152,35 +157,50 @@ type ApptTab = 'dashboard' | 'today' | 'past' | 'live-queue';
 export default function AppointmentsPage() {
     const { state, dispatch } = useDataStore();
     const navigate = useNavigate();
+    const gradientsDisabled = state.hospitalConfig?.disableGradients ?? false;
     const { create: canCreate } = usePermissions('appointments');
     const [appointmentsAnalytics, setAppointmentsAnalytics] = useState<null | { generatedAt: string; totals: Record<string, number>; }>(null);
     const appointmentsPanelHeight = '826px';
-    const doctorScopedRoles = ['Doctor', 'Senior Doctor', 'Junior Doctor', 'Senior Consultant', 'Chief Medical Officer'];
-    const isDoctor = doctorScopedRoles.includes(state.currentUser?.role || '');
-    const toIsoDate = (date: Date) => date.toISOString().split('T')[0];
-    const [scheduleDate, setScheduleDate] = useState(toIsoDate(new Date()));
+    const isDoctor = DOCTOR_SCOPED_ROLES.includes(state.currentUser?.role || 'Doctor');
+    const toIsoDate = (date: Date) => toLocalIsoDate(date);
+    const [scheduleDate] = useState(toIsoDate(new Date()));
+    const [queueNow, setQueueNow] = useState(() => new Date());
     const [slotConfigs, setSlotConfigs] = useState<Record<string, DoctorSlotConfig>>({});
 
-    const isClinicalDoctorRole = (roleRaw: string) => {
-        const role = String(roleRaw || '').toLowerCase();
-        return (
-            role.includes('doctor') ||
-            role.includes('surgeon') ||
-            role.includes('consultant') ||
-            role.includes('physician') ||
-            role.includes('medical officer')
-        );
-    };
+    useEffect(() => {
+        const intervalId = window.setInterval(() => setQueueNow(new Date()), 60000);
+        return () => window.clearInterval(intervalId);
+    }, []);
 
     const baseDoctorRoster = useMemo(() => {
-        const dynamicSchedules: DoctorSchedule[] = state.staff
-            .filter((s: any) => isClinicalDoctorRole(s.role))
-            .map((d: any) => ({
-                id: d.id,
-                name: d.name,
-                specialization: d.department || 'General',
-                slots: [],
-            }));
+        const rosterMap = new Map<string, DoctorSchedule>();
+        state.staff
+            .filter((s: any) => isDoctorRosterMember(s))
+            .forEach((d: any) => {
+                const key = String(d.id || d.name || '').trim().toLowerCase();
+                if (!key) return;
+                rosterMap.set(key, {
+                    id: d.id,
+                    name: d.name,
+                    specialization: d.department || d.designation || 'General',
+                    slots: [],
+                });
+            });
+        state.admins
+            .filter((a: any) => isDoctorScopedRole(a.role))
+            .forEach((a: any) => {
+                const preferredKey = String(a.staffId || a.id || '').trim().toLowerCase();
+                const fallbackKey = String(a.name || '').trim().toLowerCase();
+                const rosterKey = preferredKey || fallbackKey;
+                if (!rosterKey || rosterMap.has(rosterKey)) return;
+                rosterMap.set(rosterKey, {
+                    id: a.staffId || a.id,
+                    name: a.name,
+                    specialization: a.department || a.designation || 'General',
+                    slots: [],
+                });
+            });
+        const dynamicSchedules = Array.from(rosterMap.values());
 
         if (dynamicSchedules.length === 0) {
             return [{
@@ -192,7 +212,7 @@ export default function AppointmentsPage() {
         }
 
         return dynamicSchedules;
-    }, [state.staff]);
+    }, [state.staff, state.admins]);
 
     useEffect(() => {
         setSlotConfigs((prev) => {
@@ -231,15 +251,24 @@ export default function AppointmentsPage() {
         return () => {
             cancelled = true;
         };
-    }, [state.appointments.length, state.staff.length]);
+    }, [state.appointments.length, state.staff.length, state.admins.length]);
 
-    // If Doctor, find their schedule by matching name; otherwise show all
+    // If Doctor, find their schedule by staff id first, then by normalized name.
     const visibleSchedules = useMemo(() => {
         let baseSchedules = baseDoctorRoster;
 
         if (isDoctor && state.currentUser) {
-            const mySchedule = baseSchedules.find(d => d.name.toLowerCase().includes(state.currentUser!.name.split(' ').slice(-1)[0].toLowerCase()));
-            baseSchedules = mySchedule ? [mySchedule] : baseSchedules.slice(0, 1); // fallback to first if no match
+            const mySchedule = baseSchedules.find((doctorRecord) => doctorRecordMatchesUser(doctorRecord, state.currentUser));
+            if (mySchedule) {
+                baseSchedules = [mySchedule];
+            } else {
+                baseSchedules = [{
+                    id: state.currentUser.staffId || state.currentUser.id || 'current-doctor',
+                    name: state.currentUser.name || 'Current Doctor',
+                    specialization: state.currentUser.department || 'General',
+                    slots: [],
+                }];
+            }
         }
 
         // Sync slots with state.appointments for real-time updates
@@ -249,7 +278,7 @@ export default function AppointmentsPage() {
             slots: (() => {
                 const config = slotConfigs[doctor.id] || { doctorId: doctor.id, ...DEFAULT_SLOT_CONFIG };
                 const generatedTimes = generateSlotsForDate(config, scheduleDate);
-                const appointmentsForDay = state.appointments.filter((a) => a.doctor === doctor.name && a.date === scheduleDate && a.status !== 'completed');
+                const appointmentsForDay = state.appointments.filter((a) => appointmentMatchesDoctorRecord(a, doctor) && a.date === scheduleDate && a.status !== 'completed');
                 const timeline = Array.from(new Set([...generatedTimes, ...appointmentsForDay.map((a) => a.time)])).sort((a, b) => toSortableMinutes(a) - toSortableMinutes(b));
                 return timeline.map((timeLabel) => {
                     const slot: TimeSlot = { date: scheduleDate, time: timeLabel, patient: null, type: '', status: 'available' };
@@ -268,7 +297,7 @@ export default function AppointmentsPage() {
             })().map(slot => {
                 const match = state.appointments.find(a =>
                     (slot.id && a.id === slot.id) ||
-                    (a.doctor === doctor.name && a.time === slot.time && a.date === scheduleDate)
+                    (appointmentMatchesDoctorRecord(a, doctor) && a.time === slot.time && a.date === scheduleDate)
                 );
                 if (match) {
                     const uiStatus: TimeSlot['status'] = match.status as TimeSlot['status'];
@@ -297,9 +326,7 @@ export default function AppointmentsPage() {
     }, [state.appointments]);
 
     const [activeTab, setActiveTab] = useState<ApptTab>('today');
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => toIsoDate(new Date()));
-    const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+    const viewMode: 'list' | 'calendar' = 'list';
     
     const [doctorSearch, setDoctorSearch] = useState('');
     const [doctorPage, setDoctorPage] = useState(1);
@@ -341,10 +368,12 @@ export default function AppointmentsPage() {
     const [showBooking, setShowBooking] = useState(false);
     const [showSlotManager, setShowSlotManager] = useState(false);
     const [bookingSlot, setBookingSlot] = useState<TimeSlot | null>(null);
-    const [bookingDate, setBookingDate] = useState(new Date().toISOString().split('T')[0]);
+    const [bookingDate, setBookingDate] = useState(toLocalIsoDate());
     const [bookingTime, setBookingTime] = useState('09:00 AM');
     const [bookingUHID, setBookingUHID] = useState('');
     const [bookingPatientName, setBookingPatientName] = useState('');
+    const [bookingAge, setBookingAge] = useState('');
+    const [bookingSex, setBookingSex] = useState('F');
     const [bookingAppointmentType, setBookingAppointmentType] = useState('Consultation');
     const [bookingPhone, setBookingPhone] = useState('');
     const [bookingEmail, setBookingEmail] = useState('');
@@ -360,46 +389,14 @@ export default function AppointmentsPage() {
     const [slotWeeklyOffDays, setSlotWeeklyOffDays] = useState<number[]>(DEFAULT_SLOT_CONFIG.weeklyOffDays);
     const [slotHolidayInput, setSlotHolidayInput] = useState(scheduleDate);
     const [slotBlockedTimes, setSlotBlockedTimes] = useState<string[]>([]);
-    const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     const [callingId, setCallingId] = useState<string | null>(null);
     const [historyPage, setHistoryPage] = useState(1);
     const PAST_PER_PAGE = 10;
-
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setCurrentTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-        }, 30000);
-        return () => clearInterval(timer);
-    }, []);
 
     const scheduleDateObj = useMemo(() => {
         const base = new Date(`${scheduleDate}T00:00:00`);
         return Number.isNaN(base.getTime()) ? new Date() : base;
     }, [scheduleDate]);
-
-    const scheduleHeaderLabel = useMemo(() => {
-        const isToday = toIsoDate(new Date()) === scheduleDate;
-        const dayLabel = scheduleDateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', weekday: 'long' });
-        return isToday ? `Today — ${dayLabel}` : dayLabel;
-    }, [scheduleDate, scheduleDateObj]);
-
-    const weekLabel = useMemo(() => {
-        const day = scheduleDateObj.getDay();
-        const diffToMonday = day === 0 ? -6 : 1 - day;
-        const weekStart = new Date(scheduleDateObj);
-        weekStart.setDate(scheduleDateObj.getDate() + diffToMonday);
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekStart.getDate() + 6);
-        const left = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        const right = weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        return `Week of ${left} – ${right}`;
-    }, [scheduleDateObj]);
-
-    const shiftScheduleDate = (days: number) => {
-        const next = new Date(scheduleDateObj);
-        next.setDate(next.getDate() + days);
-        setScheduleDate(toIsoDate(next));
-    };
 
     const { addToast } = useToast();
     const workflowRules = state.hospitalConfig.workflowRules || {
@@ -414,7 +411,7 @@ export default function AppointmentsPage() {
     const allSlots = visibleSchedules.flatMap(d => d.slots);
     const getAppointmentCountForDoctor = (doctorName: string, date: string) =>
         state.appointments.filter((a: any) =>
-            a.doctor === doctorName &&
+            appointmentMatchesDoctorRecord(a, { name: doctorName }) &&
             a.date === date &&
             !['cancelled', 'completed', 'no-show'].includes(a.status)
         ).length;
@@ -429,20 +426,6 @@ export default function AppointmentsPage() {
             .slice()
             .sort((a, b) => getAppointmentCountForDoctor(a.name, date) - getAppointmentCountForDoctor(b.name, date))[0]?.id || '';
     };
-    const resolveAutoNurseId = (date: string) => {
-        const nurses = state.staff.filter((s: any) =>
-            String(s.role || '').toLowerCase().includes('nurse') &&
-            s.status !== 'off-duty'
-        );
-        if (nurses.length === 0) return '';
-        const ranked = nurses.slice().sort((a: any, b: any) => {
-            const aCount = state.appointments.filter((appt: any) => appt.date === date && appt.assignedNurseId === a.id && !['cancelled', 'completed', 'no-show'].includes(appt.status)).length;
-            const bCount = state.appointments.filter((appt: any) => appt.date === date && appt.assignedNurseId === b.id && !['cancelled', 'completed', 'no-show'].includes(appt.status)).length;
-            return aCount - bCount;
-        });
-        return ranked[0]?.id || '';
-    };
-
     const normalizeUHIDLookup = (value: string) => value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
     const resolvePatientByUHIDInput = (value: string) => {
@@ -463,6 +446,8 @@ export default function AppointmentsPage() {
             })[0];
         setBookingUHID(patient.uhid);
         setBookingPatientName(patient.name);
+        setBookingAge(patient.age ? String(patient.age) : '');
+        setBookingSex(patient.gender || 'F');
         setBookingPhone(patient.phone || latestAppointment?.patientPhone || '');
         setBookingEmail(patient.email || latestAppointment?.patientEmail || '');
         if (latestAppointment?.type) setBookingAppointmentType(latestAppointment.type);
@@ -491,28 +476,85 @@ export default function AppointmentsPage() {
         }
     };
 
-    useEffect(() => {
-        let active = true;
-        (async () => {
-            try {
-                const nextUhid = await getNextGeneratedId('uhid');
-                if (!active) return;
-                setBookingUHID((current) => current || nextUhid);
-                setFastLaneUHID((current) => current || nextUhid);
-            } catch {
-                // Keep manual entry available even if preview generation is unavailable.
+    const ensurePatientRecordForAppointment = async ({
+        existingPatient,
+        uhid,
+        patientName,
+        phone,
+        email,
+        age,
+        sex,
+        doctorId,
+        doctorName,
+    }: {
+        existingPatient: typeof state.patients[number] | null;
+        uhid: string;
+        patientName: string;
+        phone: string;
+        email?: string;
+        age?: number;
+        sex?: string;
+        doctorId?: string;
+        doctorName?: string;
+    }) => {
+        if (existingPatient) {
+            const needsSync =
+                (email && email !== existingPatient.email)
+                || (phone && phone !== existingPatient.phone)
+                || (age !== undefined && age !== existingPatient.age)
+                || (sex && sex !== existingPatient.gender)
+                || (doctorName && doctorName !== existingPatient.doctor)
+                || (doctorId && doctorId !== existingPatient.doctorStaffId);
+            if (!needsSync) {
+                return existingPatient;
             }
-        })();
-        return () => {
-            active = false;
-        };
-    }, []);
+            const savedPatient = await updatePatientRequest(existingPatient.id, {
+                ...existingPatient,
+                age: age ?? existingPatient.age,
+                gender: sex || existingPatient.gender,
+                phone: phone || existingPatient.phone,
+                email: email || existingPatient.email || '',
+                doctor: doctorName || existingPatient.doctor || '',
+                doctorStaffId: doctorId || existingPatient.doctorStaffId,
+                doctorStaffIds: doctorId
+                    ? [...new Set([...(existingPatient.doctorStaffIds || []), doctorId].filter(Boolean))]
+                    : (existingPatient.doctorStaffIds || [])
+            });
+            skipNextBackendStateSync();
+            dispatch({
+                type: 'UPDATE_PATIENT',
+                payload: savedPatient
+            });
+            return savedPatient;
+        }
+        const savedPatient = await createPatient({
+            journeyId: genJourneyId(uhid, state.hospitalConfig?.hospitalCode || 'SR'),
+            uhid,
+            name: patientName,
+            age: age ?? 0,
+            gender: sex || 'F',
+            phone,
+            email: email || '',
+            doctorStaffId: doctorId || undefined,
+            doctorStaffIds: doctorId ? [doctorId] : [],
+            doctor: doctorName || '',
+            status: 'outpatient',
+        });
+        skipNextBackendStateSync();
+        dispatch({
+            type: 'ADD_PATIENT',
+            payload: savedPatient
+        });
+        return savedPatient;
+    };
 
     const resetBookingForm = () => {
         setShowBooking(false);
         setBookingSlot(null);
-        void refreshGeneratedUhid('booking');
+        setBookingUHID('');
         setBookingPatientName('');
+        setBookingAge('');
+        setBookingSex('F');
         setBookingTime('');
         setBookingAppointmentType('Consultation');
         setBookingPhone('');
@@ -526,12 +568,16 @@ export default function AppointmentsPage() {
         const fallbackDoctorId = workflowRules.autoAssignDoctor ? resolveAutoDoctorId(bookingDate, bookingSlot?.time || bookingTime) : '';
         const effectiveDoctorId = selectedDoctor || fallbackDoctorId;
         const selectedDoctorRecord = visibleSchedules.find((d) => d.id === effectiveDoctorId);
-        const targetDoctorName = selectedDoctorRecord?.name || doctor?.name;
+        const targetDoctorName = String(selectedDoctorRecord?.name || doctor?.name || '').trim();
         const targetTime = bookingSlot?.time || bookingTime;
         const normalizedPhone = bookingPhone.trim();
         const normalizedEmail = bookingEmail.trim();
+        const normalizedAge = bookingAge.trim() ? Number(bookingAge.trim()) : undefined;
+        const normalizedSex = bookingSex.trim() || 'F';
+        const normalizedAppointmentType = bookingAppointmentType.trim() || 'Consultation';
         const isPhoneValid = !normalizedPhone || /^[\d\s+\-()]{7,15}$/.test(normalizedPhone);
         const isEmailValid = !normalizedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+        const isAgeValid = normalizedAge === undefined || (Number.isFinite(normalizedAge) && normalizedAge >= 0 && normalizedAge <= 120);
 
         if (!bookingDate || !targetTime) {
             addToast('Appointment date and time are required.', 'error');
@@ -557,6 +603,10 @@ export default function AppointmentsPage() {
             addToast('Enter a valid email address.', 'error');
             return;
         }
+        if (!isAgeValid) {
+            addToast('Enter a valid age between 0 and 120.', 'error');
+            return;
+        }
 
         const hasConflict = state.appointments.some((appt: any) =>
             appt.doctor === targetDoctorName &&
@@ -571,69 +621,39 @@ export default function AppointmentsPage() {
 
         const existingPatient = resolvePatientByUHIDInput(normalizedUHID);
         const effectiveUHID = existingPatient?.uhid || normalizedUHID;
-        let patientId = existingPatient?.id;
-        let journeyId = existingPatient?.journeyId;
-        try {
-        if (!existingPatient) {
-            const newPatientId = `P-${Date.now()}`;
-            const newJourneyId = genJourneyId(effectiveUHID, state.hospitalConfig?.hospitalCode || 'SR');
-            patientId = newPatientId;
-            journeyId = newJourneyId;
-            const savedPatient = await createPatient({
-                id: newPatientId,
-                uhid: effectiveUHID,
-                journeyId: newJourneyId,
-                name: normalizedPatientName,
-                age: 0,
-                gender: 'F',
-                phone: normalizedPhone,
-                email: normalizedEmail || undefined,
-                bloodGroup: 'O+',
-                ward: '',
-                bed: '',
-                admitDate: '',
-                doctor: targetDoctorName,
-                diagnosis: 'New Consultation',
-                status: 'outpatient',
-                vitals: { bp: '120/80', pulse: '78', temp: '98.4', spo2: '98%' }
-            });
-            skipNextBackendStateSync();
-            dispatch({
-                type: 'ADD_PATIENT',
-                payload: savedPatient
-            });
-        } else {
-            const migratedJourneyId = journeyId || genJourneyId(effectiveUHID, state.hospitalConfig?.hospitalCode || 'SR');
-            journeyId = migratedJourneyId;
-            const savedPatient = await updatePatientRequest(existingPatient.id, {
-                ...existingPatient,
-                journeyId: migratedJourneyId,
-                phone: normalizedPhone || existingPatient.phone,
-                email: normalizedEmail || existingPatient.email,
-            });
-            skipNextBackendStateSync();
-            dispatch({
-                type: 'UPDATE_PATIENT',
-                payload: savedPatient
-            });
+        if (!existingPatient && !normalizedPhone) {
+            addToast('Phone number is required to auto-register a new patient from appointments.', 'error');
+            return;
         }
-
+        try {
+        const patientRecord = await ensurePatientRecordForAppointment({
+            existingPatient,
+            uhid: effectiveUHID,
+            patientName: normalizedPatientName,
+            phone: normalizedPhone,
+            email: normalizedEmail,
+            age: normalizedAge,
+            sex: normalizedSex,
+            doctorId: effectiveDoctorId || undefined,
+            doctorName: targetDoctorName,
+        });
         const newAppt = {
             id: `APT-${Date.now()}`,
-            patientId,
-            journeyId,
+            patientId: patientRecord.id,
+            journeyId: patientRecord.journeyId || genJourneyId(effectiveUHID, state.hospitalConfig?.hospitalCode || 'SR'),
             uhid: effectiveUHID,
             date: bookingDate,
             time: targetTime,
             patient: normalizedPatientName,
             doctorStaffId: effectiveDoctorId || undefined,
             doctor: targetDoctorName,
-            type: bookingAppointmentType,
+            type: normalizedAppointmentType,
             patientPhone: normalizedPhone || undefined,
             patientEmail: normalizedEmail || undefined,
+            patientAge: normalizedAge,
+            patientGender: normalizedSex,
             notes: bookingNotes.trim() || undefined,
             status: 'scheduled' as const,
-            assignedNurseId: workflowRules.autoAssignNurse ? resolveAutoNurseId(bookingDate) || undefined : undefined
         };
 
         const savedAppointment = await createAppointment(newAppt);
@@ -745,10 +765,13 @@ export default function AppointmentsPage() {
         setBookingSlot(slot);
         setBookingTime(preferredTime);
         setBookingAppointmentType('Consultation');
+        setBookingAge('');
+        setBookingSex('F');
         setBookingPhone('');
         setBookingEmail('');
         setBookingNotes('');
         setShowBooking(true);
+        void refreshGeneratedUhid('booking');
     };
 
     const openSlotManager = () => {
@@ -856,19 +879,21 @@ export default function AppointmentsPage() {
         () => visibleSchedules.map((d) => ({ id: d.id, name: d.name })).filter((d) => d.name && d.name !== 'No Doctors Found'),
         [visibleSchedules]
     );
-    const nurseOptions = useMemo(
-        () => state.staff.filter((s: any) => s.role?.toLowerCase().includes('nurse')).map((n: any) => ({ id: n.id, name: n.name })),
-        [state.staff]
-    );
     const [fastLaneUHID, setFastLaneUHID] = useState('');
     const [fastLanePatient, setFastLanePatient] = useState('');
+    const [fastLaneAge, setFastLaneAge] = useState('');
+    const [fastLaneSex, setFastLaneSex] = useState('F');
     const [fastLanePhone, setFastLanePhone] = useState('');
     const [fastLaneEmail, setFastLaneEmail] = useState('');
     const [fastLaneDoctorId, setFastLaneDoctorId] = useState('');
     const [fastLaneTime, setFastLaneTime] = useState('09:00 AM');
     const [fastLaneDate, setFastLaneDate] = useState(scheduleDate);
     const [fastLaneVisitType, setFastLaneVisitType] = useState('Consultation');
-    const [fastLaneNurseId, setFastLaneNurseId] = useState('');
+
+    useEffect(() => {
+        setBookingUHID('');
+        setFastLaneUHID('');
+    }, []);
 
     useEffect(() => {
         setFastLaneDate(scheduleDate);
@@ -879,12 +904,6 @@ export default function AppointmentsPage() {
             setFastLaneDoctorId(doctorOptions[0].id);
         }
     }, [doctorOptions, fastLaneDoctorId]);
-
-    useEffect(() => {
-        if (!fastLaneNurseId && nurseOptions.length > 0) {
-            setFastLaneNurseId(nurseOptions[0].id);
-        }
-    }, [nurseOptions, fastLaneNurseId]);
 
     const bookingTimeOptions = useMemo(() => {
         const targetDoctorId = selectedDoctor || doctorOptions[0]?.id || '';
@@ -919,21 +938,54 @@ export default function AppointmentsPage() {
     }, [fastLaneTime, fastLaneTimeOptions]);
 
     const resetFastLane = () => {
-        void refreshGeneratedUhid('fast-lane');
+        setFastLaneUHID('');
         setFastLanePatient('');
+        setFastLaneAge('');
+        setFastLaneSex('F');
         setFastLanePhone('');
         setFastLaneEmail('');
         setFastLaneDoctorId(doctorOptions[0]?.id || '');
         setFastLaneTime('');
         setFastLaneDate(scheduleDate);
         setFastLaneVisitType('Consultation');
-        setFastLaneNurseId(nurseOptions[0]?.id || '');
+    };
+
+    const fillFastLaneFromPatient = (patient: typeof state.patients[number]) => {
+        const latestAppointment = state.appointments
+            .filter((appointment: any) => appointment.uhid === patient.uhid || appointment.patientId === patient.id)
+            .sort((a: any, b: any) => {
+                const aTime = new Date(`${a.date || ''} ${a.time || ''}`).getTime();
+                const bTime = new Date(`${b.date || ''} ${b.time || ''}`).getTime();
+                return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+            })[0];
+        setFastLaneUHID(patient.uhid);
+        setFastLanePatient(patient.name);
+        setFastLaneAge(patient.age ? String(patient.age) : '');
+        setFastLaneSex(patient.gender || 'F');
+        setFastLanePhone(patient.phone || latestAppointment?.patientPhone || '');
+        setFastLaneEmail(patient.email || latestAppointment?.patientEmail || '');
+        if (latestAppointment?.type) setFastLaneVisitType(latestAppointment.type);
+    };
+
+    const handleFastLaneUHIDInput = (value: string) => {
+        const upperVal = value.toUpperCase();
+        const patient = resolvePatientByUHIDInput(upperVal);
+        if (patient) {
+            fillFastLaneFromPatient(patient);
+            return;
+        }
+        setFastLaneUHID(upperVal);
     };
 
     const handleFastLaneBook = async () => {
         const fallbackDoctorId = workflowRules.autoAssignDoctor ? resolveAutoDoctorId(fastLaneDate, fastLaneTime) : '';
         const effectiveDoctorId = fastLaneDoctorId || fallbackDoctorId;
-        if (!fastLaneUHID || !fastLanePatient || !effectiveDoctorId || !fastLaneDate || !fastLaneTime) {
+        const normalizedFastLaneUHID = fastLaneUHID.trim().toUpperCase();
+        const normalizedFastLanePatient = fastLanePatient.trim();
+        const normalizedFastLaneVisitType = fastLaneVisitType.trim() || 'Consultation';
+        const normalizedFastLaneAge = fastLaneAge.trim() ? Number(fastLaneAge.trim()) : undefined;
+        const normalizedFastLaneSex = fastLaneSex.trim() || 'F';
+        if (!normalizedFastLaneUHID || !normalizedFastLanePatient || !effectiveDoctorId || !fastLaneDate || !fastLaneTime) {
             addToast(workflowRules.autoAssignDoctor ? 'UHID, patient, date and time are required. Doctor will auto-assign when available.' : 'UHID, patient, doctor, and date are required for quick booking.', 'error');
             return;
         }
@@ -949,63 +1001,46 @@ export default function AppointmentsPage() {
             return;
         }
 
-        const existingPatient = state.patients.find((p) => p.uhid === fastLaneUHID);
-        let patientId = existingPatient?.id;
-        let journeyId = existingPatient?.journeyId;
-        try {
-        if (!existingPatient) {
-            const newPatientId = `P-${Date.now()}`;
-            const newJourneyId = genJourneyId(fastLaneUHID, state.hospitalConfig?.hospitalCode || 'SR');
-            patientId = newPatientId;
-            journeyId = newJourneyId;
-            const savedPatient = await createPatient({
-                id: newPatientId,
-                uhid: fastLaneUHID,
-                journeyId: newJourneyId,
-                name: fastLanePatient,
-                age: 0,
-                gender: 'F',
-                phone: fastLanePhone || '',
-                email: fastLaneEmail || '',
-                bloodGroup: 'O+',
-                ward: '',
-                bed: '',
-                admitDate: '',
-                doctor: doctorForBooking.name,
-                diagnosis: `New ${fastLaneVisitType}`,
-                status: 'outpatient',
-                vitals: { bp: '120/80', pulse: '78', temp: '98.4', spo2: '98%' }
-            });
-            skipNextBackendStateSync();
-            dispatch({
-                type: 'ADD_PATIENT',
-                payload: savedPatient
-            });
-        } else if (!journeyId) {
-            const migratedJourneyId = genJourneyId(fastLaneUHID, state.hospitalConfig?.hospitalCode || 'SR');
-            journeyId = migratedJourneyId;
-            const savedPatient = await updatePatientRequest(existingPatient.id, { ...existingPatient, journeyId: migratedJourneyId });
-            skipNextBackendStateSync();
-            dispatch({
-                type: 'UPDATE_PATIENT',
-                payload: savedPatient
-            });
+        const existingPatient = resolvePatientByUHIDInput(normalizedFastLaneUHID);
+        const normalizedFastLanePhone = fastLanePhone.trim();
+        const normalizedFastLaneEmail = fastLaneEmail.trim();
+        const isFastLaneAgeValid = normalizedFastLaneAge === undefined || (Number.isFinite(normalizedFastLaneAge) && normalizedFastLaneAge >= 0 && normalizedFastLaneAge <= 120);
+        if (!isFastLaneAgeValid) {
+            addToast('Enter a valid age between 0 and 120.', 'error');
+            return;
         }
-
+        if (!existingPatient && !normalizedFastLanePhone) {
+            addToast('Phone number is required to auto-register a new patient from Reception Fast Lane.', 'error');
+            return;
+        }
+        try {
+        const patientRecord = await ensurePatientRecordForAppointment({
+            existingPatient: existingPatient || null,
+            uhid: normalizedFastLaneUHID,
+            patientName: normalizedFastLanePatient,
+            phone: normalizedFastLanePhone,
+            email: normalizedFastLaneEmail,
+            age: normalizedFastLaneAge,
+            sex: normalizedFastLaneSex,
+            doctorId: doctorForBooking.id,
+            doctorName: doctorForBooking.name,
+        });
         const savedAppointment = await createAppointment({
             id: `APT-${Date.now()}`,
-            patientId,
-            journeyId,
-            uhid: fastLaneUHID,
+            patientId: patientRecord.id,
+            journeyId: patientRecord.journeyId || genJourneyId(normalizedFastLaneUHID, state.hospitalConfig?.hospitalCode || 'SR'),
+            uhid: normalizedFastLaneUHID,
             date: fastLaneDate,
             time: fastLaneTime,
-            patient: fastLanePatient,
+            patient: normalizedFastLanePatient,
             doctorStaffId: doctorForBooking.id,
             doctor: doctorForBooking.name,
-            type: fastLaneVisitType,
-            patientPhone: fastLanePhone.trim() || undefined,
+            type: normalizedFastLaneVisitType,
+            patientPhone: normalizedFastLanePhone || undefined,
+            patientEmail: normalizedFastLaneEmail || undefined,
+            patientAge: normalizedFastLaneAge,
+            patientGender: normalizedFastLaneSex,
             status: 'scheduled',
-            assignedNurseId: (fastLaneNurseId || (workflowRules.autoAssignNurse ? resolveAutoNurseId(fastLaneDate) : '')) || undefined
         });
         skipNextBackendStateSync();
         dispatch({
@@ -1025,8 +1060,6 @@ export default function AppointmentsPage() {
         if (Number.isNaN(dateObj.getTime())) return 'Select date';
         return dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     }, [fastLaneDate]);
-
-    const appointmentsBannerVisual = <OpenSourceBannerVisual variant="appointments" />;
 
     // Paginate active slots for the selected doctor
     const activeSlots = useMemo(() => {
@@ -1056,7 +1089,7 @@ export default function AppointmentsPage() {
         const appointmentAt = new Date(`${appointment?.date || todayIso} ${appointment?.time || '00:00 AM'}`).getTime();
         const base = Number.isFinite(statusAt) ? statusAt : appointmentAt;
         if (!Number.isFinite(base)) return 0;
-        return Math.max(0, Math.round((Date.now() - base) / 60000));
+        return Math.max(0, Math.round((queueNow.getTime() - base) / 60000));
     };
     const todayAppointments = state.appointments.filter((a: any) => a.date === todayIso);
     const todayAppointmentIds = new Set(todayAppointments.map((appointment: any) => appointment.id).filter(Boolean));
@@ -1173,19 +1206,13 @@ export default function AppointmentsPage() {
         addToast(`${target.patient} ${statusCopy[status]}.`, 'success');
     };
 
-    const getAppointmentPatientUhid = (appointmentId: string) => {
+    const resolveAppointmentPatientUhid = (appointmentId: string) => {
         const appointment = state.appointments.find((a: any) => a.id === appointmentId);
-        if (!appointment) return null;
-        const matchedPatient = state.patients.find((patient: any) =>
-            (appointment.uhid && patient.uhid === appointment.uhid) ||
-            (appointment.patientId && patient.id === appointment.patientId) ||
-            (appointment.patient && patient.name === appointment.patient)
-        );
-        return appointment.uhid || matchedPatient?.uhid || null;
+        return getAppointmentPatientUhid(appointment, state.patients);
     };
 
     const openPatientWorkspaceFromAppointment = (appointmentId: string, tab: PatientWorkspaceTab) => {
-        const uhid = getAppointmentPatientUhid(appointmentId);
+        const uhid = resolveAppointmentPatientUhid(appointmentId);
         const workspacePath = getPatientWorkspacePath(uhid || undefined, tab);
         if (!workspacePath) {
             addToast('Patient ID not available for this appointment.', 'error');
@@ -1199,7 +1226,7 @@ export default function AppointmentsPage() {
     };
 
     const openPatientProfileFromAppointment = (appointmentId: string) => {
-        const uhid = getAppointmentPatientUhid(appointmentId);
+        const uhid = resolveAppointmentPatientUhid(appointmentId);
         if (!uhid) {
             addToast('Patient ID not available for this appointment.', 'error');
             return;
@@ -1244,118 +1271,44 @@ export default function AppointmentsPage() {
         addToast(`Call task sent to ${nurseName} for ${appointment.patient}.`, 'success');
     };
 
-    const doctorLiveQueueItems = useMemo(() => {
-        const nowDate = new Date();
-        const currentMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
-
-        return state.appointments
-            .filter((a: any) => {
+    const doctorLiveQueueItems = useMemo(
+        () => buildLiveQueueAppointments(
+            state.appointments.filter((a: any) => {
                 if (a.date !== scheduleDate) return false;
-                if (a.doctor !== doctor?.name) return false;
-                const normalized = getStatus(a);
-                return isQueueEligibleStatus(normalized);
-            })
-            .map((a: any) => {
-                const normalized = getStatus(a);
-                const appointmentMinutes = toSortableMinutes(a.time || '00:00 AM');
-                const waitMins = Math.max(0, currentMinutes - appointmentMinutes);
-                const lateBy = normalized !== 'in-progress' && normalized !== 'no-show' && waitMins > 10 ? waitMins : 0;
-                const priority = getQueuePriority(normalized);
-
-                return {
-                    ...a,
-                    normalized,
-                    waitMins,
-                    lateBy,
-                    priority,
-                };
-            })
-            .sort((a, b) => {
-                if (a.priority !== b.priority) return a.priority - b.priority;
-                if (a.lateBy !== b.lateBy) return b.lateBy - a.lateBy;
-                return toSortableMinutes(a.time || '00:00 AM') - toSortableMinutes(b.time || '00:00 AM');
-            });
-    }, [state.appointments, scheduleDate, doctor?.name]);
+                if (doctor && !appointmentMatchesDoctorRecord(a, doctor)) return false;
+                return true;
+            }),
+            queueNow,
+        ),
+        [state.appointments, scheduleDate, doctor, queueNow],
+    );
     const nowServingPatient = doctorLiveQueueItems.find((item: any) => item.normalized === 'in-progress') || null;
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = toIsoDate(d);
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
-    const buildAppointmentEventsForDate = (dateKey: string) => state.appointments
-        .filter((a: any) => a.date === dateKey)
-        .map((a: any) => ({
-            id: a.id,
-            title: `${a.patient} - ${a.type}`,
-            kind: getStatus(a) === 'completed' ? 'report' : (String(a.type || '').toLowerCase().includes('follow') ? 'followup' : 'appointment'),
-            status: getStatus(a),
-            time: a.time || '09:00 AM',
-        }));
-    const selectedDateEvents = buildAppointmentEventsForDate(selectedCalendarDate);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const appointmentIndicator = selectedDateEvents.filter(e => e.kind === 'appointment').length;
-    const followupIndicator = selectedDateEvents.filter(e => e.kind === 'followup').length;
-    const maintenanceIndicator = selectedDateEvents.filter(e => e.kind === 'report').length;
-    const eventDotKindsForDate = (dateKey: string) => {
-        const events = buildAppointmentEventsForDate(dateKey);
-        return {
-            appointment: events.some(e => e.kind === 'appointment'),
-            followup: events.some(e => e.kind === 'followup'),
-            complete: events.some(e => e.kind === 'report'),
-        };
-    };
     return (
         <>
             <DashboardPageWrapper>
 
-            <BillingBrandWrapper
-                    joinWithContent
-                    visual={appointmentsBannerVisual}
-                    showGlow={false}
-                    containerClassName="shadow-none"
-                    visualClassName="h-[340px] md:h-[420px] lg:h-[500px] py-0 px-0 overflow-hidden"
-                >
-                    <section className="bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 rounded-t-none rounded-b-xl border border-slate-200/60 border-t-0 overflow-hidden p-4 md:p-5">
+            <section className="rounded-xl border border-slate-200/60 bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 overflow-hidden p-4 md:p-5">
                     <div className="space-y-5">
-                        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                        <div>
                             <div>
                                 <p className="text-[12px] font-black tracking-[0.45em] text-blue-700 uppercase">Reception Fast Lane</p>
                                 <h2 className="mt-1 text-2xl font-black text-slate-800 tracking-tight">Quick Booking</h2>
                             </div>
-                            <button
-                                onClick={() => {
-                                    openBookingModal(null, scheduleDate);
-                                }}
-                                className="inline-flex h-10 items-center justify-center gap-2 rounded-2xl border border-[#9ED6F8] bg-[#F4FAFF] px-5 text-sm font-semibold text-[#0C66A1] transition hover:bg-white"
-                            >
-                                <span className="material-icons-outlined text-[28px]">open_in_new</span>
-                                Advanced Form
-                            </button>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 mt-3">
-                            <div className="xl:col-span-3">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6 mt-3">
+                            <div className="xl:col-span-2">
                                 <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">UHID</label>
                                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
                                     <input
                                         value={fastLaneUHID}
-                                        onChange={(e) => setFastLaneUHID(e.target.value.toUpperCase())}
+                                        onChange={(e) => handleFastLaneUHIDInput(e.target.value)}
                                         className="h-12 w-full min-w-0 rounded-2xl border border-[#D5DEE8] bg-[#F5F8FC] px-4 text-lg font-semibold text-slate-700 outline-none focus:border-blue-300"
-                                        placeholder="SR-24-000001"
+                                        placeholder="Enter UHID"
                                     />
                                     <button
+                                        type="button"
                                         onClick={() => void refreshGeneratedUhid('fast-lane')}
                                         className="h-12 shrink-0 rounded-2xl border border-[#D5DEE8] bg-white px-4 text-lg font-semibold text-slate-600 transition hover:bg-slate-50"
                                     >
@@ -1363,7 +1316,7 @@ export default function AppointmentsPage() {
                                     </button>
                                 </div>
                             </div>
-                            <div className="xl:col-span-3">
+                            <div className="xl:col-span-2">
                                 <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Patient</label>
                                 <input
                                     value={fastLanePatient}
@@ -1372,7 +1325,7 @@ export default function AppointmentsPage() {
                                     placeholder="Full name"
                                 />
                             </div>
-                            <div className="xl:col-span-3">
+                            <div className="xl:col-span-2">
                                 <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Phone</label>
                                 <div className="relative">
                                     <span className="material-icons-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-base">phone</span>
@@ -1384,7 +1337,28 @@ export default function AppointmentsPage() {
                                     />
                                 </div>
                             </div>
-                            <div className="xl:col-span-3">
+                            <div className="xl:col-span-2">
+                                <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Age</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="120"
+                                    value={fastLaneAge}
+                                    onChange={(e) => setFastLaneAge(e.target.value)}
+                                    className="h-12 w-full rounded-2xl border border-[#D5DEE8] bg-[#F5F8FC] px-4 text-lg font-semibold text-slate-700 outline-none focus:border-blue-300"
+                                    placeholder="Age"
+                                />
+                            </div>
+                            <div className="xl:col-span-2">
+                                <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Sex</label>
+                                <FormSelect
+                                    className="h-12 rounded-2xl border-[#D5DEE8] bg-[#F5F8FC] px-4 text-lg font-semibold"
+                                    value={fastLaneSex}
+                                    onChange={(e) => setFastLaneSex(e.target.value)}
+                                    options={patientSexOptions}
+                                />
+                            </div>
+                            <div className="xl:col-span-2">
                                 <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Email</label>
                                 <div className="relative">
                                     <span className="material-icons-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-base">mail</span>
@@ -1441,30 +1415,20 @@ export default function AppointmentsPage() {
                                         options={appointmentTypes.map((visitType) => ({ value: visitType, label: visitType }))}
                                     />
                                 </div>
-                                <div>
-                                    <label className="mb-2 block text-xs font-black tracking-widest text-slate-500 uppercase">Nurse</label>
-                                    <FormSelect
-                                        className="h-12 rounded-2xl border-[#D5DEE8] bg-[#F5F8FC] px-4 text-lg font-semibold"
-                                        value={fastLaneNurseId}
-                                        onChange={(e) => setFastLaneNurseId(e.target.value)}
-                                        options={[
-                                            { value: '', label: 'Unassigned' },
-                                            ...nurseOptions.map((n) => ({ value: n.id, label: n.name })),
-                                        ]}
-                                    />
-                                </div>
                             </div>
                         </div>
 
                         <div className="mt-6 flex md:justify-end">
                             <div className="flex gap-3 md:gap-4 md:ml-auto">
                                 <button
+                                    type="button"
                                     onClick={resetFastLane}
                                     className="ui-btn ui-btn-secondary h-10 px-6"
                                 >
                                     Clear
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={handleFastLaneBook}
                                     disabled={fastLaneTimeOptions.length === 0}
                                     className="ui-btn ui-btn-accent h-10 px-6 disabled:cursor-not-allowed disabled:bg-[#9CCCB8]"
@@ -1476,7 +1440,6 @@ export default function AppointmentsPage() {
                         </div>
                     </div>
                     </section>
-            </BillingBrandWrapper>
 
                 <section className="mt-4 bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden">
                     {/* Tabs and Actions */}
@@ -1508,7 +1471,15 @@ export default function AppointmentsPage() {
                                         <p className="text-sm font-bold uppercase tracking-wide text-slate-500 pb-1">Appointments Today</p>
                                     </div>
                                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black uppercase tracking-wide text-blue-700">OPD Bookings</span>
+                                        <span
+                                            className="rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide"
+                                            style={{
+                                                backgroundColor: 'rgba(var(--brand-primary-rgb), 0.10)',
+                                                color: 'var(--color-primary-dark)',
+                                            }}
+                                        >
+                                            OPD Bookings
+                                        </span>
                                         <span className={`rounded-full px-3 py-1 text-xs font-black ${pulseTrend >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{pulseTrend >= 0 ? '+' : ''}{pulseTrend}%</span>
                                     </div>
                                 </div>
@@ -1531,7 +1502,17 @@ export default function AppointmentsPage() {
                                 <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 min-h-[66px] flex flex-col justify-between"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">No Show</p><p className="text-base font-black text-slate-800">{noShowCount}</p></div>
                             </div>
                             <div className="mt-2 pt-2">
-                                <div className="h-4 rounded-full bg-slate-100 overflow-hidden border border-slate-200"><div className="h-full bg-gradient-to-r from-emerald-400 via-blue-500 to-emerald-400" style={{ width: `${Math.min(100, Math.max(8, throughputPercent))}%` }} /></div>
+                                <div className="h-4 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                                    <div
+                                        className="h-full"
+                                        style={{
+                                            width: `${Math.min(100, Math.max(8, throughputPercent))}%`,
+                                            background: gradientsDisabled
+                                                ? 'var(--color-primary)'
+                                                : 'linear-gradient(to right, var(--color-primary), var(--color-accent), var(--color-primary))',
+                                        }}
+                                    />
+                                </div>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                                     <p className="font-bold text-slate-700 min-w-0 break-words">Visit completion rate {throughputPercent}%</p>
                                     <p className="font-semibold text-slate-500 shrink-0">ETA {nextEtaHours.toFixed(1)}h</p>
@@ -1640,7 +1621,7 @@ export default function AppointmentsPage() {
 
                                     <div className="space-y-2 flex-1 min-h-0 overflow-x-hidden overflow-y-auto hide-scrollbar">
                                         {paginatedDoctors.map(d => {
-                                            const bookedCount = d.slots.filter(s => s.status === 'booked' || s.status === 'in-progress').length;
+                                            const bookedCount = d.slots.filter(s => s.status !== 'available').length;
                                             return (
                                                 <button key={d.id} onClick={() => setSelectedDoctor(d.id)}
                                                     className={`w-full text-left p-3 rounded-xl transition-all border ${selectedDoctor === d.id ? 'border-primary bg-primary-light ring-1 ring-primary/30' : 'border-transparent hover:bg-gray-100'}`}>
@@ -1778,12 +1759,11 @@ export default function AppointmentsPage() {
                                                                 appointmentId={item.id}
                                                                 patient={item.patient}
                                                                 patientId={item.uhid}
-                                                                visitTag={state.appointments.filter((appt: any) => appt.uhid && appt.uhid === item.uhid).length <= 1 ? 'First Visit' : 'Returning'}
+                                                                visitTag={getAppointmentVisitTag(state.appointments, item.uhid)}
                                                                 time={item.time}
                                                                 type={item.type}
                                                                 status={item.normalized}
                                                                 waitMins={item.waitMins}
-                                                                lateBy={item.lateBy}
                                                                 queueIndex={idx + 1}
                                                                 isCalling={callingId === item.id}
                                                                 onTransition={updateQueueStatus}
@@ -1833,15 +1813,11 @@ export default function AppointmentsPage() {
                                                 {displaySlots.map((slot, i) => {
                                                     const sourceAppointment = state.appointments.find((a: any) =>
                                                         (slot.id && a.id === slot.id) ||
-                                                        (a.date === scheduleDate && a.doctor === doctor.name && a.time === slot.time && a.patient === slot.patient)
+                                                        (a.date === scheduleDate && appointmentMatchesDoctorRecord(a, doctor) && a.time === slot.time && a.patient === slot.patient)
                                                     );
                                                     const appointmentId = sourceAppointment?.id || slot.id || `slot-${i}`;
-                                                    const normalizedStatus = getStatus(sourceAppointment || slot);
-                                                    const appointmentMinutes = toSortableMinutes(slot.time || '00:00 AM');
-                                                    const current = new Date();
-                                                    const currentMinutes = current.getHours() * 60 + current.getMinutes();
-                                                    const waitMins = Math.max(0, currentMinutes - appointmentMinutes);
-                                                    const lateBy = normalizedStatus !== 'in-progress' && waitMins > 10 ? waitMins : 0;
+                                                    const queueSource = sourceAppointment || slot;
+                                                    const { normalized, waitMins } = getAppointmentQueueMetrics(queueSource, queueNow);
 
                                                     return (
                                                         <QueueWorkflowCard
@@ -1849,12 +1825,11 @@ export default function AppointmentsPage() {
                                                             appointmentId={appointmentId}
                                                             patient={slot.patient || sourceAppointment?.patient || 'Unknown Patient'}
                                                             patientId={sourceAppointment?.uhid || slot.uhid}
-                                                            visitTag={state.appointments.filter((appt: any) => appt.uhid && appt.uhid === (sourceAppointment?.uhid || slot.uhid)).length <= 1 ? 'First Visit' : 'Returning'}
+                                                            visitTag={getAppointmentVisitTag(state.appointments, sourceAppointment?.uhid || slot.uhid)}
                                                             time={slot.time}
                                                             type={slot.type || sourceAppointment?.type || 'Consultation'}
-                                                            status={normalizedStatus}
+                                                            status={normalized}
                                                             waitMins={waitMins}
-                                                            lateBy={lateBy}
                                                             queueIndex={i + 1}
                                                             isCalling={callingId === appointmentId}
                                                             onTransition={updateQueueStatus}
@@ -1903,7 +1878,7 @@ export default function AppointmentsPage() {
                                                         const iso = toIsoDate(dateObj);
                                                         const isSelected = iso === scheduleDate;
                                                         const dayAppointments = state.appointments
-                                                            .filter(a => a.doctor === doctor.name && a.date === iso && a.status !== 'completed')
+                                                            .filter(a => appointmentMatchesDoctorRecord(a, doctor) && a.date === iso && a.status !== 'completed')
                                                             .sort((a, b) => a.time.localeCompare(b.time));
                                                         return (
                                                             <div key={iso} className={`border-r border-border-light last:border-0 p-3 space-y-3 ${isSelected ? 'bg-[#F4FDF9]/30' : ''}`}>
@@ -1942,7 +1917,7 @@ export default function AppointmentsPage() {
                 {/* ═══ TAB: Past Appointments ═══ */}
                 {activeTab === 'past' && (() => {
                     const filteredPast = combinedPastAppointments.filter(a => {
-                        if (isDoctor && a.doctor !== doctor.name) return false;
+                        if (isDoctor && doctor && !appointmentMatchesDoctorRecord(a, doctor)) return false;
                         return true;
                     }).sort((a, b) => {
                         const aScore = new Date(`${a.date}T00:00:00`).getTime();
@@ -2077,7 +2052,7 @@ export default function AppointmentsPage() {
             >
                 <div className="space-y-6">
                     <FormSection title="Doctor & Date" icon="manage_accounts">
-                        <FormRow cols={2}>
+                        <FormRow cols={4}>
                             <FormField label="Doctor" required>
                                 <FormSelect
                                     value={slotManagerDoctorId}
@@ -2193,7 +2168,7 @@ export default function AppointmentsPage() {
             {/* ══ BOOKING MODAL ══ */}
             <Modal open={showBooking} onClose={resetBookingForm}
                 title="Book New Appointment" size="lg"
-                footer={<><button onClick={resetBookingForm} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors">Cancel</button><button onClick={handleConfirmBooking} className="px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors"><span className="material-icons-outlined text-lg">check</span>Confirm Booking</button></>}>
+                footer={<><button type="button" onClick={resetBookingForm} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors">Cancel</button><button type="button" onClick={handleConfirmBooking} className="px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors"><span className="material-icons-outlined text-lg">check</span>Confirm Booking</button></>}>
                 <div className="space-y-6">
                     <FormSection title="Patient Identification" icon="badge">
                         <FormRow cols={2}>
@@ -2208,11 +2183,17 @@ export default function AppointmentsPage() {
                                             options={state.patients.map(p => ({ value: p.uhid, label: `${p.name} - ${p.uhid}` }))}
                                         />
                                     </div>
-                                    <button onClick={() => void refreshGeneratedUhid('booking')} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-xs font-bold transition-colors shrink-0 h-[42px] mt-0">Generate</button>
+                                    <button type="button" onClick={() => void refreshGeneratedUhid('booking')} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-xs font-bold transition-colors shrink-0 h-[42px] mt-0">Generate</button>
                                 </div>
                             </FormField>
                             <FormField label="Full Name" required>
                                 <FormInput value={bookingPatientName} onChange={e => setBookingPatientName(e.target.value)} placeholder="Enter patient name" icon="person" />
+                            </FormField>
+                            <FormField label="Age">
+                                <FormInput type="number" min="0" max="120" value={bookingAge} onChange={e => setBookingAge(e.target.value)} placeholder="Age" icon="cake" />
+                            </FormField>
+                            <FormField label="Sex">
+                                <FormSelect value={bookingSex} onChange={(e) => setBookingSex(e.target.value)} options={patientSexOptions} />
                             </FormField>
                         </FormRow>
                     </FormSection>
@@ -2240,6 +2221,7 @@ export default function AppointmentsPage() {
                                     options={visibleSchedules.map(d => ({ value: d.id, label: d.name }))}
                                     placeholder="Search doctor..."
                                     hideArrow={true}
+                                    allowCustom={false}
                                 />
                             </FormField>
                         </FormRow>

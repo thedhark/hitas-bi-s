@@ -8,9 +8,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     size?: ButtonSize;
     startIcon?: ReactNode;
     endIcon?: ReactNode;
+    isLoading?: boolean;
+    loadingLabel?: ReactNode;
 }
 
 const base = 'ui-btn disabled:opacity-50 disabled:pointer-events-none';
+
+export function ButtonBusyDots() {
+    return (
+        <span className="btn-busy-dots" aria-hidden="true">
+            <span>.</span>
+            <span>.</span>
+            <span>.</span>
+        </span>
+    );
+}
 
 const variants: Record<ButtonVariant, string> = {
     primary: 'ui-btn-primary',
@@ -31,17 +43,28 @@ export default function Button({
     size = 'md',
     startIcon,
     endIcon,
+    isLoading = false,
+    loadingLabel,
     className = '',
     children,
     type,
+    disabled,
     ...rest
 }: ButtonProps) {
     const resolvedType = type ?? 'button';
+    const content = isLoading ? (loadingLabel ?? children) : children;
+
     return (
-        <button type={resolvedType} className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} {...rest}>
-            {startIcon}
-            {children}
-            {endIcon}
+        <button
+            type={resolvedType}
+            className={`${base} ${variants[variant]} ${sizes[size]} ${isLoading ? 'btn-busy' : ''} ${className}`}
+            disabled={disabled || isLoading}
+            aria-busy={isLoading || undefined}
+            {...rest}
+        >
+            {!isLoading && startIcon}
+            {content}
+            {isLoading ? <ButtonBusyDots /> : endIcon}
         </button>
     );
 }

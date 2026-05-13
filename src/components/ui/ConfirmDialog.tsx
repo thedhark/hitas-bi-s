@@ -1,3 +1,5 @@
+import { ButtonBusyDots } from './Button';
+
 interface ConfirmDialogProps {
     open: boolean;
     onClose: () => void;
@@ -6,9 +8,11 @@ interface ConfirmDialogProps {
     message: string;
     confirmLabel?: string;
     danger?: boolean;
+    confirmDisabled?: boolean;
+    confirmLoadingLabel?: string;
 }
 
-export default function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirm', danger = true }: ConfirmDialogProps) {
+export default function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirm', danger = true, confirmDisabled = false, confirmLoadingLabel }: ConfirmDialogProps) {
     if (!open) return null;
 
     return (
@@ -25,15 +29,22 @@ export default function ConfirmDialog({ open, onClose, onConfirm, title, message
                 <div className="flex gap-3">
                     <button
                         onClick={onClose}
+                        disabled={confirmDisabled}
                         className="flex-1 py-2.5 px-4 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors"
                     >
                         Cancel
                     </button>
                     <button
-                        onClick={() => { onConfirm(); onClose(); }}
-                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold text-white transition-colors ${danger ? 'bg-red-600 hover:bg-red-700' : 'bg-primary hover:bg-primary-dark'}`}
+                        onClick={() => {
+                            if (confirmDisabled) return;
+                            onConfirm();
+                        }}
+                        disabled={confirmDisabled}
+                        aria-busy={confirmDisabled || undefined}
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-70 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${confirmDisabled ? 'btn-busy' : ''} ${danger ? 'bg-red-600 hover:bg-red-700' : 'bg-primary hover:bg-primary-dark'}`}
                     >
-                        {confirmLabel}
+                        {confirmDisabled ? (confirmLoadingLabel || confirmLabel) : confirmLabel}
+                        {confirmDisabled && <ButtonBusyDots />}
                     </button>
                 </div>
             </div>

@@ -2,11 +2,14 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useDataStore, type TariffItem, type UnbilledCharge, genId, genInvoiceId, skipNextBackendStateSync } from '../../context/dataStore';
 import { createInvoice, createUnbilledCharge, saveTariffItem, settleUnbilledCharges, updateDrug } from '../../utils/api';
 import Modal from '../ui/Modal';
+import { ButtonBusyDots } from '../ui/Button';
 import PrintPreviewFrame from '../ui/PrintPreviewFrame';
 import { FormInput, FormSelect, FormSearchSelect } from '../ui/form';
 import PrintableInvoice from '../ui/PrintableInvoice';
 import { useToast } from '../ui/Toast';
+import { usePrintPreviewHmrVersion } from '../../hooks/usePrintPreviewHmrVersion';
 import { createPrintableInvoiceFromRecord, type PrintableInvoiceData } from '../../utils/printableInvoice';
+import { resolveServiceLabels } from '../../utils/serviceLabels';
 
 interface CartItem {
     id: string;
@@ -47,6 +50,21 @@ const displayNumericInput = (value: number | string | null | undefined) => {
     return Number.isFinite(numeric) && numeric === 0 ? '' : String(value);
 };
 
+const GST_SLABS: NonNullable<TariffItem['taxSlab']>[] = ['0', '5', '12', '18', '28'];
+
+const getGstSplitFromSlab = (taxSlab: NonNullable<TariffItem['taxSlab']>) => {
+    const gstRate = Number(taxSlab);
+    const splitRate = Number((gstRate / 2).toFixed(2));
+    return { gstRate, cgstRate: splitRate, sgstRate: splitRate };
+};
+
+const formatPercent = (value: number) => value.toFixed(2).replace(/\.?0+$/, '');
+
+const getTaxSlabLabel = (taxSlab: NonNullable<TariffItem['taxSlab']>) => {
+    const { gstRate, cgstRate, sgstRate } = getGstSplitFromSlab(taxSlab);
+    return `${formatPercent(gstRate)}% (CGST ${formatPercent(cgstRate)}% + SGST ${formatPercent(sgstRate)}%)`;
+};
+
 export default function BillingPosModal({ open = true, onClose, activeTab = 'pharmacy', inline = false }: BillingPosModalProps) {
     const { state, dispatch } = useDataStore();
     const { addToast } = useToast();
@@ -62,6 +80,8 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
     const [paymentMethod, setPaymentMethod] = useState('Cash');
     const [printData, setPrintData] = useState<PrintableInvoiceData | null>(null);
     const [showQuickTariffModal, setShowQuickTariffModal] = useState(false);
+    const [isFinalizingBill, setIsFinalizingBill] = useState(false);
+    const [isCreatingTariff, setIsCreatingTariff] = useState(false);
     const [quickTariffForm, setQuickTariffForm] = useState<QuickTariffForm>({
         name: '',
         category: 'other',
@@ -72,16 +92,15 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         notes: ''
     });
     
-    // Discount & tax inputs
+    // Discount input
     const [discountRateInput, setDiscountRateInput] = useState<number | string>('');
-    const [cgstRateInput, setCgstRateInput] = useState<number | string>('');
-    const [sgstRateInput, setSgstRateInput] = useState<number | string>('');
+    const printPreviewHmrVersion = usePrintPreviewHmrVersion();
     const shellPanelHeight = 'calc(100vh - (var(--vanta-header-margin, 14px) * 2))';
     const brandPrimary = state.hospitalConfig?.primaryColor || '#2563eb';
     const gradientStart = state.hospitalConfig?.gradientStartColor || brandPrimary;
     const gradientEnd = state.hospitalConfig?.gradientEndColor || state.hospitalConfig?.accentColor || '#06b6d4';
     const headerGradient = `linear-gradient(90deg, ${gradientStart} 0%, ${gradientEnd} 100%)`;
-    const formatPercent = (value: number) => value.toFixed(2).replace(/\.?0+$/, '');
+    const serviceLabels = resolveServiceLabels(state.hospitalConfig);
     const deferredSearch = useDeferredValue(search);
 
     const getDefaultTariffCategory = (category: BillingCategoryFilter): TariffItem['category'] => {
@@ -91,11 +110,11 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
 
     const getDefaultTariffDepartment = (category: TariffItem['category']) => {
         const byCategory = {
-            lab: 'Laboratory',
-            consultation: 'Consultation',
+            lab: serviceLabels.labs,
+            consultation: serviceLabels.consultation,
             surgery: 'General Surgery',
             room: 'Ward',
-            other: 'General'
+            other: 'Front Office'
         } satisfies Record<TariffItem['category'], string>;
         const preferred = byCategory[category];
         return departments.find(dept => dept.name.toLowerCase() === preferred.toLowerCase())?.name
@@ -121,6 +140,26 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         const markupMultiplier = 1 + (Number(item.markupPercent || 0) / 100);
         const discountMultiplier = 1 - (Number(item.discountPercent || 0) / 100);
         return Number(Math.max(0, profileRate * markupMultiplier * discountMultiplier).toFixed(2));
+    };
+
+    const clampPercent = (value: unknown) => {
+        const numeric = Number(value);
+        return Number.isFinite(numeric) ? Math.min(100, Math.max(0, numeric)) : 0;
+    };
+
+    const getItemGstRate = (item: CartItem) => {
+        if (item.type === 'drug') {
+            return clampPercent(item.originalItem?.gstRate ?? 5);
+        }
+        return clampPercent(item.originalItem?.taxSlab ?? item.originalItem?.taxPercent ?? 0);
+    };
+
+    const getItemTaxSplit = (item: CartItem) => {
+        const gstRate = getItemGstRate(item);
+        const fallbackSplit = Number((gstRate / 2).toFixed(2));
+        const cgstRate = clampPercent(item.originalItem?.cgstRate ?? fallbackSplit);
+        const sgstRate = clampPercent(item.originalItem?.sgstRate ?? fallbackSplit);
+        return { gstRate, cgstRate, sgstRate };
     };
 
     const isLabService = (item: any) => {
@@ -237,6 +276,7 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
     };
 
     const handleQuickTariffCreate = async () => {
+        if (isCreatingTariff) return;
         const name = quickTariffForm.name.trim();
         const department = quickTariffForm.department.trim();
         const amount = Number(quickTariffForm.amount);
@@ -262,8 +302,9 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
             return;
         }
 
+        const taxSplit = getGstSplitFromSlab(quickTariffForm.taxSlab);
         const payload: TariffItem = {
-            id: genId('TRF', state.hospitalConfig?.hospitalCode || 'SR'),
+            id: '',
             name,
             category: quickTariffForm.category,
             type: 'fixed',
@@ -272,7 +313,7 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
             chargeUnit: 'per_service',
             resourceScope: 'department',
             basePrice: amount,
-            taxPercent: Number(quickTariffForm.taxSlab),
+            taxPercent: taxSplit.gstRate,
             status: 'active',
             department,
             code: quickTariffForm.code.trim(),
@@ -281,16 +322,21 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
             discountPercent: 0,
             markupPercent: 0,
             taxSlab: quickTariffForm.taxSlab,
+            cgstRate: taxSplit.cgstRate,
+            sgstRate: taxSplit.sgstRate,
             genderScope: 'All',
             notes: quickTariffForm.notes.trim()
         };
 
         let savedPayload = payload;
+        setIsCreatingTariff(true);
         try {
             savedPayload = await saveTariffItem(payload as unknown as Record<string, unknown>) as TariffItem;
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to create tariff.', 'error');
             return;
+        } finally {
+            setIsCreatingTariff(false);
         }
 
         dispatch({ type: 'ADD_TARIFF_ITEM', payload: savedPayload });
@@ -330,10 +376,25 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
     const discountAmount = Number(((subtotal * safeDiscountPercent) / 100).toFixed(2));
 
     const taxableAmount = Math.max(0, subtotal - discountAmount);
-    const safeCgstRate = Math.min(100, Math.max(0, Number(cgstRateInput) || 0));
-    const safeSgstRate = Math.min(100, Math.max(0, Number(sgstRateInput) || 0));
-    const cgst = Number(((taxableAmount * safeCgstRate) / 100).toFixed(2));
-    const sgst = Number(((taxableAmount * safeSgstRate) / 100).toFixed(2));
+    const discountRatio = subtotal > 0 ? discountAmount / subtotal : 0;
+    const cartTaxDetails = cart.map(item => {
+        const { gstRate, cgstRate, sgstRate } = getItemTaxSplit(item);
+        const itemTaxableAmount = Number(Math.max(0, item.amount * (1 - discountRatio)).toFixed(2));
+        const cgstAmount = Number(((itemTaxableAmount * cgstRate) / 100).toFixed(2));
+        const sgstAmount = Number(((itemTaxableAmount * sgstRate) / 100).toFixed(2));
+        return {
+            item,
+            itemTaxableAmount,
+            gstRate,
+            cgstRate,
+            sgstRate,
+            cgstAmount,
+            sgstAmount,
+            taxAmount: Number((cgstAmount + sgstAmount).toFixed(2))
+        };
+    });
+    const cgst = Number(cartTaxDetails.reduce((sum, item) => sum + item.cgstAmount, 0).toFixed(2));
+    const sgst = Number(cartTaxDetails.reduce((sum, item) => sum + item.sgstAmount, 0).toFixed(2));
     const grandTotal = Math.max(0, Number((taxableAmount + cgst + sgst).toFixed(2)));
     const usePatientLedger = false;
 
@@ -350,6 +411,7 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
     };
 
     const handleComplete = async () => {
+        if (isFinalizingBill) return;
         if (cart.length === 0) {
             addToast('Cart is empty', 'error');
             return;
@@ -406,11 +468,19 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         }];
 
         const printLineItems: PrintableInvoiceData['lineItems'] = [
-            ...cart.map(item => ({
+            ...cartTaxDetails.map(({ item, gstRate, cgstRate, sgstRate, cgstAmount, sgstAmount, taxAmount }) => ({
                 description: item.name,
                 qty: item.qty,
                 rate: Number(item.price.toFixed(2)),
                 amount: Number(item.amount.toFixed(2)),
+                hsnSac: item.type === 'drug' ? String(item.originalItem?.hsnSac || '').trim() || undefined : undefined,
+                expiryDate: item.type === 'drug' ? String(item.originalItem?.expiry || item.originalItem?.expiryDate || '').trim() || undefined : undefined,
+                gstRate,
+                cgstRate,
+                sgstRate,
+                taxAmount,
+                cgstAmount,
+                sgstAmount,
             })),
             ...(discountAmount > 0
                 ? [{
@@ -420,24 +490,9 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                     amount: Number((-discountAmount).toFixed(2)),
                 }]
                 : []),
-            ...(cgst > 0
-                ? [{
-                    description: `CGST (${formatPercent(safeCgstRate)}%)`,
-                    qty: 1,
-                    rate: cgst,
-                    amount: cgst,
-                }]
-                : []),
-            ...(sgst > 0
-                ? [{
-                    description: `SGST (${formatPercent(safeSgstRate)}%)`,
-                    qty: 1,
-                    rate: sgst,
-                    amount: sgst,
-                }]
-                : []),
         ];
 
+        setIsFinalizingBill(true);
         try {
             const savedDrugs = await Promise.all(cart.filter(i => i.type === 'drug').map(async item => {
                 const drug = drugs.find(d => d.id === item.id);
@@ -457,16 +512,22 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                     patientUhid: patient?.uhid || 'Walk-in',
                     journeyId: patient?.journeyId,
                     date: today,
-                    items: printLineItems.map((item, idx) => ({
+                    items: cartTaxDetails.map(({ item, gstRate, cgstRate, sgstRate, taxAmount, cgstAmount, sgstAmount }, idx) => ({
                         id: `${invoiceId}-ITM-${idx + 1}`,
-                        description: item.description,
+                        description: item.name,
                         qty: item.qty,
-                        rate: item.rate,
-                        amount: item.amount,
+                        rate: Number(item.price.toFixed(2)),
+                        amount: Number(item.amount.toFixed(2)),
+                        hsnSac: item.type === 'drug' ? String(item.originalItem?.hsnSac || '').trim() || undefined : undefined,
+                        expiryDate: item.type === 'drug' ? String(item.originalItem?.expiry || item.originalItem?.expiryDate || '').trim() || undefined : undefined,
+                        gstRate,
+                        cgstRate,
+                        sgstRate,
+                        taxAmount,
+                        cgstAmount,
+                        sgstAmount,
                         sourceId,
-                        sourceType: idx < cart.length
-                            ? getItemSourceType(cart[idx]?.originalItem)
-                            : 'other',
+                        sourceType: getItemSourceType(item.originalItem),
                     })),
                     subtotal,
                     discount: discountAmount,
@@ -482,8 +543,16 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                 dispatch({ type: 'ADD_INVOICE', payload: savedInvoice as any });
                 dispatch({ type: 'SETTLE_UNBILLED_CHARGES', payload: createdChargeIds });
                 setPrintData(createPrintableInvoiceFromRecord(savedInvoice, {
-                    patientName: patient?.name || 'Walk-in Patient',
+                    patientName: savedInvoice.patientName || patient?.name || 'Walk-in Patient',
                     uhid: patient?.uhid || 'Walk-in',
+                    patientPhone: patient?.phone || mobileNumber || '',
+                    patientSex: patient?.gender || '',
+                    patientAge: patient?.age,
+                    doctorName: patient?.doctor || state.currentUser?.name || 'System Admin',
+                    department: billingCategory === 'consultation'
+                        ? 'General'
+                        : String(cart[0]?.originalItem?.department || cart[0]?.originalItem?.category || 'General'),
+                    visitType: patient?.status === 'admitted' ? 'IP' : 'OP',
                     paymentMode: paymentMethod,
                     lineItems: printLineItems,
                     discountAmount,
@@ -492,8 +561,6 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                     tax: Number((cgst + sgst).toFixed(2)),
                     cgst,
                     sgst,
-                    cgstRate: safeCgstRate,
-                    sgstRate: safeSgstRate,
                     grandTotal
                 }));
                 addToast(`Payment received. Invoice ${invoiceId} finalized.`, 'success');
@@ -501,6 +568,8 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to save bill.', 'error');
             return;
+        } finally {
+            setIsFinalizingBill(false);
         }
 
         // Reset and close
@@ -510,19 +579,19 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
         setPaymentMethod('Cash');
         setBillingCategory(getInitialBillingCategory(activeTab));
         setDiscountRateInput('');
-        setCgstRateInput('');
-        setSgstRateInput('');
         if (onClose) onClose();
     };
 
     if (printData) {
         return (
             <PrintPreviewFrame
+                key={`pos-invoice-preview-${printPreviewHmrVersion}`}
                 title="Invoice Preview"
                 onClose={() => {
                     setPrintData(null);
                     if (onClose) onClose();
                 }}
+                onDownloadPdf={() => window.print()}
             >
                 <PrintableInvoice
                     invoice={printData}
@@ -630,9 +699,9 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                             onChange={e => setBillingCategory(e.target.value as BillingCategoryFilter)}
                             options={[
                                 { value: 'all', label: 'All' },
-                                { value: 'pharmacy', label: 'Pharmacy' },
-                                { value: 'lab', label: 'Labs & Diagnostics' },
-                                { value: 'consultation', label: 'Consultation' },
+                                { value: 'pharmacy', label: serviceLabels.pharmacy },
+                                { value: 'lab', label: serviceLabels.labs },
+                                { value: 'consultation', label: serviceLabels.consultation },
                                 { value: 'other', label: 'Others' },
                             ]}
                         />
@@ -693,6 +762,14 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                                     <div className="text-right">
                                         <p className="font-black text-sm text-slate-800">{item.amount.toFixed(2)}</p>
                                         <p className="text-[10px] text-slate-500">{item.price}/unit</p>
+                                        {(() => {
+                                            const split = getItemTaxSplit(item);
+                                            return split.gstRate > 0 ? (
+                                                <p className="text-[10px] font-bold text-blue-600">
+                                                    GST {formatPercent(split.gstRate)}% (CGST {formatPercent(split.cgstRate)}% + SGST {formatPercent(split.sgstRate)}%)
+                                                </p>
+                                            ) : null;
+                                        })()}
                                     </div>
                                 </div>
                             </div>
@@ -717,49 +794,19 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                             <span className="font-bold text-slate-800 min-w-[88px] text-right">-{discountAmount.toFixed(2)}</span>
                         </div>
                     </div>
-                    <div className="flex justify-between items-center text-sm text-slate-600">
-                        <span>CGST (%)</span>
-                        <div className="flex items-center gap-3">
-                            <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={0.01}
-                                value={displayNumericInput(cgstRateInput)}
-                                onChange={e => setCgstRateInput(e.target.value)}
-                                className="w-24 h-8 px-2 border border-slate-200 rounded bg-white text-right"
-                                placeholder=""
-                            />
-                            <span className="font-bold text-slate-800 min-w-[88px] text-right">{cgst.toFixed(2)}</span>
-                        </div>
-                    </div>
-                    <div className="flex justify-between items-center text-sm text-slate-600">
-                        <span>SGST (%)</span>
-                        <div className="flex items-center gap-3">
-                            <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={0.01}
-                                value={displayNumericInput(sgstRateInput)}
-                                onChange={e => setSgstRateInput(e.target.value)}
-                                className="w-24 h-8 px-2 border border-slate-200 rounded bg-white text-right"
-                                placeholder=""
-                            />
-                            <span className="font-bold text-slate-800 min-w-[88px] text-right">{sgst.toFixed(2)}</span>
-                        </div>
-                    </div>
                     <div className="pt-2 border-t border-slate-200 flex items-end justify-between">
                         <span className="font-bold text-slate-700">Grand Total</span>
                         <span className="font-black text-2xl text-blue-700">{grandTotal.toFixed(2)}</span>
                     </div>
                     <button
                         onClick={handleComplete}
-                        disabled={cart.length === 0}
-                        className={`w-full h-12 rounded-xl font-bold text-white flex items-center justify-center gap-2 ${cart.length > 0 ? 'bg-primary hover:bg-primary-dark' : 'bg-slate-300 cursor-not-allowed'}`}
+                        disabled={cart.length === 0 || isFinalizingBill}
+                        aria-busy={isFinalizingBill || undefined}
+                        className={`w-full h-12 rounded-xl font-bold text-white flex items-center justify-center gap-2 ${isFinalizingBill ? 'btn-busy bg-primary' : cart.length > 0 ? 'bg-primary hover:bg-primary-dark' : 'bg-slate-300 cursor-not-allowed'}`}
                     >
-                        <span className="material-icons-outlined text-[18px]">shopping_basket</span>
-                        Finalize & Print
+                        {!isFinalizingBill && <span className="material-icons-outlined text-[18px]">shopping_basket</span>}
+                        {isFinalizingBill ? 'Finalizing & printing' : 'Finalize & Print'}
+                        {isFinalizingBill && <ButtonBusyDots />}
                     </button>
                 </div>
             </div>
@@ -784,9 +831,12 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                     <button
                         type="button"
                         onClick={handleQuickTariffCreate}
-                        className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-dark"
+                        disabled={isCreatingTariff}
+                        aria-busy={isCreatingTariff || undefined}
+                        className={`inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-dark disabled:opacity-70 ${isCreatingTariff ? 'btn-busy' : ''}`}
                     >
-                        Create Tariff & Add
+                        {isCreatingTariff ? 'Creating tariff' : 'Create Tariff & Add'}
+                        {isCreatingTariff && <ButtonBusyDots />}
                     </button>
                 </>
             )}
@@ -824,8 +874,8 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                             }));
                         }}
                         options={[
-                            { value: 'lab', label: 'Lab' },
-                            { value: 'consultation', label: 'Consultation' },
+                            { value: 'lab', label: serviceLabels.labs },
+                            { value: 'consultation', label: serviceLabels.consultation },
                             { value: 'surgery', label: 'Surgery' },
                             { value: 'room', label: 'Room' },
                             { value: 'other', label: 'Other Service' },
@@ -853,14 +903,11 @@ export default function BillingPosModal({ open = true, onClose, activeTab = 'pha
                     <FormSelect
                         value={quickTariffForm.taxSlab}
                         onChange={e => setQuickTariffForm(current => ({ ...current, taxSlab: e.target.value as NonNullable<TariffItem['taxSlab']> }))}
-                        options={[
-                            { value: '0', label: '0%' },
-                            { value: '5', label: '5%' },
-                            { value: '12', label: '12%' },
-                            { value: '18', label: '18%' },
-                            { value: '28', label: '28%' },
-                        ]}
+                        options={GST_SLABS.map(value => ({ value, label: getTaxSlabLabel(value) }))}
                     />
+                    <p className="mt-1 text-xs font-medium text-slate-500">
+                        This tariff will store CGST and SGST separately for billing and print.
+                    </p>
                 </div>
             </div>
             <div className="mt-4">

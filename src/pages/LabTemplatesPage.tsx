@@ -1,9 +1,11 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useSpeechDictation } from '../hooks/useSpeechDictation';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useDataStore } from '../context/dataStore';
+import { resolveHospitalConfig, skipNextBackendStateSync, useDataStore, type LabOrder } from '../context/dataStore';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
+import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
+import PrintableLabReport from '../components/ui/PrintableLabReport';
 import { FormField, FormInput, FormSearchSelect, FormTextarea } from '../components/ui/form';
 import {
     LAB_TEMPLATE_CATALOG,
@@ -16,6 +18,10 @@ import {
     type LabTemplateSection,
     type TemplateSectionType
 } from '../data/labTemplateCatalog';
+import { downloadBlobContent, sanitizeDownloadName } from '../utils/downloads';
+import { buildLabReportTemplateSections } from '../utils/labReportTemplateContent';
+import { resolveServiceLabels } from '../utils/serviceLabels';
+import { updateLabOrder as updateLabOrderRequest } from '../utils/api';
 
 const normalizeCategory = (raw: string) => (raw || '').trim() || 'Custom';
 
@@ -218,6 +224,8 @@ export default function LabTemplatesPage() {
     const currentRole = state.currentUser?.role;
     const currentUserName = state.currentUser?.name || 'user';
     const rolePolicy = getRolePolicy(currentRole);
+    const hospitalConfig = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
+    const serviceLabels = resolveServiceLabels(state.hospitalConfig);
 
     const catalogTemplates = useMemo(() => buildDefaultLabTemplates(), []);
     const templates = useMemo(() => {
@@ -262,6 +270,7 @@ export default function LabTemplatesPage() {
             templateId: String(routeState.templateId || '')
         };
     }, [location.state]);
+    const hasLinkedWorkflowOrder = Boolean(linkedWorkflowContext.orderId || linkedWorkflowContext.patientUhid);
 
     const templateLibrary = useMemo(
         () => templates.map(t => ensureScalableLabTemplate({ ...t, category: normalizeCategory(t.category) }, currentUserName)),
@@ -340,6 +349,10 @@ export default function LabTemplatesPage() {
             linkedOrder?.templateId ||
             '';
         if (linkedTemplateId) {
+            const linkedTemplate = templateLibrary.find(template => template.id === linkedTemplateId);
+            if (linkedTemplate) {
+                setCategoryFilter(normalizeCategory(linkedTemplate.category));
+            }
             setSelectedTemplateId(linkedTemplateId);
         }
         setNoteContext(prev => ({
@@ -354,7 +367,7 @@ export default function LabTemplatesPage() {
             collection_time: linkedOrder?.orderedAt || prev.collection_time,
             diagnosis: linkedOrder?.provisionalDiagnosis || prev.diagnosis
         }));
-    }, [linkedWorkflowContext, state.labOrders, state.patients]);
+    }, [linkedWorkflowContext, state.labOrders, state.patients, templateLibrary]);
 
     const applyVoiceValue = useCallback(
         (sectionId: string, value: string) => {
@@ -729,6 +742,117 @@ export default function LabTemplatesPage() {
         });
         return matchedOrders.length;
     };
+    const pushDoctorDeliveryTask = (order: LabOrder, template: LabTemplate) => {
+        const doctor = resolveDoctorStaff(order.doctorId, order.doctorStaffId);
+        if (!doctor) return;
+        const taskId = `LAB-TPL-DELIVERED-${template.id}-${order.id}`;
+        if ((state.tasks || []).some(task => task.id === taskId)) return;
+        const now = new Date();
+        dispatch({
+            type: 'ADD_TASK',
+            payload: {
+                id: taskId,
+                staffId: doctor.id,
+                assignedBy: state.currentUser?.id || 'system',
+                createdAt: now.toISOString(),
+                title: `Lab Report Delivered: ${order.testName}`,
+                description: `Published and delivered report for ${order.patientUhid}. Review in patient portfolio. [LAB:${order.id}]`,
+                date: now.toISOString().split('T')[0],
+                startTime: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+                endTime: '',
+                type: 'Task',
+                actionType: 'Result Review',
+                status: 'Pending',
+                priority: order.urgency === 'stat' ? 'High' : 'Medium',
+                visibility: 'Individual'
+            }
+        });
+    };
+    const saveLabOrderThroughDelivery = async (sourceOrder: LabOrder, finalOrder: LabOrder) => {
+        const statusPath: LabOrder['status'][] = ['ordered', 'sample-collected', 'processing', 'completed', 'delivered'];
+        const currentIndex = statusPath.indexOf(String(sourceOrder.status || 'ordered') as LabOrder['status']);
+        const startIndex = currentIndex >= 0 ? currentIndex : 0;
+        let savedOrder: LabOrder = sourceOrder;
+        for (let index = startIndex + 1; index < statusPath.length; index += 1) {
+            const status = statusPath[index];
+            const payload: LabOrder = {
+                ...(status === 'completed' || status === 'delivered' ? finalOrder : savedOrder),
+                id: savedOrder.id,
+                status,
+                sampleCollectedAt: savedOrder.sampleCollectedAt || finalOrder.sampleCollectedAt,
+                sampleCollectedBy: savedOrder.sampleCollectedBy || finalOrder.sampleCollectedBy,
+                accessionNo: savedOrder.accessionNo || finalOrder.accessionNo,
+                processingStartedAt: savedOrder.processingStartedAt || finalOrder.processingStartedAt
+            };
+            savedOrder = await updateLabOrderRequest(savedOrder.id, payload as unknown as Record<string, unknown>) as LabOrder;
+            skipNextBackendStateSync();
+            dispatch({ type: 'UPDATE_LAB_ORDER', payload: savedOrder });
+        }
+        if (sourceOrder.status === 'delivered') {
+            savedOrder = await updateLabOrderRequest(sourceOrder.id, finalOrder as unknown as Record<string, unknown>) as LabOrder;
+            skipNextBackendStateSync();
+            dispatch({ type: 'UPDATE_LAB_ORDER', payload: savedOrder });
+        }
+        return savedOrder;
+    };
+    const deliverLinkedOrderFromTemplate = async (template: LabTemplate) => {
+        if (!linkedWorkflowContext.orderId && !linkedWorkflowContext.patientUhid) return null;
+        const linkedOrder = (state.labOrders || []).find(order =>
+            (linkedWorkflowContext.orderId && order.id === linkedWorkflowContext.orderId) ||
+            (linkedWorkflowContext.patientUhid && order.patientUhid === linkedWorkflowContext.patientUhid)
+        );
+        if (!linkedOrder) return null;
+        const nowIso = new Date().toISOString();
+        const ctx = withPreviewDefaults(noteContext);
+        const payload = {
+            schemaVersion: 1,
+            orderId: linkedOrder.id,
+            patientUhid: linkedOrder.patientUhid,
+            templateId: template.id,
+            templateName: template.testName,
+            rows: [],
+            templateSections: buildLabReportTemplateSections(template, ctx),
+            interpretation: '',
+            notes: '',
+            enteredAt: nowIso,
+            enteredBy: currentUserName
+        };
+        const completedOrder: LabOrder = {
+            ...linkedOrder,
+            status: 'completed',
+            sampleCollectedAt: linkedOrder.sampleCollectedAt || nowIso,
+            sampleCollectedBy: linkedOrder.sampleCollectedBy || currentUserName,
+            accessionNo: linkedOrder.accessionNo || `ACC-${String(linkedOrder.orderNo || linkedOrder.id).replace(/[^A-Z0-9]/gi, '').slice(-8).toUpperCase()}`,
+            processingStartedAt: linkedOrder.processingStartedAt || nowIso,
+            templateId: template.id,
+            templateName: template.testName,
+            templateVersion: template.version,
+            templateSnapshot: serializeSections(template.sections),
+            result: String(linkedOrder.result || '').trim() || `${template.testName} report published`,
+            resultDetails: buildNoteText(template, ctx),
+            resultStructuredData: JSON.stringify(payload),
+            resultStructuredEnteredAt: nowIso,
+            resultStructuredEnteredBy: currentUserName,
+            resultEnteredAt: linkedOrder.resultEnteredAt || nowIso,
+            resultVerifiedBy: currentUserName,
+            resultVerifiedAt: nowIso,
+            sharedWithDoctor: false
+        };
+        const deliveredOrder: LabOrder = {
+            ...completedOrder,
+            status: 'delivered',
+            deliveredBy: currentUserName,
+            deliveredAt: nowIso,
+            resultSharedAt: nowIso,
+            resultSharedBy: currentUserName,
+            resultSharedStatus: 'sent',
+            resultSharedChannels: ['doctor-dashboard'],
+            sharedWithDoctor: false
+        };
+        const savedOrder = await saveLabOrderThroughDelivery(linkedOrder, deliveredOrder);
+        pushDoctorDeliveryTask(savedOrder, template);
+        return savedOrder;
+    };
 
     const handleSubmitForReview = () => {
         if (!selectedTemplate) return;
@@ -740,8 +864,26 @@ export default function LabTemplatesPage() {
         pushReviewTasks(selectedTemplate);
         addToast('Template moved to In Review and routed for approval', 'success');
     };
+    const handlePublishLinkedResult = async () => {
+        if (!selectedTemplate) return;
+        if (!rolePolicy.edit) {
+            addToast('You do not have permission to publish linked lab results', 'error');
+            return;
+        }
+        try {
+            const deliveredOrder = await deliverLinkedOrderFromTemplate(selectedTemplate);
+            if (!deliveredOrder) {
+                addToast('No linked lab order found to complete', 'error');
+                return;
+            }
+            addToast('Result published and workflow delivered', 'success');
+            navigate('/labs', { state: { orderId: deliveredOrder.id, activeTab: 'history' } });
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to publish and deliver result.', 'error');
+        }
+    };
 
-    const handleApproveAndPublish = () => {
+    const handleApproveAndPublish = async () => {
         if (!selectedTemplate) return;
         if (!rolePolicy.approve) {
             addToast('You do not have permission to approve/publish templates', 'error');
@@ -753,19 +895,27 @@ export default function LabTemplatesPage() {
             approvedAt: new Date().toISOString(),
             effectiveFrom: selectedTemplate.effectiveFrom || new Date().toISOString().split('T')[0]
         }, { bumpVersion: true });
-        const linkedCount = pushDoctorResultTasks(selectedTemplate);
+        const deliveredOrder = await deliverLinkedOrderFromTemplate(selectedTemplate);
+        const linkedCount = deliveredOrder ? 1 : pushDoctorResultTasks(selectedTemplate);
         addToast(linkedCount > 0
-        ? `Template approved and published. ${linkedCount} linked patient result(s) routed to doctor insights.`
+        ? `Template approved, published, and ${deliveredOrder ? 'delivered to the linked order' : `${linkedCount} linked patient result(s) routed to doctor insights`}.`
             : 'Template approved and published. It is now live for lab result workflows.',
         'success');
+        if (deliveredOrder) {
+            navigate('/labs', { state: { orderId: deliveredOrder.id, activeTab: 'history' } });
+        }
     };
 
-    const handlePrintPreview = (template: LabTemplate) => {
+    const buildTemplatePreviewHtml = (template: LabTemplate) => {
         const ctx = withPreviewDefaults(noteContext);
         const rootStyles = window.getComputedStyle(document.documentElement);
         const brandPrimary = (rootStyles.getPropertyValue('--color-primary') || '#10B981').trim();
         const brandPrimaryLight = (rootStyles.getPropertyValue('--color-primary-light') || '#ecfdf5').trim();
         const brandPrimaryDark = (rootStyles.getPropertyValue('--color-primary-dark') || '#059669').trim();
+        const hospitalName = hospitalConfig.name || 'Healthcare Facility';
+        const hospitalAddress = [hospitalConfig.address, hospitalConfig.contact].filter(Boolean).join(', ');
+        const hospitalContact = [hospitalConfig.phone, hospitalConfig.email].filter(Boolean).join(' | ');
+        const hospitalLogo = String(hospitalConfig.logo || '').trim();
         const sectionHtml = template.sections.map(section => {
             const value = withPreviewTokens(section.value, ctx);
             if (section.type === 'table') {
@@ -789,15 +939,21 @@ export default function LabTemplatesPage() {
             }
             return `<div class="section"><div class="label">${escapeHtml(section.label)}</div><div class="text">${escapeHtml(value || '-')}</div></div>`;
         }).join('');
-        const win = window.open('', '_blank', 'width=900,height=700');
-        if (!win) return;
-        win.document.write(`
+        return `
             <html>
                 <head>
-                    <title>Lab Note Preview</title>
+                    <title>${escapeHtml(serviceLabels.labTemplate)} Preview</title>
                     <style>
                         body { font-family: Arial, sans-serif; margin: 24px; color: #0f172a; }
-                        .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 2px solid ${brandPrimaryLight}; }
+                        .letterhead { text-align: center; padding-bottom: 14px; border-bottom: 3px solid #0f172a; }
+                        .brand-row { display: flex; align-items: center; justify-content: center; gap: 18px; }
+                        .logo { width: 54px; height: 54px; border: 2px solid ${brandPrimary}; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: ${brandPrimary}; font-weight: 800; overflow: hidden; }
+                        .logo img { width: 100%; height: 100%; object-fit: contain; }
+                        .hospital { margin: 0; font-size: 28px; font-weight: 900; text-transform: uppercase; line-height: 1.05; }
+                        .subtitle, .contact { display: inline-block; margin-top: 10px; padding: 2px 6px; background: #d1d5db; color: #334155; }
+                        .subtitle { font-size: 17px; font-weight: 800; }
+                        .contact { font-size: 12px; }
+                        .header { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 2px solid ${brandPrimaryLight}; }
                         .title { font-size: 20px; font-weight: 800; }
                         .meta { font-size: 12px; color: #64748b; text-align: right; }
                         .patient { margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
@@ -822,6 +978,16 @@ export default function LabTemplatesPage() {
                     </style>
                 </head>
                 <body>
+                    <div class="letterhead">
+                        <div class="brand-row">
+                            <div class="logo">${hospitalLogo ? `<img src="${escapeHtml(hospitalLogo)}" alt="Hospital logo" />` : 'LB'}</div>
+                            <div>
+                                <h1 class="hospital">${escapeHtml(hospitalName)}</h1>
+                                <div class="subtitle">${escapeHtml(hospitalConfig.subtitle || 'Medical Center & Research Institute')}</div><br/>
+                                <div class="contact">${escapeHtml([hospitalAddress, hospitalContact].filter(Boolean).join(' | ') || 'Address not configured')}</div>
+                            </div>
+                        </div>
+                    </div>
                     <div class="header">
                         <div>
                             <div class="title">${escapeHtml(template.testName)}</div>
@@ -841,11 +1007,85 @@ export default function LabTemplatesPage() {
                     </div>
                 </body>
             </html>
-        `);
+        `;
+    };
+
+    const handlePrintPreview = (template: LabTemplate) => {
+        const html = buildTemplatePreviewHtml(template);
+        const win = window.open('', '_blank', 'width=900,height=700');
+        if (!win) return;
+        win.document.write(html);
         win.document.close();
         win.focus();
         win.print();
     };
+    const handleDownloadPreview = (template: LabTemplate) => {
+        downloadBlobContent(
+            buildTemplatePreviewHtml(template),
+            'text/html;charset=utf-8',
+            `${sanitizeDownloadName(`${template.testName || 'lab-note'}_template_preview`)}.html`
+        );
+    };
+    const resolvePreviewTemplate = (template?: LabTemplate | null) => template || selectedTemplate || visibleTemplates[0] || null;
+    const openReportPreview = (template?: LabTemplate | null) => {
+        const targetTemplate = resolvePreviewTemplate(template);
+        if (!targetTemplate) {
+            addToast('Select or create a template to preview', 'error');
+            return;
+        }
+        if (!selectedTemplateId || selectedTemplateId !== targetTemplate.id) {
+            setSelectedTemplateId(targetTemplate.id);
+        }
+        setPreviewTemplate(targetTemplate);
+    };
+    const previewContext = withPreviewDefaults(noteContext);
+    const buildPreviewPatient = (template: LabTemplate) => ({
+        id: `PREVIEW-PAT-${template.id}`,
+        uhid: previewContext.patient_uhid || 'P0000002',
+        name: previewContext.patient_name || 'Preview Patient',
+        age: Number(previewContext.patient_age || 32),
+        gender: (previewContext.patient_gender === 'F' ? 'F' : 'M') as 'M' | 'F',
+        phone: '09441267440',
+        bloodGroup: '',
+        ward: '',
+        bed: '',
+        admitDate: previewContext.collection_date || new Date().toISOString().split('T')[0],
+        doctor: previewContext.ordering_physician || 'Doctor Pending',
+        diagnosis: previewContext.diagnosis || 'Routine health screening',
+        status: 'outpatient' as const,
+        vitals: { bp: '', pulse: '', temp: '', spo2: '' }
+    });
+    const buildPreviewOrder = (template: LabTemplate) => ({
+        id: `PREVIEW-${template.id}`,
+        patientUhid: previewContext.patient_uhid || 'P0000002',
+        doctorId: previewContext.ordering_physician || 'Doctor Pending',
+        testName: template.testName,
+        category: template.category,
+        date: previewContext.collection_date || new Date().toISOString().split('T')[0],
+        orderedAt: previewContext.collection_time || '09:30',
+        urgency: 'routine' as const,
+        status: 'completed' as const,
+        price: 0,
+        billingStatus: 'waived' as const,
+        orderNo: `TPL-${template.id.slice(-6).toUpperCase()}`,
+        accessionNo: 'PREVIEW',
+        templateId: template.id,
+        templateName: template.testName,
+        templateVersion: template.version,
+        resultStructuredData: JSON.stringify({
+            schemaVersion: 1,
+            orderId: `PREVIEW-${template.id}`,
+            patientUhid: previewContext.patient_uhid || 'P0000002',
+            templateId: template.id,
+            templateName: template.testName,
+            rows: [],
+            templateSections: buildLabReportTemplateSections(template, previewContext),
+            interpretation: '',
+            notes: '',
+            enteredAt: new Date().toISOString(),
+            enteredBy: currentUserName
+        })
+    });
 
     return (
         <div className="space-y-6 pb-24 animate-fade-in">
@@ -853,8 +1093,8 @@ export default function LabTemplatesPage() {
                 <div className="px-6 py-5 border-b border-slate-200/70 bg-[linear-gradient(115deg,_rgba(16,185,129,0.16),_rgba(59,130,246,0.12),_rgba(236,72,153,0.08))]">
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                         <div>
-                            <h1 className="font-black text-text-main text-xl">Lab Note Template Studio</h1>
-                            <p className="text-xs text-text-muted">Build, organize, and reuse standardized Lab Notes by specialty.</p>
+                            <h1 className="font-black text-text-main text-xl">{serviceLabels.labTemplate} Studio</h1>
+                            <p className="text-xs text-text-muted">Build, organize, and reuse standardized {serviceLabels.labReport} formats by specialty.</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <div className="flex items-center gap-2 bg-white/70 border border-white/70 rounded-xl px-3 py-2 text-xs text-slate-500">
@@ -877,7 +1117,7 @@ export default function LabTemplatesPage() {
                                 onClick={() => navigate('/labs')}
                                 className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white/70 text-slate-700 text-sm font-semibold hover:bg-white transition-all"
                             >
-                                Back to Labs
+                                Back to {serviceLabels.labs}
                             </button>
                         </div>
                     </div>
@@ -1000,11 +1240,18 @@ export default function LabTemplatesPage() {
                     {visibleTemplates.slice(0, 9).map(template => {
                         const isSelected = selectedTemplateId === template.id;
                         return (
-                            <button
+                            <div
                                 key={`saved-${template.id}`}
-                                type="button"
+                                role="button"
+                                tabIndex={0}
                                 onClick={() => selectTemplate(template, { scroll: true })}
-                                className={`text-left rounded-xl border px-3 py-2.5 transition-all ${
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        selectTemplate(template, { scroll: true });
+                                    }
+                                }}
+                                className={`text-left rounded-xl border px-3 py-2.5 transition-all cursor-pointer ${
                                     isSelected
                                         ? 'border-primary bg-primary-light/80'
                                         : 'border-slate-200 hover:border-primary/40 hover:bg-primary-light/40'
@@ -1018,9 +1265,21 @@ export default function LabTemplatesPage() {
                                 </div>
                                 <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                                     <span>{template.category}</span>
-                                    <span>{template.usageCount || 0} uses</span>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                openReportPreview(template);
+                                            }}
+                                            className="rounded-md border border-accent/30 px-2 py-1 text-[10px] font-black uppercase text-accent hover:bg-accent-light"
+                                        >
+                                            Preview
+                                        </button>
+                                        <span>{template.usageCount || 0} uses</span>
+                                    </div>
                                 </div>
-                            </button>
+                            </div>
                         );
                     })}
                 </div>
@@ -1036,8 +1295,8 @@ export default function LabTemplatesPage() {
                             </div>
                             <div className="flex items-center gap-2">
                                 <button
-                                    onClick={() => setPreviewTemplate(selectedTemplate)}
-                                    disabled={!selectedTemplate}
+                                    onClick={() => openReportPreview()}
+                                    disabled={visibleTemplates.length === 0}
                                     className="text-[11px] font-black uppercase text-accent border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent-light transition-all disabled:opacity-50"
                                 >
                                     Preview
@@ -1456,8 +1715,8 @@ export default function LabTemplatesPage() {
                                         </div>
                                         <div className="mt-4 flex flex-wrap items-center gap-2">
                                             <button
-                                                onClick={() => setPreviewTemplate(selectedTemplate)}
-                                                disabled={!selectedTemplate}
+                                                onClick={() => openReportPreview()}
+                                                disabled={visibleTemplates.length === 0}
                                                 className="px-3 py-1.5 rounded-lg border border-accent/30 text-accent text-xs font-black uppercase tracking-wide hover:bg-accent-light disabled:opacity-50"
                                             >
                                                 Quick Preview
@@ -1481,13 +1740,23 @@ export default function LabTemplatesPage() {
                                             >
                                                 Submit For Review
                                             </button>
-                                            <button
-                                                onClick={handleApproveAndPublish}
-                                                disabled={!rolePolicy.approve || selectedTemplate.status === 'active'}
-                                                className="w-full px-4 py-2.5 rounded-xl border border-primary/40 text-primary text-sm font-semibold hover:bg-primary-light transition-all disabled:opacity-50"
-                                            >
-                                                Approve & Publish
-                                            </button>
+                                            {hasLinkedWorkflowOrder ? (
+                                                <button
+                                                    onClick={handlePublishLinkedResult}
+                                                    disabled={!rolePolicy.edit}
+                                                    className="w-full px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark transition-all disabled:opacity-50"
+                                                >
+                                                    Publish Result & Deliver
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    onClick={handleApproveAndPublish}
+                                                    disabled={!rolePolicy.approve || selectedTemplate.status === 'active'}
+                                                    className="w-full px-4 py-2.5 rounded-xl border border-primary/40 text-primary text-sm font-semibold hover:bg-primary-light transition-all disabled:opacity-50"
+                                                >
+                                                    Approve & Publish
+                                                </button>
+                                            )}
                                         </div>
                                         <div className="mt-4 text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-xl p-3">
                                             Template deletion is managed from template administration screens, not from this workflow editor.
@@ -1500,6 +1769,23 @@ export default function LabTemplatesPage() {
             </div>
 
             {previewTemplate && (
+                <PrintPreviewFrame
+                    title={`Preview: ${previewTemplate.testName}`}
+                    onClose={() => setPreviewTemplate(null)}
+                    onDownloadPdf={() => window.print()}
+                    downloadFileName={`${sanitizeDownloadName(`${previewTemplate.testName || 'lab-template'}_report_preview`)}.html`}
+                >
+                    <PrintableLabReport
+                        order={buildPreviewOrder(previewTemplate)}
+                        patient={buildPreviewPatient(previewTemplate)}
+                        doctorName={previewContext.ordering_physician || 'Doctor Pending'}
+                    />
+                </PrintPreviewFrame>
+            )}
+
+            {false && (() => {
+                const previewTemplate = (selectedTemplate || visibleTemplates[0]) as LabTemplate;
+                return (
                 <Modal
                     open={!!previewTemplate}
                     onClose={() => setPreviewTemplate(null)}
@@ -1640,6 +1926,12 @@ export default function LabTemplatesPage() {
 
                                     <div className="flex justify-end gap-2">
                                         <button
+                                            onClick={() => handleDownloadPreview(previewTemplate)}
+                                            className="px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100 transition-all"
+                                        >
+                                            Download
+                                        </button>
+                                        <button
                                             onClick={() => handlePrintPreview(previewTemplate)}
                                             className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-gray-50 transition-all"
                                         >
@@ -1651,7 +1943,8 @@ export default function LabTemplatesPage() {
                         })()}
                     </div>
                 </Modal>
-            )}
+                );
+            })()}
 
             {selectedTemplate && (
                 <Modal

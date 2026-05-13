@@ -23,7 +23,6 @@ export interface AdmissionFormDraft {
     username: string;
     role: AdminUser['role'];
     accountStatus: 'active' | 'inactive';
-    mfaRequired: boolean;
     tempPassword: string;
     // Step 3: Employment
     staffNo: string;

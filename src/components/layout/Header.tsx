@@ -1,7 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { useDataStore } from '../../context/dataStore';
+import { skipNextBackendStateSync, useDataStore } from '../../context/dataStore';
 import { useNavigate } from 'react-router-dom';
 import { changeOwnPassword, logoutFromBackend } from '../../utils/api';
+import { broadcastAuthSync } from '../../utils/authSync';
+import { doctorNameMatches, getPatientWorkspacePath } from '../../utils/appointments';
+import { buildHeaderNotifications } from '../../utils/headerNotifications';
+import { getRoleDisplayLabel } from '../../utils/roles';
+import { usePermissions } from '../../hooks/usePermissions';
 import Modal from '../ui/Modal';
 import { FormField, FormInput } from '../ui/form';
 import Button from '../ui/Button';
@@ -15,31 +20,36 @@ interface HeaderProps {
 }
 
 export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
+    const [showNotifications, setShowNotifications] = useState(false);
     const [showProfile, setShowProfile] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [showSearch, setShowSearch] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [isSavingPassword, setIsSavingPassword] = useState(false);
+    const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
     const [passwordForm, setPasswordForm] = useState({
         currentPassword: '',
         newPassword: '',
         confirmPassword: ''
     });
 
+    const notificationRef = useRef<HTMLDivElement>(null);
     const profileRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLDivElement>(null);
 
     const { state, dispatch } = useDataStore();
     const navigate = useNavigate();
     const { addToast } = useToast();
+    const permissions = usePermissions();
     const currentUser = state.currentUser;
+    const requiresPasswordSetup = Boolean(currentUser?.passwordSetRequired);
 
     const linkedStaff = useMemo(() => {
         if (!currentUser) return null;
         return state.staff.find(member =>
             member.id === currentUser.staffId ||
             member.id === currentUser.id ||
-            member.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+            doctorNameMatches(member.name, currentUser.name)
         ) || null;
     }, [currentUser, state.staff]);
 
@@ -53,9 +63,28 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
         .slice(0, 2)
         .toUpperCase();
 
+    const notificationStorageKey = useMemo(() => (
+        currentUser ? `hitas-header-notifications:dismissed:${currentUser.id}` : ''
+    ), [currentUser]);
+
+    const rawNotifications = useMemo(() => {
+        if (!currentUser) return [];
+        return buildHeaderNotifications({
+            state,
+            currentUser,
+            permissions,
+            linkedStaff,
+        });
+    }, [currentUser, linkedStaff, permissions, state]);
+
+    const notifications = useMemo(() => (
+        rawNotifications.filter(notification => !dismissedNotificationIds.includes(notification.id))
+    ), [dismissedNotificationIds, rawNotifications]);
+
     useEffect(() => {
         const handler = (e: MouseEvent) => {
             const target = e.target as Node;
+            if (notificationRef.current && !notificationRef.current.contains(target)) setShowNotifications(false);
             if (profileRef.current && !profileRef.current.contains(target)) setShowProfile(false);
             if (searchRef.current && !searchRef.current.contains(target)) setShowSearch(false);
         };
@@ -64,10 +93,33 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
     }, []);
 
     useEffect(() => {
-        if (currentUser?.passwordSetRequired) {
+        if (!notificationStorageKey) {
+            setDismissedNotificationIds([]);
+            return;
+        }
+        try {
+            const stored = window.localStorage.getItem(notificationStorageKey);
+            const parsed = stored ? JSON.parse(stored) : [];
+            setDismissedNotificationIds(Array.isArray(parsed) ? parsed.filter(value => typeof value === 'string') : []);
+        } catch {
+            setDismissedNotificationIds([]);
+        }
+    }, [notificationStorageKey]);
+
+    useEffect(() => {
+        if (!notificationStorageKey) return;
+        try {
+            window.localStorage.setItem(notificationStorageKey, JSON.stringify(dismissedNotificationIds));
+        } catch {
+            // Ignore storage failures to keep the header functional.
+        }
+    }, [dismissedNotificationIds, notificationStorageKey]);
+
+    useEffect(() => {
+        if (requiresPasswordSetup) {
             setShowPasswordModal(true);
         }
-    }, [currentUser?.passwordSetRequired]);
+    }, [requiresPasswordSetup]);
 
     const handleLogout = async () => {
         try {
@@ -76,6 +128,8 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
             // Keep local sign-out functional if backend is offline.
         }
         dispatch({ type: 'LOGOUT_USER' });
+        skipNextBackendStateSync();
+        broadcastAuthSync('logout');
         navigate('/login', { replace: true });
     };
 
@@ -87,9 +141,37 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
         });
     };
 
+    const toneStyles = {
+        critical: {
+            badge: 'bg-red-100 text-red-700 border-red-200',
+            icon: 'text-red-600 bg-red-50',
+        },
+        warning: {
+            badge: 'bg-amber-100 text-amber-700 border-amber-200',
+            icon: 'text-amber-600 bg-amber-50',
+        },
+        info: {
+            badge: 'bg-blue-100 text-blue-700 border-blue-200',
+            icon: 'text-blue-600 bg-blue-50',
+        },
+    } as const;
+
+    const dismissNotification = (notificationId: string) => {
+        setDismissedNotificationIds(current => current.includes(notificationId) ? current : [...current, notificationId]);
+    };
+
+    const clearAllNotifications = () => {
+        setDismissedNotificationIds(current => {
+            const known = new Set(current);
+            notifications.forEach(notification => known.add(notification.id));
+            return Array.from(known);
+        });
+        setShowNotifications(false);
+    };
+
     const handlePasswordChange = async () => {
         if (!currentUser) return;
-        if (!passwordForm.currentPassword.trim()) {
+        if (!requiresPasswordSetup && !passwordForm.currentPassword.trim()) {
             addToast('Current password is required.', 'error');
             return;
         }
@@ -104,9 +186,14 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
 
         setIsSavingPassword(true);
         try {
-            const updatedUser = await changeOwnPassword(passwordForm.currentPassword, passwordForm.newPassword);
+            const updatedUser = await changeOwnPassword(
+                requiresPasswordSetup ? undefined : passwordForm.currentPassword,
+                passwordForm.newPassword
+            );
             dispatch({ type: 'LOGIN_USER', payload: updatedUser });
-            addToast(currentUser.passwordSetRequired ? 'Password updated. Your account is ready to use.' : 'Password changed successfully.', 'success');
+            skipNextBackendStateSync();
+            broadcastAuthSync('refresh');
+            addToast(requiresPasswordSetup ? 'Password updated. Your account is ready to use.' : 'Password changed successfully.', 'success');
             setShowPasswordModal(false);
             resetPasswordForm();
         } catch (error) {
@@ -150,7 +237,7 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
             items: state.appointments.map(a => ({
                 id: `appointment-${a.id}`,
                 label: `Apt for ${a.patient} with ${a.doctor}`,
-                url: `/consultation?appointmentId=${encodeURIComponent(a.id)}`
+                url: getPatientWorkspacePath(a.uhid, 'assessments') || '/appointments'
             }))
         }
     ], [state.patients, state.staff, state.drugs, state.appointments]);
@@ -250,9 +337,118 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
             </div>
 
             <div className="flex items-center gap-2 md:gap-4 justify-end shrink-0">
+                <div ref={notificationRef} className="relative">
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowProfile(false);
+                            setShowNotifications(prev => !prev);
+                        }}
+                        className="ui-icon-button relative w-11 h-11 rounded-2xl flex items-center justify-center border border-slate-200 bg-white hover:bg-slate-50 transition-all"
+                        aria-label="Open notifications"
+                    >
+                        <span className="material-icons-outlined text-slate-600">notifications</span>
+                        {notifications.length > 0 && (
+                            <span className="absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1 rounded-full bg-red-500 text-white text-[11px] font-black flex items-center justify-center shadow-lg">
+                                {notifications.length > 9 ? '9+' : notifications.length}
+                            </span>
+                        )}
+                    </button>
+
+                    {showNotifications && (
+                        <div
+                            className="absolute right-0 top-full mt-4 w-[min(92vw,380px)] bg-white border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300 z-50"
+                            style={{ borderRadius: '24px' }}
+                        >
+                            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+                                <div>
+                                    <h4 className="text-[15px] font-bold text-slate-900">Notifications</h4>
+                                    <p className="text-[12px] text-slate-500">
+                                        {notifications.length > 0
+                                            ? `${notifications.length} live alert${notifications.length > 1 ? 's' : ''} based on your role and modules`
+                                            : 'No active alerts right now'}
+                                    </p>
+                                </div>
+                                {notifications.length > 0 && (
+                                    <button
+                                        onClick={clearAllNotifications}
+                                        className="text-[12px] font-bold text-slate-500 hover:text-slate-900 transition-colors"
+                                    >
+                                        Clear all
+                                    </button>
+                                )}
+                            </div>
+
+                            {notifications.length > 0 ? (
+                                <div className="max-h-[420px] overflow-y-auto px-3 py-3 space-y-2">
+                                    {notifications.map((notification) => (
+                                        <div
+                                            key={notification.id}
+                                            className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3"
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <button
+                                                    onClick={() => {
+                                                        setShowNotifications(false);
+                                                        if (notification.href === '#password-setup') {
+                                                            setShowPasswordModal(true);
+                                                            return;
+                                                        }
+                                                        navigate(notification.href);
+                                                    }}
+                                                    className="flex flex-1 items-start gap-3 text-left"
+                                                >
+                                                    <div className={`mt-0.5 w-10 h-10 rounded-2xl flex items-center justify-center ${toneStyles[notification.tone].icon}`}>
+                                                        <span className="material-icons-outlined text-[20px]">{notification.icon}</span>
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <p className="text-[13px] font-bold text-slate-900">{notification.title}</p>
+                                                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${toneStyles[notification.tone].badge}`}>
+                                                                {notification.tone}
+                                                            </span>
+                                                            {typeof notification.count === 'number' && notification.count > 0 && (
+                                                                <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-700">
+                                                                    {notification.count}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="mt-1 text-[12px] leading-5 text-slate-600">{notification.description}</p>
+                                                    </div>
+                                                </button>
+
+                                                <button
+                                                    onClick={() => dismissNotification(notification.id)}
+                                                    className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-all flex items-center justify-center"
+                                                    aria-label={`Clear ${notification.title}`}
+                                                    title="Clear notification"
+                                                >
+                                                    <span className="material-icons-outlined text-[18px]">close</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="px-6 py-10 text-center">
+                                    <div className="mx-auto w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                                        <span className="material-icons-outlined">notifications_none</span>
+                                    </div>
+                                    <p className="mt-4 text-[13px] font-semibold text-slate-700">Everything looks clear</p>
+                                    <p className="mt-1 text-[12px] text-slate-500">New alerts will appear here when live module data needs attention.</p>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+
                 <div ref={profileRef} className="relative ml-2">
                     <button
-                        onClick={(e) => { e.stopPropagation(); setShowProfile(prev => !prev); }}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowNotifications(false);
+                            setShowProfile(prev => !prev);
+                        }}
                         className="flex items-center justify-center transition-transform hover:scale-105 active:scale-95 focus:outline-none"
                     >
                         <div className="relative flex-shrink-0">
@@ -295,7 +491,7 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
                                 </div>
                                 <div>
                                     <h4 className="text-[17px] font-bold text-slate-900 tracking-tight leading-none mb-1">{currentUser.name}</h4>
-                                    <p className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">{currentUser.role}</p>
+                                    <p className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">{getRoleDisplayLabel(currentUser.role)}</p>
                                     {currentUser.passwordSetRequired && (
                                         <p className="mt-2 inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-amber-700">
                                             Password reset required
@@ -335,44 +531,53 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
             <Modal
                 open={showPasswordModal}
                 onClose={() => {
-                    if (isSavingPassword) return;
+                    if (isSavingPassword || requiresPasswordSetup) return;
                     setShowPasswordModal(false);
                     resetPasswordForm();
                 }}
-                title={currentUser?.passwordSetRequired ? 'Set Your New Password' : 'Change Password'}
+                title={requiresPasswordSetup ? 'Set Your New Password' : 'Change Password'}
                 size="sm"
+                closeOnBackdrop={!requiresPasswordSetup}
+                closeOnEscape={!requiresPasswordSetup}
+                hideCloseButton={requiresPasswordSetup}
                 footer={(
                     <>
-                        <Button variant="secondary" onClick={() => { setShowPasswordModal(false); resetPasswordForm(); }} disabled={isSavingPassword}>
-                            Cancel
-                        </Button>
-                        <Button onClick={handlePasswordChange} disabled={isSavingPassword}>
-                            {isSavingPassword ? 'Updating...' : 'Save Password'}
+                        {!requiresPasswordSetup && (
+                            <Button variant="secondary" onClick={() => { setShowPasswordModal(false); resetPasswordForm(); }} disabled={isSavingPassword}>
+                                Cancel
+                            </Button>
+                        )}
+                        <Button onClick={handlePasswordChange} isLoading={isSavingPassword} loadingLabel="Updating password">
+                            Save Password
                         </Button>
                     </>
                 )}
             >
                 <div className="space-y-4">
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                        {currentUser?.passwordSetRequired
+                        {requiresPasswordSetup
                             ? 'Your account is using a temporary password. Confirm it once, then set a new private password.'
                             : 'Use your current password to confirm your identity before saving a new one.'}
                     </div>
-                    <FormField label="Current Password" required>
-                        <FormInput
-                            type="password"
-                            value={passwordForm.currentPassword}
-                            onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
-                            autoComplete="current-password"
-                            icon="lock"
-                        />
-                    </FormField>
+                    {!requiresPasswordSetup && (
+                        <FormField label="Current Password" required>
+                            <FormInput
+                                type="password"
+                                value={passwordForm.currentPassword}
+                                onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
+                                autoComplete="current-password"
+                                placeholder="Current password"
+                                icon="lock"
+                            />
+                        </FormField>
+                    )}
                     <FormField label="New Password" required>
                         <FormInput
                             type="password"
                             value={passwordForm.newPassword}
                             onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
                             autoComplete="new-password"
+                            placeholder="New password"
                             icon="vpn_key"
                         />
                     </FormField>
@@ -382,6 +587,7 @@ export default function Header({ title, onMobileMenuToggle }: HeaderProps) {
                             value={passwordForm.confirmPassword}
                             onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
                             autoComplete="new-password"
+                            placeholder="Confirm new password"
                             icon="verified_user"
                         />
                     </FormField>

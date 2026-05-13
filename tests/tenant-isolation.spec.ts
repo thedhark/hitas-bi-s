@@ -184,6 +184,41 @@ const sampleTextDataUrl = (label: string) =>
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test.describe('Tenant Isolation API', () => {
+  test('fresh tenant branding reflects across bootstrap and restored session', async ({ request }) => {
+    const seed = `${Date.now().toString(36)}brand`;
+    const platformToken = await login(request, platformAdminEmail, platformAdminPassword);
+    const hospitalName = `Reflection Hospital ${seed.toUpperCase()}`;
+    const tenant = await createTenantWithAdmin(request, platformToken, `BR${seed}`, hospitalName);
+    const adminEmail = `${`br${seed}`.toLowerCase()}@tenant.test`;
+    const adminPassword = `${`br${seed}`.toLowerCase()}-pass`;
+
+    const bootstrap = await getJson(request, '/api/bootstrap', tenant.token);
+    const hospitalConfig = await getJson(request, '/api/hospital-config', tenant.token);
+    const restoredToken = await waitForTenantLogin(request, adminEmail, adminPassword);
+    const restoredBootstrap = await getJson(request, '/api/bootstrap', restoredToken);
+
+    expect(bootstrap.currentUser).toMatchObject({
+      tenantName: hospitalName,
+      tenantCode: tenant.hospitalCode,
+    });
+    expect(bootstrap.hospitalConfig).toMatchObject({
+      name: hospitalName,
+      hospitalCode: tenant.hospitalCode,
+    });
+    expect(hospitalConfig.hospitalConfig).toMatchObject({
+      name: hospitalName,
+      hospitalCode: tenant.hospitalCode,
+    });
+    expect(restoredBootstrap.currentUser).toMatchObject({
+      tenantName: hospitalName,
+      tenantCode: tenant.hospitalCode,
+    });
+    expect(restoredBootstrap.hospitalConfig).toMatchObject({
+      name: hospitalName,
+      hospitalCode: tenant.hospitalCode,
+    });
+  });
+
   test('patients, settings, and analytics stay tenant scoped', async ({ request }) => {
     const seed = Date.now().toString(36);
     const today = new Date().toISOString().slice(0, 10);

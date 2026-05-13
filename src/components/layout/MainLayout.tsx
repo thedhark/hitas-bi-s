@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import { useDataStore } from '../../context/dataStore';
+import { resolveHospitalConfig, useDataStore } from '../../context/dataStore';
+import { resolveServiceLabels } from '../../utils/serviceLabels';
 
 const pageTitles: Record<string, string> = {
   '/': 'Dashboard',
@@ -10,7 +11,6 @@ const pageTitles: Record<string, string> = {
     '/workspace': 'My Workspace',
     '/patients': 'Patients',
     '/appointments': 'Appointments',
-    '/consultation': 'Consultation',
     '/billing': 'Billing',
     '/pharmacy': 'Pharmacy',
     '/labs': 'Labs',
@@ -27,7 +27,10 @@ const pageTitles: Record<string, string> = {
     '/audit': 'Audit Log',
 };
 
-const resolvePageTitle = (pathname: string, fallbackTitle: string) => {
+const resolvePageTitle = (pathname: string, fallbackTitle: string, serviceLabels = resolveServiceLabels()) => {
+    if (pathname === '/pharmacy') return serviceLabels.pharmacy;
+    if (pathname === '/labs') return serviceLabels.labs;
+    if (pathname === '/labs/templates') return serviceLabels.labTemplate;
     const direct = pageTitles[pathname];
     if (direct) return direct;
     if (pathname.startsWith('/patients/')) return 'Patient Portfolio';
@@ -43,8 +46,10 @@ export default function MainLayout() {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [isSidebarAnimating, setIsSidebarAnimating] = useState(false);
     const location = useLocation();
+    const mainScrollRef = useRef<HTMLElement | null>(null);
     const shellPanelHeight = 'calc(100vh - var(--vanta-header-height, 64px) - (var(--vanta-shell-gap, 10px) * 3))';
     const SIDEBAR_TOTAL_MS = 520;
+    const routeContentKey = `${location.pathname}${location.search}`;
 
     const handleSidebarToggle = () => {
         if (isSidebarAnimating) return;
@@ -58,7 +63,9 @@ export default function MainLayout() {
         );
     };
 
-    const title = resolvePageTitle(location.pathname, state.hospitalConfig?.name || 'Hospital Workspace');
+    const hospitalConfig = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
+    const serviceLabels = resolveServiceLabels(hospitalConfig);
+    const title = resolvePageTitle(location.pathname, hospitalConfig.name || 'Hospital Workspace', serviceLabels);
 
     useEffect(() => {
         const mediaQuery = window.matchMedia('(min-width: 768px)');
@@ -74,6 +81,16 @@ export default function MainLayout() {
 
         return () => mediaQuery.removeEventListener('change', listener);
     }, []);
+
+    useEffect(() => {
+        document.title = 'Hitas BI';
+    }, [location.pathname, location.search]);
+
+    useEffect(() => {
+        if (mainScrollRef.current) {
+            mainScrollRef.current.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        }
+    }, [location.pathname, location.search]);
 
     return (
         <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible bg-bg-light">
@@ -101,7 +118,10 @@ export default function MainLayout() {
                 </div>
             )}
 
-            <main className="flex-1 overflow-y-scroll overflow-x-hidden print:overflow-visible bg-bg-light">
+            <main
+                ref={mainScrollRef}
+                className="flex-1 overflow-y-scroll overflow-x-hidden print:overflow-visible bg-bg-light"
+            >
                 <div className={`print:hidden ${mobileOpen ? 'hidden md:block' : 'block'}`}>
                     <Header
                         title={title}
@@ -119,6 +139,7 @@ export default function MainLayout() {
                     }}
                 >
                     <div
+                        key={routeContentKey}
                         className="flex-1 mx-auto"
                         style={{ width: 'calc(100% - (var(--vanta-shell-gap, 10px) * 2))' }}
                     >

@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { skipNextBackendStateSync, useDataStore, type StaffMember } from '../../context/dataStore';
 import { FormInput, FormSelect } from '../ui/form';
 import Pagination from '../ui/Pagination';
-import { readFileAsDataUrl } from '../../utils/mediaFiles';
-import { markAttendance as markAttendanceRequest, updateStaff as updateStaffRequest, updateStaffAvatar as updateStaffAvatarRequest } from '../../utils/api';
+import { createLeaveRequest, markAttendance as markAttendanceRequest, updateLeaveRequest, updateStaff as updateStaffRequest } from '../../utils/api';
+import { toLocalIsoDate } from '../../utils/dates';
+import { useToast } from '../ui/Toast';
+import { ButtonBusyDots } from '../ui/Button';
 
 export const currentStatusStyle: Record<string, { label: string; color: string; icon: string }> = {
     idle: { label: 'Idle', color: 'bg-slate-100 text-slate-700', icon: 'pause_circle' },
@@ -36,8 +38,11 @@ const daysBetweenInclusive = (start: Date, end: Date) => {
 
 export default function StaffProfileWorkspace({ staff }: { staff: StaffMember }) {
     const { state, dispatch } = useDataStore();
+    const { addToast } = useToast();
     const [showStatusMenu, setShowStatusMenu] = useState(false);
     const [isEditingProfile, setIsEditingProfile] = useState(false);
+    const [isSavingLeaveRequest, setIsSavingLeaveRequest] = useState(false);
+    const [leaveActionId, setLeaveActionId] = useState<string | null>(null);
     const [profileDraft, setProfileDraft] = useState({
         phone: staff.phone || '',
         email: staff.email || '',
@@ -49,8 +54,16 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
         staffNo: staff.staffNo || '',
         registrationNo: staff.registrationNo || '',
     });
+    const [leaveRequestDraft, setLeaveRequestDraft] = useState({
+        type: 'Annual',
+        startDate: toLocalIsoDate(),
+        endDate: toLocalIsoDate(),
+        reason: '',
+    });
     const [attendanceWindow, setAttendanceWindow] = useState<'30' | '90' | 'all'>('90');
     const [attendancePage, setAttendancePage] = useState(1);
+    const currentUser = state.currentUser;
+    const canReviewLeaveRequests = Boolean(currentUser && ['Super Admin', 'Admin', 'Human Resources', 'HR Manager', 'IT Manager', 'App Super Admin'].includes(currentUser.role));
 
     const attendanceLogs = useMemo(
         () => state.attendance.filter(row => row.staffId === staff.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
@@ -116,18 +129,15 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
     const cStatus = staff.currentStatus || 'available';
     const cStyle = currentStatusStyle[cStatus] || currentStatusStyle.available;
 
-    const markAttendance = async (status: 'Present' | 'Absent') => {
-        const now = new Date();
-        const isoDate = now.toISOString().split('T')[0];
-        const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-        const existing = state.attendance.find(log => log.staffId === staff.id && log.date === isoDate);
+    const markAttendance = async (status: 'Present' | 'Absent' | 'On Leave' | 'Weekly Off') => {
+        const isoDate = toLocalIsoDate();
         const payload = {
             staffId: staff.id,
             date: isoDate,
-            checkIn: status === 'Absent' ? '-' : (existing?.checkIn || time),
-            checkOut: status === 'Absent' ? '-' : (existing?.checkOut || '-'),
+            checkIn: '-',
+            checkOut: '-',
             status,
-            hours: existing?.hours || '-'
+            hours: '-'
         };
         skipNextBackendStateSync();
         dispatch({ type: 'MARK_ATTENDANCE', payload });
@@ -175,18 +185,75 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
         }
     };
 
-    const onSelectAvatarFile = async (file?: File) => {
-        if (!file) return;
-        const avatarDataUrl = await readFileAsDataUrl(file);
+    const submitLeaveRequest = async () => {
+        const startDate = leaveRequestDraft.startDate.trim();
+        const endDate = leaveRequestDraft.endDate.trim();
+        const reason = leaveRequestDraft.reason.trim();
+
+        if (!startDate || !endDate) {
+            addToast('Start date and end date are required.', 'error');
+            return;
+        }
+        if (endDate < startDate) {
+            addToast('End date cannot be earlier than the start date.', 'error');
+            return;
+        }
+        if (!reason) {
+            addToast('Please add a reason for the leave request.', 'error');
+            return;
+        }
+
+        const optimisticRequest = {
+            id: `TEMP-LVR-${Date.now()}`,
+            staffId: staff.id,
+            type: leaveRequestDraft.type as 'Sick' | 'Casual' | 'Annual' | 'Maternity' | 'Other',
+            startDate,
+            endDate,
+            reason,
+            status: 'Pending' as const,
+            appliedOn: toLocalIsoDate(),
+        };
+
+        setIsSavingLeaveRequest(true);
+        skipNextBackendStateSync();
+        dispatch({ type: 'ADD_LEAVE_REQUEST', payload: optimisticRequest });
+
         try {
-            const savedStaff = await updateStaffAvatarRequest(staff.id, {
-                avatar: avatarDataUrl,
-                mimeType: file.type || 'application/octet-stream'
-            });
+            const savedRequest = await createLeaveRequest(optimisticRequest as unknown as Record<string, unknown>);
+            dispatch({ type: 'LOAD_STATE', payload: { ...state, leaveRequests: [savedRequest, ...state.leaveRequests.filter(request => request.id !== optimisticRequest.id)] } });
             skipNextBackendStateSync();
-            dispatch({ type: 'UPDATE_STAFF', payload: savedStaff });
-        } catch {
-            // keep UI quiet if avatar sync fails
+            addToast('Leave request submitted successfully.', 'success');
+            setLeaveRequestDraft({
+                type: 'Annual',
+                startDate: toLocalIsoDate(),
+                endDate: toLocalIsoDate(),
+                reason: '',
+            });
+        } catch (error) {
+            dispatch({ type: 'LOAD_STATE', payload: { ...state, leaveRequests: state.leaveRequests.filter(request => request.id !== optimisticRequest.id) } });
+            addToast(error instanceof Error ? error.message : 'Unable to submit leave request.', 'error');
+        } finally {
+            setIsSavingLeaveRequest(false);
+        }
+    };
+
+    const reviewLeaveRequest = async (requestId: string, status: 'Approved' | 'Rejected') => {
+        const target = leaveLogs.find(log => log.id === requestId);
+        if (!target) return;
+
+        setLeaveActionId(requestId);
+        skipNextBackendStateSync();
+        dispatch({ type: 'UPDATE_LEAVE_STATUS', payload: { id: requestId, status } });
+
+        try {
+            await updateLeaveRequest(requestId, { ...target, status } as unknown as Record<string, unknown>);
+            skipNextBackendStateSync();
+            addToast(`Leave request ${status.toLowerCase()}.`, 'success');
+        } catch (error) {
+            dispatch({ type: 'UPDATE_LEAVE_STATUS', payload: { id: requestId, status: target.status } });
+            addToast(error instanceof Error ? error.message : 'Unable to update leave request.', 'error');
+        } finally {
+            setLeaveActionId(null);
         }
     };
 
@@ -208,12 +275,7 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                             </div>
                             {staff.preferredName && <p className="text-sm text-text-main mt-2">Preferred name: <span className="font-semibold">{staff.preferredName}</span></p>}
                             <p className="text-sm text-text-muted mt-1">{staff.role} • {staff.department} • {staff.id}</p>
-                            <p className="text-xs text-text-muted mt-2">Attendance actions are managed from HR Attendance workspace.</p>
-                            <label className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-primary cursor-pointer hover:underline">
-                                <span className="material-icons-outlined text-sm">upload</span>
-                                Update Photo
-                                <input type="file" accept="image/*" className="hidden" onChange={e => void onSelectAvatarFile(e.target.files?.[0])} />
-                            </label>
+                            <p className="text-xs text-text-muted mt-2">Attendance can be marked directly from this profile and tracked here day by day.</p>
                         </div>
                     </div>
 
@@ -230,6 +292,18 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                                 className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                             >
                                 Mark Absent
+                            </button>
+                            <button
+                                onClick={() => void markAttendance('On Leave')}
+                                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100"
+                            >
+                                Mark Leave
+                            </button>
+                            <button
+                                onClick={() => void markAttendance('Weekly Off')}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                                Weekly Off
                             </button>
                         </div>
                         <div className="relative">
@@ -433,7 +507,7 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                             <tr>
                                 <th className="px-5 py-3 text-left">Date</th>
                                 <th className="px-5 py-3 text-left">Status</th>
-                                <th className="px-5 py-3 text-right">Hours</th>
+                                <th className="px-5 py-3 text-left">Notes</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border-light">
@@ -443,7 +517,7 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                                     <td className="px-5 py-3">
                                         <span className="inline-flex rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">{log.status}</span>
                                     </td>
-                                    <td className="px-5 py-3 text-right text-text-main font-black">{log.hours}</td>
+                                    <td className="px-5 py-3 text-text-muted">{log.status === 'Present' ? 'Present for the day' : log.status}</td>
                                 </tr>
                             ))}
                             {filteredAttendanceLogs.length === 0 && (
@@ -474,7 +548,7 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                     {attendanceLogs.slice(0, 4).map(log => (
                         <div key={`${log.staffId}-${log.date}`} className="rounded-lg border border-border-light px-3 py-2">
                             <p className="text-sm font-semibold text-text-main">{log.date}</p>
-                            <p className="text-xs text-text-muted">{log.status} • {log.hours}</p>
+                            <p className="text-xs text-text-muted">{log.status}</p>
                         </div>
                     ))}
                     {leaveLogs.slice(0, 2).map(log => (
@@ -484,6 +558,132 @@ export default function StaffProfileWorkspace({ staff }: { staff: StaffMember })
                         </div>
                     ))}
                     {attendanceLogs.length === 0 && leaveLogs.length === 0 && <p className="text-sm text-text-muted">No activity records available.</p>}
+                </div>
+            </section>
+
+            <section className="rounded-xl border border-border-light bg-white p-5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 className="text-sm font-black uppercase tracking-[0.14em] text-text-muted">Leave Workflow</h2>
+                        <p className="mt-1 text-xs text-text-muted">Create leave requests for this staff profile and review pending approvals from the same screen.</p>
+                    </div>
+                    <div className="rounded-xl border border-border-light bg-slate-50 px-3 py-2 text-[11px] font-semibold text-text-muted">
+                        Pending requests: {leaveLogs.filter(log => log.status === 'Pending').length}
+                    </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <FormSelect
+                        className="rounded-lg"
+                        value={leaveRequestDraft.type}
+                        onChange={e => setLeaveRequestDraft(prev => ({ ...prev, type: e.target.value }))}
+                        options={[
+                            { value: 'Annual', label: 'Annual Leave' },
+                            { value: 'Casual', label: 'Casual Leave' },
+                            { value: 'Sick', label: 'Sick Leave' },
+                            { value: 'Maternity', label: 'Maternity Leave' },
+                            { value: 'Other', label: 'Other' },
+                        ]}
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                        <FormInput
+                            type="date"
+                            value={leaveRequestDraft.startDate}
+                            onChange={e => setLeaveRequestDraft(prev => ({ ...prev, startDate: e.target.value }))}
+                        />
+                        <FormInput
+                            type="date"
+                            value={leaveRequestDraft.endDate}
+                            onChange={e => setLeaveRequestDraft(prev => ({ ...prev, endDate: e.target.value }))}
+                        />
+                    </div>
+                </div>
+
+                <div className="mt-3">
+                    <FormInput
+                        value={leaveRequestDraft.reason}
+                        onChange={e => setLeaveRequestDraft(prev => ({ ...prev, reason: e.target.value }))}
+                        placeholder="Reason for leave request"
+                    />
+                </div>
+
+                <div className="mt-3 flex justify-end">
+                    <button
+                        onClick={() => void submitLeaveRequest()}
+                        disabled={isSavingLeaveRequest}
+                        aria-busy={isSavingLeaveRequest || undefined}
+                        className={`inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 ${isSavingLeaveRequest ? 'btn-busy' : ''}`}
+                    >
+                        {isSavingLeaveRequest ? 'Submitting leave request' : 'Submit Leave Request'}
+                        {isSavingLeaveRequest && <ButtonBusyDots />}
+                    </button>
+                </div>
+
+                <div className="mt-5 overflow-x-auto">
+                    <table className="table-unified w-full min-w-[760px] text-sm text-left table-fixed">
+                        <thead className="bg-slate-50 text-[11px] uppercase tracking-[0.14em] text-text-muted h-[48px]">
+                            <tr>
+                                <th className="px-4 py-3 text-left">Type</th>
+                                <th className="px-4 py-3 text-left">Dates</th>
+                                <th className="px-4 py-3 text-left">Reason</th>
+                                <th className="px-4 py-3 text-left">Status</th>
+                                <th className="px-4 py-3 text-left">Applied</th>
+                                <th className="px-4 py-3 text-left">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border-light">
+                            {leaveLogs.map(log => (
+                                <tr key={log.id} className="h-[64px] hover:bg-slate-50/60">
+                                    <td className="px-4 py-3 font-semibold text-text-main">{log.type}</td>
+                                    <td className="px-4 py-3 text-text-main">{log.startDate} to {log.endDate}</td>
+                                    <td className="px-4 py-3 text-text-muted">{log.reason || '--'}</td>
+                                    <td className="px-4 py-3">
+                                        <span className={`inline-flex rounded-md px-2 py-1 text-xs font-bold ${
+                                            log.status === 'Approved'
+                                                ? 'bg-emerald-100 text-emerald-700'
+                                                : log.status === 'Rejected'
+                                                    ? 'bg-rose-100 text-rose-700'
+                                                    : 'bg-amber-100 text-amber-700'
+                                        }`}>
+                                            {log.status}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-3 text-text-muted">{log.appliedOn}</td>
+                                    <td className="px-4 py-3">
+                                        {canReviewLeaveRequests && log.status === 'Pending' ? (
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => void reviewLeaveRequest(log.id, 'Approved')}
+                                                    disabled={leaveActionId === log.id}
+                                                    className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                                                >
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    onClick={() => void reviewLeaveRequest(log.id, 'Rejected')}
+                                                    disabled={leaveActionId === log.id}
+                                                    className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <span className="text-xs font-semibold text-text-muted">
+                                                {log.status === 'Pending' ? 'Awaiting review' : 'Reviewed'}
+                                            </span>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                            {leaveLogs.length === 0 && (
+                                <tr>
+                                    <td colSpan={6} className="px-4 py-10 text-center text-text-muted">
+                                        No leave requests recorded for this staff member yet.
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
                 </div>
             </section>
         </div>

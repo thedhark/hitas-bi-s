@@ -1,4 +1,5 @@
-import { useDataStore, type HospitalConfig } from '../../context/dataStore';
+import { resolveHospitalConfig, useDataStore } from '../../context/dataStore';
+import { resolveServiceLabels } from '../../utils/serviceLabels';
 
 export interface ReceiptItem {
     id: string;
@@ -6,6 +7,15 @@ export interface ReceiptItem {
     qty: number;
     price: number;
     amount: number;
+    hsnSac?: string;
+    expiryDate?: string;
+    gstRate?: number;
+    cgstRate?: number;
+    sgstRate?: number;
+    taxableAmount?: number;
+    taxAmount?: number;
+    cgstAmount?: number;
+    sgstAmount?: number;
 }
 
 export interface ReceiptData {
@@ -31,11 +41,12 @@ interface Props {
 
 export default function PrintablePharmacyReceipt({ data }: Props) {
     const { state } = useDataStore();
-    const cfg = state.hospitalConfig as HospitalConfig;
+    const cfg = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
+    const serviceLabels = resolveServiceLabels(cfg);
     if (!data) return null;
 
     const facilityName = cfg.name || 'Healthcare Facility';
-    const facilitySubtitle = cfg.subtitle || 'Pharmacy';
+    const facilitySubtitle = cfg.subtitle || serviceLabels.pharmacy;
     const facilityAddress = cfg.address || '';
     const facilityPhone = cfg.phone || '';
     const facilityEmail = cfg.email || '';
@@ -44,8 +55,9 @@ export default function PrintablePharmacyReceipt({ data }: Props) {
     const legacyGstRate = Math.min(100, Math.max(0, Number(data.gstRate ?? cfg.posGstRate ?? 5) || 0));
     const cgstRate = Math.min(100, Math.max(0, Number(data.cgstRate ?? cfg.posCgstRate ?? (legacyGstRate / 2)) || 0));
     const sgstRate = Math.min(100, Math.max(0, Number(data.sgstRate ?? cfg.posSgstRate ?? (legacyGstRate / 2)) || 0));
-    const cgst = Number(((data.subtotal * cgstRate) / 100).toFixed(2));
-    const sgst = Number(((data.subtotal * sgstRate) / 100).toFixed(2));
+    const hasItemTaxData = data.items.some(item => item.cgstAmount !== undefined || item.sgstAmount !== undefined || item.gstRate !== undefined);
+    const cgst = Number((hasItemTaxData ? data.items.reduce((sum, item) => sum + Number(item.cgstAmount || 0), 0) : ((data.subtotal * cgstRate) / 100)).toFixed(2));
+    const sgst = Number((hasItemTaxData ? data.items.reduce((sum, item) => sum + Number(item.sgstAmount || 0), 0) : ((data.subtotal * sgstRate) / 100)).toFixed(2));
 
     return (
         <div className="hidden print:block w-full max-w-3xl mx-auto bg-white text-black p-8 text-sm font-sans" id="printable-receipt">
@@ -58,7 +70,7 @@ export default function PrintablePharmacyReceipt({ data }: Props) {
                 <h1 className="text-2xl font-bold uppercase tracking-wider mb-1">{facilityName}</h1>
                 {facilityAddress && <p className="text-gray-700 whitespace-pre-line">{facilityAddress}</p>}
                 {headerContact && <p className="text-gray-700">{headerContact}</p>}
-                <h2 className="text-xl font-bold mt-4 uppercase">Pharmacy Invoice / Cash Receipt</h2>
+                <h2 className="text-xl font-bold mt-4 uppercase">{serviceLabels.pharmacy} Invoice / Cash Receipt</h2>
                 {facilitySubtitle && <p className="text-[11px] text-gray-500 font-semibold uppercase tracking-wider mt-1">{facilitySubtitle}</p>}
             </div>
 
@@ -79,10 +91,14 @@ export default function PrintablePharmacyReceipt({ data }: Props) {
                 <thead>
                     <tr className="border-y-2 border-black bg-gray-50">
                         <th className="py-2 px-2 text-center w-[5%] font-bold">S.No.</th>
-                        <th className="py-2 px-2 text-left font-bold border-l border-gray-300 w-[50%]">Item Description</th>
-                        <th className="py-2 px-2 text-right w-[15%] font-bold border-l border-gray-300">Qty</th>
-                        <th className="py-2 px-2 text-right w-[15%] font-bold border-l border-gray-300">Rate (INR)</th>
-                        <th className="py-2 px-2 text-right w-[15%] font-bold border-l border-gray-300">Amount (INR)</th>
+                        <th className="py-2 px-2 text-left font-bold border-l border-gray-300 w-[31%]">Item Description</th>
+                        <th className="py-2 px-2 text-center w-[9%] font-bold border-l border-gray-300">HSN</th>
+                        <th className="py-2 px-2 text-right w-[8%] font-bold border-l border-gray-300">Qty</th>
+                        <th className="py-2 px-2 text-right w-[11%] font-bold border-l border-gray-300">Rate</th>
+                        <th className="py-2 px-2 text-center w-[11%] font-bold border-l border-gray-300">Expiry</th>
+                        <th className="py-2 px-2 text-right w-[10%] font-bold border-l border-gray-300">CGST</th>
+                        <th className="py-2 px-2 text-right w-[10%] font-bold border-l border-gray-300">SGST</th>
+                        <th className="py-2 px-2 text-right w-[10%] font-bold border-l border-gray-300">Amount</th>
                     </tr>
                 </thead>
                 <tbody className="border-b-2 border-black">
@@ -90,8 +106,12 @@ export default function PrintablePharmacyReceipt({ data }: Props) {
                         <tr key={item.id} className="border-b border-gray-200">
                             <td className="py-2 px-2 text-center truncate max-w-0">{index + 1}</td>
                             <td className="py-2 px-2 border-l border-gray-300 truncate max-w-0">{item.name}</td>
+                            <td className="py-2 px-2 text-center border-l border-gray-300 truncate max-w-0">{item.hsnSac || '-'}</td>
                             <td className="py-2 px-2 text-right border-l border-gray-300 truncate max-w-0">{item.qty}</td>
                             <td className="py-2 px-2 text-right border-l border-gray-300 truncate max-w-0">{item.price.toFixed(2)}</td>
+                            <td className="py-2 px-2 text-center border-l border-gray-300 truncate max-w-0">{item.expiryDate || '-'}</td>
+                            <td className="py-2 px-2 text-right border-l border-gray-300 truncate max-w-0">{Number(item.cgstRate ?? cgstRate).toFixed(2)}%</td>
+                            <td className="py-2 px-2 text-right border-l border-gray-300 truncate max-w-0">{Number(item.sgstRate ?? sgstRate).toFixed(2)}%</td>
                             <td className="py-2 px-2 text-right font-medium border-l border-gray-300 truncate max-w-0">{item.amount.toFixed(2)}</td>
                         </tr>
                     ))}

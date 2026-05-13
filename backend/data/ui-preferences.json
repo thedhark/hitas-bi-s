@@ -1,1 +1,39 @@
-{}
+{
+  "LD-TNT-7S5H7J": {
+    "pharmacy_alert_controls_v1": {
+      "SR-D-GMJISA": {
+        "lowStock": {
+          "mode": "dismiss",
+          "updatedAt": "2026-05-10T13:01:41.366Z"
+        }
+      }
+    }
+  },
+  "TS-TNT-CJNPYC": {
+    "pharmacy_alert_controls_v1": {},
+    "tableWidths_Pharmacy_History_v2": [
+      60,
+      120,
+      200,
+      100,
+      140,
+      200,
+      100,
+      120,
+      140,
+      100,
+      70
+    ],
+    "tableWidths_Pharmacy": [
+      60,
+      250,
+      180,
+      150,
+      100,
+      100,
+      120,
+      100,
+      100
+    ]
+  }
+}

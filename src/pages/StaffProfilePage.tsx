@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDataStore } from '../context/dataStore';
 import StaffProfileWorkspace, { currentStatusStyle } from '../components/hr/StaffProfileWorkspace';
+import { doctorNameMatches } from '../utils/appointments';
 
 export { currentStatusStyle };
 
@@ -20,7 +21,12 @@ export default function StaffProfilePage() {
         return candidate;
     }, [id, state.currentUser?.id]);
 
-    const staff = state.staff.find(member => member.id === targetId);
+    const staff = state.staff.find(member =>
+        member.id === targetId ||
+        member.id === state.currentUser?.staffId ||
+        member.id === state.currentUser?.id ||
+        doctorNameMatches(member.name, state.currentUser?.name || '')
+    );
 
     if (!staff) {
         return (

@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     DEFAULT_ROLE_PERMISSIONS,
     genStaffNo,
     genId,
     type AdminUser,
+    type Department,
     type ModulePermissions,
     type PermissionLevel,
     type StaffMember,
 } from '../../context/dataStore';
 import { useDataStore } from '../../context/dataStore';
-import { createStaff, createUser } from '../../utils/api';
+import { createDepartment, createStaff, createUser, getNextGeneratedId } from '../../utils/api';
 import { useToast } from '../ui/Toast';
 import { FormField, FormInput, FormRow, FormSelect, FormTextarea } from '../ui/form';
 import Button from '../ui/Button';
@@ -21,17 +22,131 @@ import {
     type AdmissionStep,
 } from '../../utils/adminAdmission';
 import { readFileAsDataUrl } from '../../utils/mediaFiles';
+import { getRoleDisplayLabel } from '../../utils/roles';
 
 interface Props {
     onCancel: () => void;
     onSuccess: () => void;
 }
 
+const ADMISSION_DEPARTMENT_PRESETS: Array<Pick<Department, 'id' | 'name' | 'type' | 'floor'>> = [
+    { id: 'preset-general-medicine', name: 'General Medicine', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-general-surgery', name: 'General Surgery', type: 'Clinical', floor: 'Surgical Wing' },
+    { id: 'preset-pediatrics', name: 'Pediatrics', type: 'Clinical', floor: 'Pediatric Wing' },
+    { id: 'preset-obgyn', name: 'OBGYN', type: 'Clinical', floor: 'Women & Child Block' },
+    { id: 'preset-orthopedics', name: 'Orthopedics', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-cardiology', name: 'Cardiology', type: 'Clinical', floor: 'Cardiac Wing' },
+    { id: 'preset-neurology', name: 'Neurology', type: 'Clinical', floor: 'Speciality Block' },
+    { id: 'preset-pulmonology', name: 'Pulmonology', type: 'Clinical', floor: 'Speciality Block' },
+    { id: 'preset-dermatology', name: 'Dermatology', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-ent', name: 'ENT', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-ophthalmology', name: 'Ophthalmology', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-opd-triage', name: 'OPD Triage', type: 'Clinical', floor: 'OPD Block' },
+    { id: 'preset-emergency', name: 'Emergency', type: 'Clinical', floor: 'Emergency Wing' },
+    { id: 'preset-emergency-desk', name: 'Emergency Desk', type: 'Clinical', floor: 'Emergency Wing' },
+    { id: 'preset-icu', name: 'ICU', type: 'Clinical', floor: 'Critical Care Unit' },
+    { id: 'preset-nicu', name: 'NICU', type: 'Clinical', floor: 'Women & Child Block' },
+    { id: 'preset-picu', name: 'PICU', type: 'Clinical', floor: 'Pediatric Wing' },
+    { id: 'preset-day-care-unit', name: 'Day Care Unit', type: 'Clinical', floor: 'Day Care Center' },
+    { id: 'preset-procedure-room', name: 'Procedure Room', type: 'Clinical', floor: 'Procedure Suite' },
+    { id: 'preset-operation-theatre', name: 'Operation Theatre', type: 'Clinical', floor: 'Surgical Wing' },
+    { id: 'preset-labour-room', name: 'Labour Room', type: 'Clinical', floor: 'Women & Child Block' },
+    { id: 'preset-recovery', name: 'Recovery', type: 'Clinical', floor: 'Surgical Wing' },
+    { id: 'preset-cath-lab', name: 'Cath Lab', type: 'Clinical', floor: 'Cardiac Wing' },
+    { id: 'preset-endoscopy-suite', name: 'Endoscopy Suite', type: 'Clinical', floor: 'Diagnostics Block' },
+    { id: 'preset-radiology', name: 'Radiology', type: 'Clinical', floor: 'Diagnostics Block' },
+    { id: 'preset-laboratory', name: 'Laboratory', type: 'Clinical', floor: 'Diagnostics Block' },
+    { id: 'preset-pathology', name: 'Pathology', type: 'Clinical', floor: 'Diagnostics Block' },
+    { id: 'preset-physiotherapy', name: 'Physiotherapy', type: 'Clinical', floor: 'Rehab Unit' },
+    { id: 'preset-dialysis-unit', name: 'Dialysis Unit', type: 'Clinical', floor: 'Renal Care Unit' },
+    { id: 'preset-oncology', name: 'Oncology', type: 'Clinical', floor: 'Speciality Block' },
+    { id: 'preset-psychiatry', name: 'Psychiatry', type: 'Clinical', floor: 'Speciality Block' },
+    { id: 'preset-blood-bank', name: 'Blood Bank', type: 'Support', floor: 'Diagnostics Block' },
+    { id: 'preset-cssd', name: 'CSSD', type: 'Support', floor: 'Sterile Services' },
+    { id: 'preset-pharmacy', name: 'Pharmacy', type: 'Support', floor: 'Pharmacy Block' },
+    { id: 'preset-biomedical', name: 'Biomedical Engineering', type: 'Support', floor: 'Service Block' },
+    { id: 'preset-housekeeping', name: 'Housekeeping', type: 'Support', floor: 'Service Block' },
+    { id: 'preset-maintenance', name: 'Maintenance', type: 'Support', floor: 'Service Block' },
+    { id: 'preset-laundry', name: 'Laundry & Linen', type: 'Support', floor: 'Service Block' },
+    { id: 'preset-procurement', name: 'Procurement & Stores', type: 'Support', floor: 'Store Room' },
+    { id: 'preset-security', name: 'Security', type: 'Support', floor: 'Main Building' },
+    { id: 'preset-medical-records', name: 'Medical Records', type: 'Support', floor: 'Admin Annex' },
+    { id: 'preset-nutrition', name: 'Nutrition & Dietetics', type: 'Support', floor: 'Service Block' },
+    { id: 'preset-telemedicine-desk', name: 'Telemedicine Desk', type: 'Administrative', floor: 'Admin Annex' },
+    { id: 'preset-insurance-desk', name: 'Insurance Desk', type: 'Administrative', floor: 'Billing Office' },
+    { id: 'preset-reception', name: 'Reception & Registration', type: 'Administrative', floor: 'Main Building' },
+    { id: 'preset-billing', name: 'Billing', type: 'Administrative', floor: 'Billing Office' },
+    { id: 'preset-hr', name: 'Human Resources', type: 'Administrative', floor: 'Admin Annex' },
+    { id: 'preset-finance', name: 'Finance & Accounts', type: 'Administrative', floor: 'Admin Annex' },
+    { id: 'preset-it', name: 'IT', type: 'Administrative', floor: 'Admin Annex' },
+    { id: 'preset-quality', name: 'Quality & NABH', type: 'Administrative', floor: 'Admin Annex' },
+    { id: 'preset-admin', name: 'Administration', type: 'Administrative', floor: 'Admin Annex' },
+];
+
+const ADMISSION_LOCATION_PRESETS = [
+    { value: 'Main Building', label: 'Main Building' },
+    { value: 'OPD Block', label: 'OPD Block' },
+    { value: 'Emergency Wing', label: 'Emergency Wing' },
+    { value: 'Diagnostics Block', label: 'Diagnostics Block' },
+    { value: 'Procedure Suite', label: 'Procedure Suite' },
+    { value: 'Day Care Center', label: 'Day Care Center' },
+    { value: 'Cardiac Wing', label: 'Cardiac Wing' },
+    { value: 'Surgical Wing', label: 'Surgical Wing' },
+    { value: 'Women & Child Block', label: 'Women & Child Block' },
+    { value: 'Pediatric Wing', label: 'Pediatric Wing' },
+    { value: 'Critical Care Unit', label: 'Critical Care Unit' },
+    { value: 'Speciality Block', label: 'Speciality Block' },
+    { value: 'Rehab Unit', label: 'Rehab Unit' },
+    { value: 'Renal Care Unit', label: 'Renal Care Unit' },
+    { value: 'Pharmacy Block', label: 'Pharmacy Block' },
+    { value: 'Sterile Services', label: 'Sterile Services' },
+    { value: 'Service Block', label: 'Service Block' },
+    { value: 'Store Room', label: 'Store Room' },
+    { value: 'Admin Annex', label: 'Admin Annex' },
+    { value: 'Billing Office', label: 'Billing Office' },
+];
+
+const dedupeByValue = <T extends { value: string; label: string }>(options: T[]) => {
+    const seen = new Set<string>();
+    return options.filter((option) => {
+        const key = option.value.trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+};
+
 const emptyDraft = (): AdmissionFormDraft => ({
     fullName: '', preferredName: '', gender: '', dateOfBirth: '', avatar: '', primaryPhone: '', secondaryPhone: '', personalEmail: '', presentAddress: '', permanentAddress: '', emergencyContactName: '', emergencyContactRelation: '', emergencyContactPhone: '',
     staffNo: '', department: '', designation: '', reportingManagerId: '', employmentType: 'Full-time', joinDate: new Date().toISOString().slice(0, 10), probationStartDate: '', probationEndDate: '', shift: 'morning', shiftStart: '09:00', shiftEnd: '17:00', location: 'Main Building', staffStatus: 'on-duty', notes: '',
-    accountEmail: '', username: '', role: 'Admin', accountStatus: 'active', mfaRequired: true, tempPassword: '',
+    accountEmail: '', username: '', role: 'Admin', accountStatus: 'active', tempPassword: '',
 });
+
+const inferDepartmentTypeFromRole = (role: AdminUser['role']): Department['type'] => {
+    const normalizedRole = String(role || '').trim().toLowerCase();
+    if ([
+        'super admin',
+        'admin',
+        'human resources',
+        'hr manager',
+        'front desk',
+        'receptionist',
+        'it manager',
+    ].includes(normalizedRole)) {
+        return 'Administrative';
+    }
+    if ([
+        'pharmacy',
+        'pharmacist',
+        'lab',
+        'lab technician',
+        'maintenance',
+        'biomedical engineer',
+    ].includes(normalizedRole)) {
+        return 'Support';
+    }
+    return 'Clinical';
+};
 
 export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
     const { state, dispatch } = useDataStore();
@@ -44,24 +159,29 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
     const [permissionOverrides, setPermissionOverrides] = useState<Partial<ModulePermissions>>({});
     const [avatarUploading, setAvatarUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const lastSuggestedStaffNoRef = useRef('');
 
     const creatableRoles = useMemo(() => getAllowedCreatableRoles(currentUser?.role), [currentUser?.role]);
-    const nextStaffNo = useMemo(
+    const localNextStaffNo = useMemo(
         () => genStaffNo(staff, state.hospitalConfig?.hospitalCode || 'SR'),
         [staff, state.hospitalConfig?.hospitalCode]
     );
+    const [nextStaffNo, setNextStaffNo] = useState(localNextStaffNo);
     const seats = useMemo(() => getActiveUserSeatUsage(admins, subscription?.seatCount || 0), [admins, subscription?.seatCount]);
-    const roleOptions = useMemo(() => creatableRoles.map(role => ({ value: role, label: role })), [creatableRoles]);
+    const roleOptions = useMemo(() => creatableRoles.map(role => ({ value: role, label: getRoleDisplayLabel(role) })), [creatableRoles]);
     const isNursingProfile = draft.role === 'Nursing' || draft.role === 'Head Nurse' || draft.role === 'Nurse' || draft.role === 'Ward In-charge';
     const departmentOptions = useMemo(() => {
-        const clinical = departments.filter(department => department.type === 'Clinical');
+        const mergedDepartments = [...departments, ...ADMISSION_DEPARTMENT_PRESETS].filter((department, index, collection) =>
+            collection.findIndex(candidate => candidate.name.trim().toLowerCase() === department.name.trim().toLowerCase()) === index
+        );
+        const clinical = mergedDepartments.filter(department => department.type === 'Clinical');
         if (isNursingProfile) {
-            return clinical.length ? clinical : departments;
+            return clinical.length ? clinical : mergedDepartments;
         }
-        return departments;
+        return mergedDepartments;
     }, [departments, isNursingProfile]);
     const locationOptions = useMemo(() => {
-        const departmentFloors = departments
+        const departmentFloors = [...departments, ...ADMISSION_DEPARTMENT_PRESETS]
             .map(department => department.floor)
             .filter((floor): floor is string => Boolean(floor))
             .map(floor => ({ value: floor, label: floor }));
@@ -70,9 +190,9 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
             label: ward.floor ? `${ward.name} (${ward.floor})` : ward.name,
         }));
         if (isNursingProfile) {
-            return wardOptions.length ? wardOptions : departmentFloors;
+            return dedupeByValue(wardOptions.length ? [...wardOptions, ...departmentFloors] : [...departmentFloors, ...ADMISSION_LOCATION_PRESETS]);
         }
-        return departmentFloors.length ? departmentFloors : [{ value: 'Main Building', label: 'Main Building' }];
+        return dedupeByValue([...departmentFloors, ...ADMISSION_LOCATION_PRESETS]);
     }, [departments, isNursingProfile, wards]);
     const stepMeta: Array<{ id: AdmissionStep; title: string; subtitle: string }> = [
         { id: 1, title: 'Identity', subtitle: 'Personal and emergency details' },
@@ -83,7 +203,40 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
     const patch = <K extends keyof AdmissionFormDraft>(key: K, value: AdmissionFormDraft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
 
     useEffect(() => {
-        setDraft(prev => prev.staffNo ? prev : { ...prev, staffNo: nextStaffNo });
+        setNextStaffNo(localNextStaffNo);
+    }, [localNextStaffNo]);
+
+    useEffect(() => {
+        let disposed = false;
+
+        void (async () => {
+            try {
+                const freshStaffNo = await getNextGeneratedId('staff');
+                if (!disposed && freshStaffNo) {
+                    setNextStaffNo(freshStaffNo);
+                }
+            } catch {
+                // Keep the local fallback when the backend preview is unavailable.
+            }
+        })();
+
+        return () => {
+            disposed = true;
+        };
+    }, []);
+
+    useEffect(() => {
+        setDraft(prev => {
+            const currentStaffNo = String(prev.staffNo || '').trim().toUpperCase();
+            const lastSuggested = String(lastSuggestedStaffNoRef.current || '').trim().toUpperCase();
+            const nextSuggested = String(nextStaffNo || '').trim().toUpperCase();
+            if (!nextSuggested) return prev;
+            if (!currentStaffNo || currentStaffNo === lastSuggested) {
+                return { ...prev, staffNo: nextSuggested };
+            }
+            return prev;
+        });
+        lastSuggestedStaffNoRef.current = String(nextStaffNo || '').trim().toUpperCase();
     }, [nextStaffNo]);
 
     useEffect(() => {
@@ -154,60 +307,80 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
         const now = new Date().toISOString();
         const staffId = genId('ST');
         const adminId = genId('ADM');
-        const staffPayload: StaffMember = {
-            id: staffId,
-            staffNo: draft.staffNo.trim() || nextStaffNo,
-            name: draft.fullName.trim(),
-            designation: draft.designation.trim(),
-            preferredName: draft.preferredName || undefined,
-            gender: draft.gender || undefined,
-            dateOfBirth: draft.dateOfBirth || undefined,
-            role: draft.role,
-            department: draft.department.trim(),
-            shift: draft.shift,
-            shiftStart: draft.shiftStart,
-            shiftEnd: draft.shiftEnd,
-            phone: draft.primaryPhone.trim(),
-            secondaryPhone: draft.secondaryPhone || undefined,
-            email: draft.personalEmail.trim(),
-            joinDate: draft.joinDate,
-            presentAddress: draft.presentAddress || undefined,
-            permanentAddress: draft.permanentAddress || undefined,
-            emergencyContactName: draft.emergencyContactName || undefined,
-            emergencyContactRelation: draft.emergencyContactRelation || undefined,
-            emergencyContactPhone: draft.emergencyContactPhone || undefined,
-            location: draft.location || undefined,
-            employmentType: draft.employmentType,
-            probationStartDate: draft.probationStartDate || undefined,
-            probationEndDate: draft.probationEndDate || undefined,
-            notes: draft.notes || undefined,
-            status: draft.staffStatus,
-            rating: 4.0,
-            avatar: draft.avatar || undefined,
-            currentStatus: 'available',
-        };
+        const normalizedDepartmentName = draft.department.trim();
+        const existingDepartment = departments.find(
+            department => department.name.trim().toLowerCase() === normalizedDepartmentName.toLowerCase()
+        );
+        const presetDepartment = ADMISSION_DEPARTMENT_PRESETS.find(
+            department => department.name.trim().toLowerCase() === normalizedDepartmentName.toLowerCase()
+        );
 
-        const adminPayload: AdminUser = {
-            id: adminId,
-            name: draft.fullName.trim(),
-            username: draft.username.trim(),
-            email: draft.accountEmail.trim(),
-            password: draft.tempPassword || undefined,
-            staffId,
-            role: draft.role,
-            status: draft.accountStatus,
-            joinDate: draft.joinDate,
-            avatar: draft.avatar || undefined,
-            department: draft.department || undefined,
-            mfaRequired: draft.mfaRequired,
-            onboardingState: 'active',
-            invitedAt: undefined,
-            passwordSetRequired: true,
-            moduleRights: overrideEnabled ? permissionOverrides : undefined,
-        };
+        let savedDepartment: Department | null = existingDepartment || null;
 
         setIsSaving(true);
         try {
+            if (!savedDepartment && !presetDepartment && normalizedDepartmentName) {
+                savedDepartment = await createDepartment({
+                    id: genId('DEPT'),
+                    name: normalizedDepartmentName,
+                    type: inferDepartmentTypeFromRole(draft.role),
+                    floor: draft.location.trim(),
+                    status: 'Active',
+                }) as Department;
+                dispatch({ type: 'ADD_DEPARTMENT', payload: savedDepartment });
+            }
+
+            const resolvedDepartmentName = savedDepartment?.name || presetDepartment?.name || normalizedDepartmentName;
+            const staffPayload: StaffMember = {
+                id: staffId,
+                staffNo: draft.staffNo.trim() || nextStaffNo,
+                name: draft.fullName.trim(),
+                designation: draft.designation.trim(),
+                preferredName: draft.preferredName || undefined,
+                gender: draft.gender || undefined,
+                dateOfBirth: draft.dateOfBirth || undefined,
+                role: draft.role,
+                department: resolvedDepartmentName,
+                shift: draft.shift,
+                shiftStart: draft.shiftStart,
+                shiftEnd: draft.shiftEnd,
+                phone: draft.primaryPhone.trim(),
+                secondaryPhone: draft.secondaryPhone || undefined,
+                email: draft.personalEmail.trim(),
+                joinDate: draft.joinDate,
+                presentAddress: draft.presentAddress || undefined,
+                permanentAddress: draft.permanentAddress || undefined,
+                emergencyContactName: draft.emergencyContactName || undefined,
+                emergencyContactRelation: draft.emergencyContactRelation || undefined,
+                emergencyContactPhone: draft.emergencyContactPhone || undefined,
+                location: draft.location || undefined,
+                employmentType: draft.employmentType,
+                probationStartDate: draft.probationStartDate || undefined,
+                probationEndDate: draft.probationEndDate || undefined,
+                notes: draft.notes || undefined,
+                status: draft.staffStatus,
+                rating: 4.0,
+                avatar: draft.avatar || undefined,
+                currentStatus: 'available',
+            };
+
+            const adminPayload: AdminUser = {
+                id: adminId,
+                name: draft.fullName.trim(),
+                username: draft.username.trim(),
+                email: draft.accountEmail.trim(),
+                password: draft.tempPassword || undefined,
+                staffId,
+                role: draft.role,
+                status: draft.accountStatus,
+                joinDate: draft.joinDate,
+                avatar: draft.avatar || undefined,
+                department: resolvedDepartmentName || undefined,
+                onboardingState: 'active',
+                invitedAt: undefined,
+                passwordSetRequired: true,
+                moduleRights: overrideEnabled ? permissionOverrides : undefined,
+            };
             const savedStaff = await createStaff(staffPayload as unknown as Record<string, unknown>);
             const savedAdmin = await createUser(adminPayload as unknown as Record<string, unknown>);
 
@@ -379,10 +552,6 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                     <FormField label="Temporary Password" required error={errors.tempPassword}>
                         <FormInput value={draft.tempPassword} onChange={e => patch('tempPassword', e.target.value)} error={!!errors.tempPassword} />
                     </FormField>
-                    <div className="flex items-center justify-between rounded-lg border border-border-light px-3 py-2">
-                        <span className="text-sm font-semibold text-text-main">Require MFA</span>
-                        <button type="button" onClick={() => patch('mfaRequired', !draft.mfaRequired)} className="ui-switch" data-checked={draft.mfaRequired ? 'true' : 'false'} aria-pressed={draft.mfaRequired} aria-label="Toggle MFA requirement" />
-                    </div>
                     <div className="rounded-lg border border-border-light p-3 space-y-3">
                         <div className="flex items-center justify-between">
                             <p className="text-sm font-semibold text-text-main">Permission Overrides</p>
@@ -431,7 +600,17 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                             />
                         </FormField>
                         <FormField label="Department" required error={errors.department}>
-                            <FormSelect value={draft.department} onChange={e => patch('department', e.target.value)} options={[{ value: '', label: 'Select department' }, ...departmentOptions.map(d => ({ value: d.name, label: d.name }))]} />
+                            <FormSelect
+                                value={draft.department}
+                                onChange={e => patch('department', e.target.value)}
+                                placeholder="Select department"
+                                searchable
+                                options={departmentOptions.map((department) => ({
+                                    value: department.name,
+                                    label: department.name,
+                                }))}
+                                error={!!errors.department}
+                            />
                         </FormField>
                         <FormField label="Designation" required error={errors.designation}>
                             <FormInput
@@ -453,15 +632,12 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                             <FormInput type="time" value={draft.shiftEnd} onChange={e => patch('shiftEnd', e.target.value)} error={!!errors.shiftEnd} />
                         </FormField>
                     </FormRow>
-                    <FormRow cols={3}>
+                    <FormRow cols={2}>
                         <FormField label="Employment Type">
                             <FormSelect value={draft.employmentType} onChange={e => patch('employmentType', e.target.value as AdmissionFormDraft['employmentType'])} options={[{ value: 'Full-time', label: 'Full-time' }, { value: 'Part-time', label: 'Part-time' }, { value: 'Contract', label: 'Contract' }, { value: 'Intern', label: 'Intern' }]} />
                         </FormField>
                         <FormField label="Shift">
                             <FormSelect value={draft.shift} onChange={e => patch('shift', e.target.value as AdmissionFormDraft['shift'])} options={[{ value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' }, { value: 'night', label: 'Night' }, { value: 'off', label: 'Off' }]} />
-                        </FormField>
-                        <FormField label={isNursingProfile ? 'Nurse Place / Ward' : 'Location'}>
-                            <FormSelect value={draft.location} onChange={e => patch('location', e.target.value)} options={locationOptions.map(option => ({ value: option.value, label: option.label }))} />
                         </FormField>
                     </FormRow>
                     <FormRow cols={1}>
@@ -485,7 +661,7 @@ export default function AdminAdmissionWizard({ onCancel, onSuccess }: Props) {
                 <Button variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
                 <div className="flex gap-2">
                     {step > 1 && <Button variant="secondary" size="sm" onClick={() => setStep((step - 1) as AdmissionStep)}>Back</Button>}
-                    {step < 3 ? <Button size="sm" onClick={nextStep}>Next</Button> : <Button size="sm" onClick={() => { void save(); }}>{isSaving ? 'Saving...' : 'Complete Admission'}</Button>}
+                    {step < 3 ? <Button size="sm" onClick={nextStep}>Next</Button> : <Button size="sm" onClick={() => { void save(); }} isLoading={isSaving} loadingLabel="Completing admission">Complete Admission</Button>}
                 </div>
             </div>
         </div>

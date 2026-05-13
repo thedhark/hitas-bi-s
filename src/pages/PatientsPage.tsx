@@ -8,11 +8,15 @@ import EmptyState from '../components/ui/EmptyState';
 import Pagination from '../components/ui/Pagination';
 import PrintPreviewFrame from '../components/ui/PrintPreviewFrame';
 import PrintableDischargeSummary, { type DischargeData } from '../components/ui/PrintableDischargeSummary';
+import { ButtonBusyDots } from '../components/ui/Button';
 import { FormField, FormInput, FormSelect, FormTextarea, FormSection, FormRow, FormSearchSelect } from '../components/ui/form';
 import { useFormValidation } from '../hooks/useFormValidation';
 import { useToast } from '../components/ui/Toast';
-import BillingBrandWrapper from '../components/layout/BillingBrandWrapper';
-import { createPatient, createPharmacyOrder, createUnbilledCharge, deletePatient as deletePatientRequest, getNextGeneratedId, updatePatient as updatePatientRequest } from '../utils/api';
+import { assignBed, createPatient, createPharmacyOrder, createUnbilledCharge, deletePatient as deletePatientRequest, getNextGeneratedId, releaseBed, updatePatient as updatePatientRequest } from '../utils/api';
+import { getPatientWorkspacePath } from '../utils/appointments';
+import { isDoctorRosterMember, isDoctorScopedRole } from '../utils/roles';
+import { filterDoctorScopedHistory, patientMatchesDoctorUser } from '../utils/doctorScope';
+import { downloadReactElementAsHtml, sanitizeDownloadName } from '../utils/downloads';
 
 const statusBadge: Record<string, string> = {
     admitted: 'bg-blue-100 text-blue-700',
@@ -25,7 +29,7 @@ const statusBadge: Record<string, string> = {
 const emptyPatient: Omit<Patient, 'id'> = {
     uhid: '', name: '', age: 0, gender: 'F', phone: '', bloodGroup: 'O+', ward: '', bed: '', admitDate: '', doctor: '', diagnosis: '', status: 'outpatient',
     vitals: { bp: '', pulse: '', temp: '', spo2: '' },
-    emergencyContactName: '', emergencyContactPhone: '', address: '', medicalHistory: '', regDate: '', regTime: ''
+    email: '', emergencyContactName: '', emergencyContactPhone: '', address: '', medicalHistory: '', allergies: '', regDate: '', regTime: ''
 };
 
 type BabyDischargeDetails = {
@@ -140,7 +144,9 @@ export default function PatientsPage() {
     const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
     const patients = state.patients;
     const currentUser = state.currentUser;
-    const doctors = state.staff.filter(s => s.role.toLowerCase().includes('doctor') || s.role.toLowerCase().includes('surgeon') || s.role.toLowerCase().includes('pediatrician') || s.role.toLowerCase().includes('gynecologist') || s.name.startsWith('Dr.'));
+    const canViewFinancialLedger = currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin';
+    const isDoctorScopedUser = isDoctorScopedRole(currentUser?.role);
+    const doctors = state.staff.filter(isDoctorRosterMember);
     const wards = state.wards;
 
     const [search, setSearch] = useState('');
@@ -148,16 +154,25 @@ export default function PatientsPage() {
     const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
     const [form, setForm] = useState(emptyPatient);
     const [isManualUHID, setIsManualUHID] = useState(false);
+    const [nextUhidPreview, setNextUhidPreview] = useState('');
     const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
+    const [isSavingPatient, setIsSavingPatient] = useState(false);
 
+    const visiblePatients = useMemo(() => {
+        if (!currentUser) return patients;
+        if (!currentUser.role || !['Consultancy', 'Clinical', 'Chief Medical Officer', 'Senior Consultant', 'Doctor', 'Senior Doctor', 'Junior Doctor'].includes(currentUser.role)) {
+            return patients;
+        }
+        return patients.filter((patient) => patientMatchesDoctorUser(patient, currentUser, state.consultations || []));
+    }, [currentUser, patients, state.consultations]);
     const [selectedPatientUhid, setSelectedPatientUhid] = useState<string | null>(null);
-    const selectedPatient = useMemo(() => state.patients.find(p => p.uhid === selectedPatientUhid) || null, [state.patients, selectedPatientUhid]);
+    const selectedPatient = useMemo(() => visiblePatients.find(p => p.uhid === selectedPatientUhid) || null, [visiblePatients, selectedPatientUhid]);
     const [activeProfileTab, setActiveProfileTab] = useState<'timeline' | 'emr' | 'labs' | 'prescriptions' | 'financial'>('timeline');
 
     const historyData = useMemo(() => {
         if (!selectedPatient) return { appointments: [], consultations: [], labResults: [], surgeries: [], pharmacyOrders: [], labOrders: [], unbilledCharges: [] };
-        return getPatientHistory(state, selectedPatient.uhid);
-    }, [selectedPatient, state]);
+        return filterDoctorScopedHistory(getPatientHistory(state, selectedPatient.uhid), currentUser);
+    }, [currentUser, selectedPatient, state]);
     const financialData = {
         invoices: [] as Invoice[],
         ledgerTransactions: [] as LedgerTransaction[],
@@ -181,6 +196,12 @@ export default function PatientsPage() {
             setSoapForm({ subject: '', object: '', assessment: '', plan: '' });
         }
     }, [historyData.consultations]);
+
+    useEffect(() => {
+        if (!canViewFinancialLedger && activeProfileTab === 'financial') {
+            setActiveProfileTab('timeline');
+        }
+    }, [activeProfileTab, canViewFinancialLedger]);
     const [showDischarge, setShowDischarge] = useState<Patient | null>(null);
     const [page, setPage] = useState(1);
     const [patientType, setPatientType] = useState<'all' | 'ip' | 'op'>('all');
@@ -194,6 +215,7 @@ export default function PatientsPage() {
     const [rxFreq, setRxFreq] = useState('');
     const [rxDuration, setRxDuration] = useState('');
     const [rxInstr, setRxInstr] = useState('');
+    const [isSubmittingPrescription, setIsSubmittingPrescription] = useState(false);
 
     const handleAddRx = () => {
         const drug = state.drugs.find(d => d.id === rxDrug);
@@ -221,6 +243,7 @@ export default function PatientsPage() {
     };
 
     const submitPrescription = async () => {
+        if (isSubmittingPrescription) return;
         if (!selectedPatient) {
             addToast('Select a patient before sending prescription.', 'error');
             return;
@@ -247,6 +270,7 @@ export default function PatientsPage() {
             totalAmount
         };
 
+        setIsSubmittingPrescription(true);
         try {
             const savedOrder = await createPharmacyOrder(pharmacyOrder);
             const savedCharge = await createUnbilledCharge({
@@ -269,6 +293,8 @@ export default function PatientsPage() {
             setShowRxModal(false);
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to submit prescription.', 'error');
+        } finally {
+            setIsSubmittingPrescription(false);
         }
     };
 
@@ -276,7 +302,7 @@ export default function PatientsPage() {
     const patientTimeline = useMemo(() => {
         if (!selectedPatient) return [];
 
-        const history = getPatientHistory(state, selectedPatient.uhid);
+        const history = filterDoctorScopedHistory(getPatientHistory(state, selectedPatient.uhid), currentUser);
 
         const timeline = [
             ...history.appointments.map(a => ({
@@ -346,7 +372,7 @@ export default function PatientsPage() {
         return timeline.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }, [selectedPatient, state]);
 
-    const filtered = patients.filter(p => {
+    const filtered = visiblePatients.filter(p => {
         const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || p.uhid.toLowerCase().includes(search.toLowerCase());
 
         const isIP = p.status === 'admitted' || p.status === 'critical' || p.status === 'ot';
@@ -368,16 +394,23 @@ export default function PatientsPage() {
         setPage(1);
     }, [search, patientType]);
     const patientTableTitle = patientType === 'ip' ? 'In-Patients' : patientType === 'op' ? 'Out-Patients' : 'All Patients';
+    const canRegisterDirectPatient = canCreate && !isDoctorScopedUser;
+
+    const refreshPatientUhidPreview = async () => {
+        try {
+            const nextUhid = await getNextGeneratedId('uhid');
+            setNextUhidPreview(nextUhid);
+            return nextUhid;
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to generate UHID.', 'error');
+            return '';
+        }
+    };
 
     const openAdd = async () => {
         setEditingPatient(null);
         const now = new Date();
-        let generatedUhid = '';
-        try {
-            generatedUhid = await getNextGeneratedId('uhid');
-        } catch (error) {
-            addToast(error instanceof Error ? error.message : 'Unable to generate UHID.', 'error');
-        }
+        const generatedUhid = await refreshPatientUhidPreview();
         setForm({
             ...emptyPatient,
             uhid: generatedUhid,
@@ -396,6 +429,7 @@ export default function PatientsPage() {
             age: p.age,
             gender: p.gender,
             phone: p.phone,
+            email: p.email || '',
             bloodGroup: p.bloodGroup,
             ward: p.ward,
             bed: p.bed,
@@ -408,9 +442,11 @@ export default function PatientsPage() {
             emergencyContactPhone: p.emergencyContactPhone || '',
             address: p.address || '',
             medicalHistory: p.medicalHistory || '',
+            allergies: p.allergies || '',
             regDate: p.regDate || '',
             regTime: p.regTime || ''
         });
+        setNextUhidPreview(p.uhid);
         setShowRegForm(true);
     };
 
@@ -422,17 +458,19 @@ export default function PatientsPage() {
     });
 
     const handleSave = async () => {
+        if (isSavingPatient) return;
         if (!validateAll(form)) return;
         if (form.status !== 'outpatient' && (!form.ward || !form.bed || !form.admitDate)) {
             addToast('Ward, bed, and admit date are required for admitted/critical patients.', 'error');
             return;
         }
 
-
         // Determine old bed info (for edit case)
         const oldWard = editingPatient?.ward;
         const oldBed = editingPatient?.bed;
+        let savedPatientRecord: Patient | null = null;
 
+        setIsSavingPatient(true);
         try {
             if (editingPatient) {
                 const savedPatient = await updatePatientRequest(editingPatient.id, {
@@ -445,6 +483,7 @@ export default function PatientsPage() {
                     type: 'UPDATE_PATIENT',
                     payload: savedPatient
                 });
+                savedPatientRecord = savedPatient as Patient;
                 addToast(`${form.name} updated successfully`, 'success');
             } else {
                 const existingPatient = state.patients.find(p => p.uhid.toLowerCase() === form.uhid.toLowerCase());
@@ -459,6 +498,7 @@ export default function PatientsPage() {
                         type: 'UPDATE_PATIENT',
                         payload: savedPatient
                     });
+                    savedPatientRecord = savedPatient as Patient;
                     addToast(`${form.name} (Existing) updated successfully`, 'success');
                 } else {
                     const savedPatient = await createPatient({
@@ -471,34 +511,80 @@ export default function PatientsPage() {
                         type: 'ADD_PATIENT',
                         payload: savedPatient as Patient
                     });
+                    savedPatientRecord = savedPatient as Patient;
                     addToast(`${form.name} registered successfully`, 'success');
+                    void refreshPatientUhidPreview();
                 }
             }
         } catch (error) {
             addToast(error instanceof Error ? error.message : 'Unable to save patient record.', 'error');
+            setIsSavingPatient(false);
             return;
         }
 
         // --- Bed Sync ---
-        // If old bed changed or cleared, free it
-        if (oldWard && oldBed && (oldWard !== form.ward || oldBed !== form.bed)) {
+        const nextWardName = form.status !== 'outpatient' ? form.ward : '';
+        const nextBedNumber = form.status !== 'outpatient' ? form.bed : '';
+        const shouldReleaseOldBed = !!(oldWard && oldBed && (oldWard !== nextWardName || oldBed !== nextBedNumber));
+        const shouldAssignNewBed = !!(savedPatientRecord && nextWardName && nextBedNumber);
+
+        if (shouldReleaseOldBed) {
             const oldWardObj = wards.find(w => w.name === oldWard);
             const oldBedObj = oldWardObj?.beds.find(b => b.number === oldBed);
             if (oldWardObj && oldBedObj) {
-                dispatch({ type: 'UPDATE_BED', payload: { wardId: oldWardObj.id, bed: { ...oldBedObj, status: 'available', patientName: undefined, admitDate: undefined, doctorName: undefined } } });
+                try {
+                    await releaseBed({
+                        wardId: oldWardObj.id,
+                        bedId: oldBedObj.id,
+                        patientUhid: editingPatient?.uhid || form.uhid,
+                        note: 'Released from patient registration flow'
+                    });
+                    skipNextBackendStateSync();
+                } catch (error) {
+                    addToast(error instanceof Error ? error.message : 'Unable to release the previous bed assignment.', 'error');
+                    setIsSavingPatient(false);
+                    return;
+                }
+                dispatch({
+                    type: 'UPDATE_BED',
+                    payload: {
+                        wardId: oldWardObj.id,
+                        bed: { ...oldBedObj, status: 'available', patientName: undefined, patientUhid: undefined, admitDate: undefined, doctorName: undefined },
+                        patientUhid: editingPatient?.uhid || form.uhid
+                    }
+                });
             }
         }
-        // If new bed is assigned (and patient is admitted), mark it occupied and sync patient
-        if (form.status !== 'outpatient' && form.ward && form.bed) {
-            const wardObj = wards.find(w => w.name === form.ward);
-            const bedObj = wardObj?.beds.find(b => b.number === form.bed);
+
+        if (shouldAssignNewBed) {
+            const wardObj = wards.find(w => w.name === nextWardName);
+            const bedObj = wardObj?.beds.find(b => b.number === nextBedNumber);
             if (wardObj && bedObj) {
+                try {
+                    await assignBed({
+                        wardId: wardObj.id,
+                        bedId: bedObj.id,
+                        patientUhid: savedPatientRecord.uhid
+                    });
+                    skipNextBackendStateSync();
+                } catch (error) {
+                    addToast(error instanceof Error ? error.message : 'Unable to persist the bed assignment.', 'error');
+                    setIsSavingPatient(false);
+                    return;
+                }
                 dispatch({
                     type: 'UPDATE_BED',
                     payload: {
                         wardId: wardObj.id,
-                        bed: { ...bedObj, status: 'occupied', patientName: form.name, admitDate: form.admitDate || new Date().toISOString().split('T')[0], doctorName: form.doctor },
-                        patientUhid: form.uhid
+                        bed: {
+                            ...bedObj,
+                            status: 'occupied',
+                            patientName: savedPatientRecord.name,
+                            patientUhid: savedPatientRecord.uhid,
+                            admitDate: savedPatientRecord.admitDate || form.admitDate || new Date().toISOString().split('T')[0],
+                            doctorName: savedPatientRecord.doctor || form.doctor
+                        },
+                        patientUhid: savedPatientRecord.uhid
                     }
                 });
             }
@@ -506,7 +592,14 @@ export default function PatientsPage() {
 
         clearAllErrors();
         setShowRegForm(false);
+        setIsSavingPatient(false);
     };
+
+    useEffect(() => {
+        if (!showRegForm || editingPatient) return;
+        if (nextUhidPreview) return;
+        void refreshPatientUhidPreview();
+    }, [showRegForm, editingPatient, nextUhidPreview]);
 
     const [dischargeForm, setDischargeForm] = useState<DischargeFormState>(defaultDischargeFormState());
     const [printDischargeData, setPrintDischargeData] = useState<DischargeData | null>(null);
@@ -533,15 +626,14 @@ export default function PatientsPage() {
         setShowDischarge(p);
     };
 
-    const handlePrintDischarge = () => {
-        if (!showDischarge) return;
-        const history = getPatientHistory(state, showDischarge.uhid);
-        setPrintDischargeData({
-            patientName: showDischarge.name,
-            uhid: showDischarge.uhid,
-            wardBed: showDischarge.ward && showDischarge.bed ? `${showDischarge.ward} / Bed ${showDischarge.bed}` : 'Outpatient',
-            doctor: showDischarge.doctor,
-            admitDate: showDischarge.admitDate || showDischarge.admitDate || 'N/A',
+    const buildDischargePrintData = (currentPatient: Patient): DischargeData => {
+        const history = getPatientHistory(state, currentPatient.uhid);
+        return {
+            patientName: currentPatient.name,
+            uhid: currentPatient.uhid,
+            wardBed: currentPatient.ward && currentPatient.bed ? `${currentPatient.ward} / Bed ${currentPatient.bed}` : 'Outpatient',
+            doctor: currentPatient.doctor,
+            admitDate: currentPatient.admitDate || currentPatient.admitDate || 'N/A',
             dischargeDate: dischargeForm.dischargeDate,
             diagnosis: dischargeForm.diagnosis,
             condition: dischargeForm.condition,
@@ -551,7 +643,26 @@ export default function PatientsPage() {
             babyDetails: dischargeForm.hasBabyDetails ? dischargeForm.babyDetails : undefined,
             labs: history.labResults.map(l => ({ name: l.testName, date: l.date, result: l.result })),
             surgeries: history.surgeries.map(s => ({ procedure: s.procedure, date: s.date, notes: s.notes }))
-        });
+        };
+    };
+
+    const handlePrintDischarge = () => {
+        if (!showDischarge) return;
+        setPrintDischargeData(buildDischargePrintData(showDischarge));
+    };
+    const handleDownloadDischarge = () => {
+        if (!showDischarge) return;
+        const dischargeData = buildDischargePrintData(showDischarge);
+        downloadReactElementAsHtml(
+            <div className="print-root mx-auto">
+                <PrintableDischargeSummary data={dischargeData} autoClose={false} />
+            </div>,
+            {
+                title: `Discharge Summary - ${showDischarge.name}`,
+                fileName: `${sanitizeDownloadName(`${showDischarge.uhid}_discharge_summary_${dischargeForm.dischargeDate || new Date().toISOString().split('T')[0]}`)}.html`,
+                bodyClassName: 'print-preview-active'
+            }
+        );
     };
     const handleShareDischargeWhatsapp = async () => {
         if (!showDischarge) return;
@@ -600,6 +711,7 @@ export default function PatientsPage() {
                 age: patient.age,
                 gender: patient.gender,
                 phone: patient.phone,
+                email: patient.email || f.email,
                 bloodGroup: patient.bloodGroup,
                 diagnosis: patient.diagnosis || f.diagnosis,
                 doctor: patient.doctor || f.doctor,
@@ -607,7 +719,8 @@ export default function PatientsPage() {
                 emergencyContactName: patient.emergencyContactName || f.emergencyContactName,
                 emergencyContactPhone: patient.emergencyContactPhone || f.emergencyContactPhone,
                 address: patient.address || f.address,
-                medicalHistory: patient.medicalHistory || f.medicalHistory
+                medicalHistory: patient.medicalHistory || f.medicalHistory,
+                allergies: patient.allergies || f.allergies
             }));
             addToast(`Existing patient data found for ${uhid}`, 'info');
         }
@@ -637,6 +750,7 @@ export default function PatientsPage() {
             <PrintPreviewFrame
                 title="Discharge Summary Preview"
                 onClose={() => setPrintDischargeData(null)}
+                downloadFileName={`${sanitizeDownloadName(`${printDischargeData.uhid}_discharge_summary_${printDischargeData.dischargeDate || new Date().toISOString().split('T')[0]}`)}.html`}
             >
                 <PrintableDischargeSummary data={printDischargeData} autoClose={false} />
             </PrintPreviewFrame>
@@ -646,32 +760,25 @@ export default function PatientsPage() {
     return (
         <>
             <div className="space-y-6 w-full">
-            <BillingBrandWrapper radiusClassName="rounded-xl">
-                    {/* Toolbar */}
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="overflow-x-auto no-scrollbar">
-                            <div className="ui-segmented-control min-w-max">
-                                {([
-                                    { key: 'all' as const, label: 'All Patients', icon: 'groups' },
-                                    { key: 'ip' as const, label: 'In-Patient (IP)', icon: 'king_bed' },
-                                    { key: 'op' as const, label: 'Out-Patient (OP)', icon: 'hail' },
-                                ]).map(opt => (
-                                    <button
-                                        key={opt.key}
-                                        onClick={() => setPatientType(opt.key)}
-                                        data-active={patientType === opt.key}
-                                        className="ui-segmented-button group"
-                                    >
-                                        <span className="material-icons-outlined text-[18px] transition-colors">{opt.icon}</span>
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3" />
+                <div className="overflow-x-auto no-scrollbar">
+                    <div className="ui-segmented-control min-w-max">
+                        {([
+                            { key: 'all' as const, label: 'All Patients', icon: 'groups' },
+                            { key: 'ip' as const, label: 'In-Patient (IP)', icon: 'king_bed' },
+                            { key: 'op' as const, label: 'Out-Patient (OP)', icon: 'hail' },
+                        ]).map(opt => (
+                            <button
+                                key={opt.key}
+                                onClick={() => setPatientType(opt.key)}
+                                data-active={patientType === opt.key}
+                                className="ui-segmented-button group"
+                            >
+                                <span className="material-icons-outlined text-[18px] transition-colors">{opt.icon}</span>
+                                {opt.label}
+                            </button>
+                        ))}
                     </div>
-
-            </BillingBrandWrapper>
+                </div>
 
                 <section className="mt-4 bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden">
                     {/* Patient Table */}
@@ -703,7 +810,7 @@ export default function PatientsPage() {
                                         </button>
                                         )}
                                 </div>
-                                {canCreate && (
+                                {canRegisterDirectPatient && (
                                     <button
                                         type="button"
                                         aria-label="Register New Patient"
@@ -939,7 +1046,13 @@ export default function PatientsPage() {
                                             <span className="text-[10px] font-black text-amber-800 uppercase tracking-widest">Known Allergies</span>
                                         </div>
                                         <p className="text-xs font-bold text-amber-900/70 leading-relaxed italic">
-                                            {selectedPatient.medicalHistory || 'No clinical allergies or significant history recorded.'}
+                                            {selectedPatient.allergies || 'No allergies recorded.'}
+                                        </p>
+                                    </div>
+                                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                                        <span className="text-[10px] font-black text-slate-700 uppercase tracking-widest">Past Medical History</span>
+                                        <p className="text-xs font-bold text-slate-700/80 leading-relaxed italic">
+                                            {selectedPatient.medicalHistory || 'No medical history recorded.'}
                                         </p>
                                     </div>
                                 </div>
@@ -949,7 +1062,13 @@ export default function PatientsPage() {
                                     <h4 className="text-[11px] font-black text-text-muted uppercase tracking-widest px-1">Care Team</h4>
                                     <div className="p-4 rounded-2xl bg-white border border-border-light shadow-sm space-y-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                                            <div
+                                                className="h-10 w-10 rounded-full flex items-center justify-center"
+                                                style={{
+                                                    backgroundColor: 'rgba(var(--brand-primary-rgb), 0.10)',
+                                                    color: 'var(--color-primary)',
+                                                }}
+                                            >
                                                 <span className="material-icons-outlined">medical_services</span>
                                             </div>
                                             <div>
@@ -959,11 +1078,17 @@ export default function PatientsPage() {
                                         </div>
                                         {selectedPatient.ward && (
                                             <div className="flex items-center gap-3 pt-3 border-t border-gray-50">
-                                                <div className="h-10 w-10 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center">
+                                                <div
+                                                    className="h-10 w-10 rounded-full flex items-center justify-center"
+                                                    style={{
+                                                        backgroundColor: 'rgba(var(--brand-accent-rgb), 0.10)',
+                                                        color: 'var(--color-accent)',
+                                                    }}
+                                                >
                                                     <span className="material-icons-outlined">meeting_room</span>
                                                 </div>
                                                 <div>
-                                                    <p className="text-[10px] font-black text-text-muted uppercase tracking-wider leading-none mb-1 text-purple-600">Location</p>
+                                                    <p className="text-[10px] font-black text-text-muted uppercase tracking-wider leading-none mb-1" style={{ color: 'var(--color-accent)' }}>Location</p>
                                                     <p className="text-sm font-black text-text-main">{selectedPatient.ward} / Bed {selectedPatient.bed}</p>
                                                 </div>
                                             </div>
@@ -973,10 +1098,16 @@ export default function PatientsPage() {
 
                                 <div className="space-y-4">
                                     <h4 className="text-[11px] font-black text-text-muted uppercase tracking-widest px-1">Billing Entity</h4>
-                                    <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/50 to-white border border-indigo-100 shadow-sm">
+                                    <div
+                                        className="p-4 rounded-2xl border shadow-sm"
+                                        style={{
+                                            background: `linear-gradient(to bottom right, rgba(var(--brand-primary-rgb), 0.08), white)`,
+                                            borderColor: 'rgba(var(--brand-primary-rgb), 0.18)',
+                                        }}
+                                    >
                                         <div className="flex items-center gap-3 mb-3">
-                                            <span className="material-icons-outlined text-indigo-600 text-lg">shield</span>
-                                            <span className="text-[10px] font-black text-indigo-800 uppercase tracking-widest">Coverage</span>
+                                            <span className="material-icons-outlined text-lg" style={{ color: 'var(--color-primary)' }}>shield</span>
+                                            <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'var(--color-primary-dark)' }}>Coverage</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1006,6 +1137,30 @@ export default function PatientsPage() {
                                 {/* Active View */}
                                 <div className="flex-1 overflow-y-auto p-10 scroll-smooth">
                                     <div className="max-w-full h-full flex flex-col">
+                                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
+                                            <div className="rounded-3xl border border-border-light bg-white p-5 shadow-sm">
+                                                <h4 className="text-xs font-black uppercase tracking-widest text-text-muted mb-4">Patient Details</h4>
+                                                <div className="grid grid-cols-2 gap-3 text-sm">
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Phone</p><p className="font-semibold text-text-main">{selectedPatient.phone || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Email</p><p className="font-semibold text-text-main break-all">{selectedPatient.email || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Diagnosis</p><p className="font-semibold text-text-main">{selectedPatient.diagnosis || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Registration</p><p className="font-semibold text-text-main">{selectedPatient.regDate || '--'}{selectedPatient.regTime ? `, ${selectedPatient.regTime}` : ''}</p></div>
+                                                    <div className="col-span-2"><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Address</p><p className="font-semibold text-text-main">{selectedPatient.address || '--'}</p></div>
+                                                </div>
+                                            </div>
+                                            <div className="rounded-3xl border border-border-light bg-white p-5 shadow-sm">
+                                                <h4 className="text-xs font-black uppercase tracking-widest text-text-muted mb-4">Emergency & Admission</h4>
+                                                <div className="grid grid-cols-2 gap-3 text-sm">
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Emergency Contact</p><p className="font-semibold text-text-main">{selectedPatient.emergencyContactName || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Emergency Phone</p><p className="font-semibold text-text-main">{selectedPatient.emergencyContactPhone || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Ward</p><p className="font-semibold text-text-main">{selectedPatient.ward || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Bed</p><p className="font-semibold text-text-main">{selectedPatient.bed || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Admit Date</p><p className="font-semibold text-text-main">{selectedPatient.admitDate || '--'}</p></div>
+                                                    <div><p className="text-[10px] font-black uppercase tracking-wider text-text-muted">Discharge Date</p><p className="font-semibold text-text-main">{selectedPatient.dischargeDate || '--'}</p></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
                                         {/* Tab Content: Timeline */}
                                         {activeProfileTab === 'timeline' && (
                                             <div className="animate-in slide-in-from-bottom-4 duration-500 h-full flex flex-col">
@@ -1053,13 +1208,13 @@ export default function PatientsPage() {
                                                                             <span className="text-xs font-bold text-text-muted uppercase tracking-tight">{v.doctor}</span>
                                                                         </div>
                                                                         {v.type === 'Consultation' ? (
-                                                                            <button
-                                                                                onClick={() => {
-                                                                                    setSelectedPatientUhid(null);
-                                                                                    navigate(`/consultation?appointmentId=${(v as any).appointmentId}`);
-                                                                                }}
-                                                                                className="px-4 py-2 bg-primary text-white text-[10px] font-black uppercase rounded-xl hover:bg-primary-dark transition-all flex items-center gap-2 shadow-lg shadow-primary/20"
-                                                                            >
+                                                                                 <button
+                                                                                     onClick={() => {
+                                                                                         setSelectedPatientUhid(null);
+                                                                                         navigate(getPatientWorkspacePath(selectedPatientUhid || undefined, 'assessments') || '/appointments');
+                                                                                     }}
+                                                                                     className="px-4 py-2 bg-primary text-white text-[10px] font-black uppercase rounded-xl hover:bg-primary-dark transition-all flex items-center gap-2 shadow-lg shadow-primary/20"
+                                                                                 >
                                                                                 Review Detailed Notes
                                                                                 <span className="material-icons-outlined text-sm">open_in_new</span>
                                                                             </button>
@@ -1274,7 +1429,7 @@ export default function PatientsPage() {
                                         )}
 
                                         {/* Financial Ledger */}
-                                        {activeProfileTab === 'financial' && (
+                                        {canViewFinancialLedger && activeProfileTab === 'financial' && (
                                             <div className="animate-in slide-in-from-bottom-4 duration-500">
                                                 <div className="flex items-center justify-between mb-8 px-1">
                                                     <h4 className="text-lg font-black text-text-main flex items-center gap-3">
@@ -1363,13 +1518,15 @@ export default function PatientsPage() {
                 size="lg"
                 footer={(
                     <div className="flex justify-end gap-3 w-full">
-                        <button onClick={() => { setShowRxModal(false); setPrescriptions([]); }} className="px-6 py-2.5 rounded-xl border border-border-light text-xs font-black uppercase text-text-muted hover:bg-gray-50 transition-all">Discard</button>
+                        <button disabled={isSubmittingPrescription} onClick={() => { setShowRxModal(false); setPrescriptions([]); }} className="px-6 py-2.5 rounded-xl border border-border-light text-xs font-black uppercase text-text-muted hover:bg-gray-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed">Discard</button>
                         <button
-                            disabled={prescriptions.length === 0}
+                            disabled={prescriptions.length === 0 || isSubmittingPrescription}
+                            aria-busy={isSubmittingPrescription || undefined}
                             onClick={submitPrescription}
-                            className="px-8 py-2.5 rounded-xl bg-primary text-white text-xs font-black uppercase shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all disabled:opacity-50 disabled:shadow-none"
+                            className={`inline-flex items-center justify-center gap-2 px-8 py-2.5 rounded-xl bg-primary text-white text-xs font-black uppercase shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all disabled:opacity-50 disabled:shadow-none ${isSubmittingPrescription ? 'btn-busy' : ''}`}
                         >
-                            Finalize & Send to Pharmacy
+                            {isSubmittingPrescription ? 'Sending to pharmacy' : 'Finalize & Send to Pharmacy'}
+                            {isSubmittingPrescription && <ButtonBusyDots />}
                         </button>
                     </div>
                 )}
@@ -1453,8 +1610,8 @@ export default function PatientsPage() {
             </Modal>
 
             {/* Add/Edit Modal */}
-            <Modal open={showRegForm} onClose={() => { clearAllErrors(); setShowRegForm(false); }} title={editingPatient ? 'Edit Patient' : 'Register New Patient'} size="lg"
-                footer={<><button onClick={() => { clearAllErrors(); setShowRegForm(false); }} className="px-4 py-2 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50">Cancel</button><button onClick={handleSave} className="px-6 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark">{editingPatient ? 'Update Patient' : 'Register Patient'}</button></>}>
+            <Modal open={showRegForm} onClose={() => { if (isSavingPatient) return; clearAllErrors(); setShowRegForm(false); }} title={editingPatient ? 'Edit Patient' : 'Register New Patient'} size="lg"
+                footer={<><button disabled={isSavingPatient} onClick={() => { clearAllErrors(); setShowRegForm(false); }} className="px-4 py-2 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button><button onClick={handleSave} disabled={isSavingPatient} aria-busy={isSavingPatient || undefined} className={`inline-flex items-center justify-center gap-2 px-6 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-70 disabled:cursor-not-allowed ${isSavingPatient ? 'btn-busy' : ''}`}>{isSavingPatient ? (editingPatient ? 'Updating patient' : 'Registering patient') : (editingPatient ? 'Update Patient' : 'Register Patient')}{isSavingPatient && <ButtonBusyDots />}</button></>}>
                 <div className="space-y-6">
                     <FormSection title="Personal Information">
                         <FormRow cols={3}>
@@ -1465,6 +1622,21 @@ export default function PatientsPage() {
                                 <div className="flex gap-2">
                                     <div className="flex-1">
                                         <FormInput value={form.uhid} readOnly={!isManualUHID} onChange={e => updateField('uhid', e.target.value)} />
+                                        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2">
+                                            <div>
+                                                <p className="text-[10px] font-bold uppercase tracking-widest text-blue-700">Next generated UHID</p>
+                                                <p className="text-sm font-mono font-semibold text-blue-900">{nextUhidPreview || 'Loading...'}</p>
+                                            </div>
+                                            {!editingPatient && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void refreshPatientUhidPreview()}
+                                                    className="rounded-md border border-blue-200 bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-700 transition-colors hover:bg-blue-100"
+                                                >
+                                                    Refresh
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                     <button type="button" onClick={() => setIsManualUHID(!isManualUHID)} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-xs font-bold transition-colors shadow-sm">{isManualUHID ? 'Lock' : 'Edit'}</button>
                                 </div>
@@ -1480,13 +1652,18 @@ export default function PatientsPage() {
                             <FormField label="Phone" error={errors.phone}>
                                 <FormInput value={form.phone} onChange={e => updateField('phone', e.target.value)} placeholder="Phone Number" />
                             </FormField>
+                            <FormField label="Email">
+                                <FormInput type="email" value={form.email || ''} onChange={e => updateField('email', e.target.value)} placeholder="patient@email.com" />
+                            </FormField>
+                        </FormRow>
+                        <FormRow cols={2}>
                             <FormField label="Blood Group">
                                 <FormSelect value={form.bloodGroup} onChange={e => updateField('bloodGroup', e.target.value)} options={['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(b => ({ value: b, label: b }))} />
                             </FormField>
+                            <FormField label="Address">
+                                <FormTextarea value={form.address} onChange={e => updateField('address', e.target.value)} rows={2} placeholder="Permanent Address" />
+                            </FormField>
                         </FormRow>
-                        <FormField label="Address">
-                            <FormTextarea value={form.address} onChange={e => updateField('address', e.target.value)} rows={2} placeholder="Permanent Address" />
-                        </FormField>
                     </FormSection>
 
                     <FormSection title="Clinical Workflow">
@@ -1513,12 +1690,15 @@ export default function PatientsPage() {
                             </FormField>
                         </FormRow>
                         {form.status !== 'outpatient' && (
-                            <FormRow cols={2}>
+                            <FormRow cols={3}>
                                 <FormField label="Ward">
                                     <FormSelect value={form.ward} onChange={e => { updateField('ward', e.target.value); updateField('bed', ''); }} options={wards.map(w => ({ value: w.name, label: w.name }))} placeholder="Select Ward" />
                                 </FormField>
                                 <FormField label="Bed">
                                     <FormSelect value={form.bed} onChange={e => updateField('bed', e.target.value)} options={wards.find(w => w.name === form.ward)?.beds.filter(b => b.status === 'available' || b.number === form.bed).map(b => ({ value: b.number, label: b.number })) || []} disabled={!form.ward} placeholder="Select Bed" />
+                                </FormField>
+                                <FormField label="Admit Date">
+                                    <FormInput type="date" value={form.admitDate} onChange={e => updateField('admitDate', e.target.value)} />
                                 </FormField>
                             </FormRow>
                         )}
@@ -1536,6 +1716,9 @@ export default function PatientsPage() {
                                 <FormInput value={form.emergencyContactPhone} onChange={e => updateField('emergencyContactPhone', e.target.value)} placeholder="Contact number" />
                             </FormField>
                         </FormRow>
+                        <FormField label="Known Allergies">
+                            <FormTextarea value={form.allergies || ''} onChange={e => updateField('allergies', e.target.value)} rows={2} placeholder="Drug, food, or environmental allergies" />
+                        </FormField>
                         <FormField label="Past Medical History">
                             <FormTextarea value={form.medicalHistory} onChange={e => updateField('medicalHistory', e.target.value)} rows={2} placeholder="Any known allergies or chronic conditions" />
                         </FormField>
@@ -1570,6 +1753,7 @@ export default function PatientsPage() {
             <Modal open={!!showDischarge} onClose={() => setShowDischarge(null)} title="Patient Discharge Summary" size="lg"
                 footer={<><button onClick={() => setShowDischarge(null)} className="px-4 py-2 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50">Cancel</button>
                     <button onClick={() => void handleShareDischargeWhatsapp()} className="px-4 py-2 rounded-lg border border-green-600 text-green-700 bg-green-50 text-sm font-medium hover:bg-green-100 flex items-center gap-1.5"><span className="material-icons-outlined text-lg">chat</span>WhatsApp</button>
+                    <button onClick={handleDownloadDischarge} className="px-4 py-2 rounded-lg border border-primary/20 text-primary bg-primary-light text-sm font-medium hover:bg-primary/10 flex items-center gap-1.5"><span className="material-icons-outlined text-lg">download</span>Download</button>
                     <button onClick={handlePrintDischarge} className="px-4 py-2 rounded-lg border border-primary text-primary text-sm font-medium hover:bg-primary-light flex items-center gap-1.5"><span className="material-icons-outlined text-lg">print</span>Print</button>
                     <button onClick={confirmDischarge} className="px-6 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-1.5"><span className="material-icons-outlined text-lg">check</span>Confirm Discharge</button>
                 </>}>

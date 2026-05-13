@@ -6,13 +6,26 @@ export interface PrintableInvoiceLineItem {
     rate?: number;
     amount: number;
     hsnSac?: string;
+    expiryDate?: string;
+    gstRate?: number;
+    cgstRate?: number;
+    sgstRate?: number;
+    taxAmount?: number;
+    cgstAmount?: number;
+    sgstAmount?: number;
 }
 
 export interface PrintableInvoiceData {
     invoiceId: string;
     patientName: string;
     uhid: string;
+    patientPhone?: string;
+    patientSex?: string;
+    patientAge?: string | number;
     date: string;
+    doctorName?: string;
+    department?: string;
+    visitType?: string;
     billedBy?: string;
     settledBy?: string;
     paymentMode?: string;
@@ -98,6 +111,12 @@ export const createPrintableInvoiceFromRecord = (
         patientName?: string;
         patient?: string;
         uhid?: string;
+        patientPhone?: string;
+        patientSex?: string;
+        patientAge?: string | number;
+        doctorName?: string;
+        department?: string;
+        visitType?: string;
         billedBy?: string;
         settledBy?: string;
         paymentMethod?: string;
@@ -119,20 +138,36 @@ export const createPrintableInvoiceFromRecord = (
     overrides: Partial<PrintableInvoiceData> = {}
 ): PrintableInvoiceData => {
     const itemLines = Array.isArray(invoice.items) && invoice.items.length > 0
-        ? invoice.items.map(item => ({
-            description: item.description,
-            qty: item.qty,
-            rate: item.rate,
-            amount: Number(item.amount || 0),
-            hsnSac: item.hsnSac
-        }))
+        ? invoice.items.map(item => {
+            const sourceItem = item as typeof item & { expiryDate?: string; expiry?: string };
+            return {
+                description: item.description,
+                qty: item.qty,
+                rate: item.rate,
+                amount: Number(item.amount || 0),
+                hsnSac: item.hsnSac,
+                expiryDate: sourceItem.expiryDate || sourceItem.expiry,
+                gstRate: item.gstRate,
+                cgstRate: item.cgstRate,
+                sgstRate: item.sgstRate,
+                taxAmount: item.taxAmount,
+                cgstAmount: item.cgstAmount,
+                sgstAmount: item.sgstAmount
+            };
+        })
         : (invoice.lineItems || []);
 
     return normalizePrintableInvoice({
         invoiceId: overrides.invoiceId || invoice.id || invoice.invoiceId || 'INVOICE',
         patientName: overrides.patientName || invoice.patientName || invoice.patient || 'Unknown',
         uhid: overrides.uhid || invoice.patientUhid || invoice.uhid || 'N/A',
+        patientPhone: overrides.patientPhone ?? invoice.patientPhone,
+        patientSex: overrides.patientSex ?? invoice.patientSex,
+        patientAge: overrides.patientAge ?? invoice.patientAge,
         date: overrides.date || invoice.date || new Date().toISOString().split('T')[0],
+        doctorName: overrides.doctorName ?? invoice.doctorName,
+        department: overrides.department ?? invoice.department,
+        visitType: overrides.visitType ?? invoice.visitType,
         billedBy: overrides.billedBy || invoice.billedBy,
         settledBy: overrides.settledBy || invoice.settledBy,
         paymentMode: overrides.paymentMode || invoice.paymentMethod || invoice.paymentMode,

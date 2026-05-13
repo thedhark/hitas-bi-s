@@ -7,7 +7,7 @@ import {
 import { FormInput } from '../components/ui/form';
 import { useDataStore } from '../context/dataStore';
 import { getDashboardAnalytics } from '../utils/api';
-import { isLabOrderPending } from '../utils/labWorkflow';
+import { isLabOrderPending, isLabOrderPublished } from '../utils/labWorkflow';
 import { getDrugInventoryMeta } from '../utils/inventoryStatus';
 
 /**
@@ -31,7 +31,7 @@ export default function DashboardPage() {
       labPending: number;
       pharmacyAlerts: number;
       revenueToday: number;
-      pendingBillsTotal: number;
+      unbilledChargesTotal: number;
       activeDepartments: number;
       appointmentsTotal: number;
       surgeriesTotal: number;
@@ -62,6 +62,8 @@ export default function DashboardPage() {
   const INR_SYMBOL = '\u20B9';
   const [selectedRevenueRange, setSelectedRevenueRange] = useState<RevenueRangeOption>('Last 7 Days');
   const [isRevenueDateOpen, setIsRevenueDateOpen] = useState(false);
+  const brandPrimary = state.hospitalConfig?.primaryColor || '#10B981';
+  const brandAccent = state.hospitalConfig?.accentColor || '#E91E6D';
 
   useEffect(() => {
     let cancelled = false;
@@ -105,27 +107,6 @@ export default function DashboardPage() {
     const start = new Date();
     start.setDate(end.getDate() - 6);
     return { start: toInputDate(start), end: toInputDate(end) };
-  };
-
-  const getRangeDays = (range: DateRange | null | undefined) => {
-    if (!range?.start || !range?.end) return 7;
-    const start = new Date(range.start);
-    const end = new Date(range.end);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 7;
-    const [minDate, maxDate] = start <= end ? [start, end] : [end, start];
-    const diffDays = Math.floor((maxDate.getTime() - minDate.getTime()) / 86400000) + 1;
-    return Math.max(1, diffDays);
-  };
-
-  const getFilterDays = (id: FilterCardId): number => {
-    const selected = selectedDates[id];
-    if (selected === 'All') {
-      return 365;
-    }
-    if (selected === 'Custom Range') {
-      return getRangeDays(appliedCustomRanges[id]);
-    }
-    return presetDays[selected] ?? 7;
   };
 
   const parseDateValue = (value?: string | null) => {
@@ -176,10 +157,15 @@ export default function DashboardPage() {
   const formatDateLabel = (date: Date, options: Intl.DateTimeFormatOptions) =>
     date.toLocaleDateString('en-US', options);
 
+  const trimCompactDecimal = (value: number, digits: number) =>
+    value.toFixed(digits).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1');
+
   const formatCompactCurrency = (value: number) => {
-    if (value >= 10000000) return `${INR_SYMBOL}${(value / 10000000).toFixed(2)}Cr`;
-    if (value >= 100000) return `${INR_SYMBOL}${(value / 100000).toFixed(2)}L`;
-    if (value >= 1000) return `${INR_SYMBOL}${(value / 1000).toFixed(1)}K`;
+    const normalizedValue = Math.abs(Number(value || 0));
+    const sign = value < 0 ? '-' : '';
+    if (normalizedValue >= 10000000) return `${sign}${INR_SYMBOL}${trimCompactDecimal(normalizedValue / 10000000, 2)}Cr`;
+    if (normalizedValue >= 100000) return `${sign}${INR_SYMBOL}${trimCompactDecimal(normalizedValue / 100000, 2)}L`;
+    if (normalizedValue >= 1000) return `${sign}${INR_SYMBOL}${trimCompactDecimal(normalizedValue / 1000, 1)}K`;
     return `${INR_SYMBOL}${Math.round(value).toLocaleString('en-IN')}`;
   };
 
@@ -294,9 +280,9 @@ export default function DashboardPage() {
   const todayRevenue = state.invoices
     .filter(invoice => invoice.date === todayIso && invoice.status === 'settled')
     .reduce((sum, invoice) => sum + (invoice.total || 0), 0);
-  const pendingBillsTotal = state.invoices
-    .filter(invoice => invoice.status !== 'settled')
-    .reduce((sum, invoice) => sum + (invoice.total || 0), 0);
+  const unbilledChargesTotal = state.unbilledCharges
+    .filter(charge => charge.status === 'pending')
+    .reduce((sum, charge) => sum + (charge.amount || 0), 0);
   const summaryTotals = dashboardAnalytics?.totals;
 
   const topCards = [
@@ -304,8 +290,8 @@ export default function DashboardPage() {
     { title: "Today's\nAppointments", value: String(summaryTotals?.appointmentsToday ?? todayAppointments.length), badgeText: (summaryTotals?.appointmentsToday ?? todayAppointments.length) ? 'Active day' : 'No visits', badgeType: (summaryTotals?.appointmentsToday ?? todayAppointments.length) ? 'up' : 'minus', Icon: Calendar },
     { title: 'Lab Orders', value: String(summaryTotals?.labOrders ?? state.labOrders.length), badgeText: `${summaryTotals?.labPending ?? labPending} pending`, badgeType: (summaryTotals?.labPending ?? labPending) ? 'up' : 'minus', Icon: FlaskConical },
     { title: 'Pharmacy\nAlerts', value: String(summaryTotals?.pharmacyAlerts ?? pharmacyAlerts), badgeText: (summaryTotals?.pharmacyAlerts ?? pharmacyAlerts) ? 'Restock needed' : 'Stock healthy', badgeType: (summaryTotals?.pharmacyAlerts ?? pharmacyAlerts) ? 'up' : 'minus', Icon: Pill },
-    { title: "Today's\nRevenue", value: `${INR_SYMBOL}${(summaryTotals?.revenueToday ?? todayRevenue).toLocaleString('en-IN')}`, badgeText: (summaryTotals?.revenueToday ?? todayRevenue) ? 'Collected today' : 'No collections', badgeType: (summaryTotals?.revenueToday ?? todayRevenue) ? 'up' : 'minus', Icon: Banknote },
-    { title: 'Pending Bills', value: `${INR_SYMBOL}${(summaryTotals?.pendingBillsTotal ?? pendingBillsTotal).toLocaleString('en-IN')}`, badgeText: (summaryTotals?.pendingBillsTotal ?? pendingBillsTotal) ? 'Awaiting collection' : 'Cleared', badgeType: (summaryTotals?.pendingBillsTotal ?? pendingBillsTotal) ? 'minus' : 'up', Icon: ClipboardList }
+    { title: "Today's\nRevenue", value: formatCompactCurrency(summaryTotals?.revenueToday ?? todayRevenue), badgeText: (summaryTotals?.revenueToday ?? todayRevenue) ? 'Collected today' : 'No collections', badgeType: (summaryTotals?.revenueToday ?? todayRevenue) ? 'up' : 'minus', Icon: Banknote },
+    { title: 'Un Billed\nCharges', value: formatCompactCurrency(summaryTotals?.unbilledChargesTotal ?? unbilledChargesTotal), badgeText: (summaryTotals?.unbilledChargesTotal ?? unbilledChargesTotal) ? 'Awaiting billing' : 'Cleared', badgeType: (summaryTotals?.unbilledChargesTotal ?? unbilledChargesTotal) ? 'minus' : 'up', Icon: ClipboardList }
   ];
 
   // ==========================================
@@ -476,7 +462,6 @@ export default function DashboardPage() {
       return { ...d, x, segments, total, totalLabel: formatRevenueSplitTotal(total) };
     });
   }, [BASELINE, barData, categories, revenueScale, visibleRevenueSeries]);
-  const revenueSplitTotal = barLayout.reduce((sum, col) => sum + col.total, 0);
   const mobileRevenueInsight = barLayout.reduce<{ label: string; total: number } | null>((best, col) => {
     if (!best || col.total > best.total) {
       return { label: col.title, total: col.total };
@@ -500,8 +485,8 @@ export default function DashboardPage() {
   const lineSettings = {
     smoothness: 0.34,
     strokeWidth: 3,
-    primaryColor: '#9333EA',
-    secondaryColor: '#C084FC',
+    primaryColor: brandPrimary,
+    secondaryColor: brandAccent,
   };
 
   const lineDataSets: Record<RevenueTimeframe, RevenueLineData> = useMemo(() => {
@@ -796,31 +781,68 @@ export default function DashboardPage() {
   const topChannel = paymentMixData.reduce((prev, current) => (prev.value > current.value ? prev : current), paymentMixData[0]);
 
   const departmentRows = useMemo(() => {
-    const nonPerformanceDepartments = new Set(['laboratory', 'lab', 'pharmacy', 'hr', 'human resources', 'maintenance']);
+    const nonPerformanceDepartments = new Set([
+      'laboratory',
+      'lab',
+      'pathology',
+      'diagnostics',
+      'diagnostic',
+      'radiology',
+      'pharmacy',
+      'hr',
+      'human resources',
+      'maintenance',
+      'billing',
+      'cashier',
+      'front desk',
+      'reception',
+      'administration',
+      'admin',
+      'accounts',
+      'finance',
+    ]);
+    const presentStatuses = new Set(['Present', 'Late', 'Overtime', 'Half Day']);
+    const accentColors = ['bg-blue-400', 'bg-emerald-400', 'bg-indigo-400', 'bg-amber-400', 'bg-rose-400', 'bg-cyan-400', 'bg-fuchsia-400', 'bg-orange-400'];
+
     const canonicalDepartmentName = (name?: string) => {
       const normalized = String(name || '').trim().toLowerCase();
       if (!normalized || nonPerformanceDepartments.has(normalized)) return null;
       if (['surgery', 'general surgery', 'operation theatre', 'ot'].includes(normalized)) return 'General Surgery';
+      if (['ortho', 'orthopaedics', 'orthopedics', 'orthopedic'].includes(normalized)) return 'Orthopedics';
+      if (['pediatric', 'paediatric', 'paediatrics', 'pediatrics'].includes(normalized)) return 'Pediatrics';
       if (['obgyn', 'obstetrics', 'obstetrics & gynecology', 'obstetrics and gynecology', 'gynaecology', 'gynecology'].includes(normalized)) return 'OBGYN';
       if (normalized === 'er' || normalized === 'emergency department') return 'Emergency';
       if (normalized === 'critical care') return 'ICU';
       return String(name || '').trim();
     };
 
-    const clinicalDepartments = Array.from(
-      state.departments
-        .filter(dept => dept.status === 'Active' && dept.type === 'Clinical')
-        .reduce<Map<string, typeof state.departments[number]>>((acc, dept) => {
-          const canonicalName = canonicalDepartmentName(dept.name);
-          if (!canonicalName) return acc;
-          const existing = acc.get(canonicalName);
-          if (!existing || dept.name === canonicalName) {
-            acc.set(canonicalName, { ...dept, name: canonicalName });
-          }
-          return acc;
-        }, new Map())
-        .values()
-    );
+    const clinicalRolePattern = /doctor|surgeon|consultant|physician|pediatric|paediatric|ortho|emergency|icu|nurse|clinical|medical officer|anesthetist|anaesthetist/i;
+    const isClinicalDepartmentName = (name?: string) => {
+      const normalized = String(name || '').trim().toLowerCase();
+      if (!normalized || nonPerformanceDepartments.has(normalized)) return false;
+      return /medicine|surgery|pediatric|paediatric|ortho|emergency|icu|cardio|neuro|gastro|ent|derma|dental|opd|obgyn|gynaec|gynec|oncology|urology|nephro|pulmo|clinical|anesthesia|anaesthesia/.test(normalized);
+    };
+
+    const clinicalDepartmentMap = new Map<string, { name: string }>();
+    state.departments
+      .filter(dept => dept.status === 'Active' && (dept.type === 'Clinical' || isClinicalDepartmentName(dept.name)))
+      .forEach(dept => {
+        const canonicalName = canonicalDepartmentName(dept.name);
+        if (canonicalName) clinicalDepartmentMap.set(canonicalName, { name: canonicalName });
+      });
+
+    state.staff
+      .filter(member => member.status !== 'archived')
+      .forEach(member => {
+        const canonicalName = canonicalDepartmentName(member.department);
+        if (!canonicalName) return;
+        if (clinicalDepartmentMap.has(canonicalName)) return;
+        if (isClinicalDepartmentName(canonicalName) || clinicalRolePattern.test(`${member.role || ''} ${member.designation || ''}`)) {
+          clinicalDepartmentMap.set(canonicalName, { name: canonicalName });
+        }
+      });
+
+    const clinicalDepartments = Array.from(clinicalDepartmentMap.values());
     const clinicalDepartmentNames = new Set(clinicalDepartments.map(dept => dept.name));
     const settledInvoiceItems = state.invoices
       .filter(invoice => invoice.status === 'settled')
@@ -830,6 +852,12 @@ export default function DashboardPage() {
       const staff = state.staff.find(member => member.id === staffId || member.name === staffName);
       const canonicalName = canonicalDepartmentName(staff?.department);
       return canonicalName && clinicalDepartmentNames.has(canonicalName) ? canonicalName : null;
+    };
+
+    const getAttendanceForStaffIds = (staffIds: Set<string>) => {
+      const attendanceEntries = state.attendance.filter(row => staffIds.has(row.staffId));
+      const presentEntries = attendanceEntries.filter(row => presentStatuses.has(row.status)).length;
+      return attendanceEntries.length ? Math.round((presentEntries / attendanceEntries.length) * 100) : 0;
     };
 
     const resolveClinicalRevenueDepartment = (entry: typeof settledInvoiceItems[number]) => {
@@ -857,6 +885,9 @@ export default function DashboardPage() {
       return null;
     };
 
+    const getOrderDepartment = (doctorStaffId?: string, doctorName?: string) =>
+      getStaffDepartment(doctorStaffId, doctorName);
+
     const clinicalRevenueByDepartment = settledInvoiceItems.reduce<Record<string, number>>((acc, entry) => {
       const departmentName = resolveClinicalRevenueDepartment(entry);
       if (!departmentName) return acc;
@@ -864,39 +895,58 @@ export default function DashboardPage() {
       return acc;
     }, {});
 
-    const rows = clinicalDepartments.map((dept, idx) => {
+    const clinicalRows = clinicalDepartments.map((dept, idx) => {
       const staffCount = state.staff.filter(member => canonicalDepartmentName(member.department) === dept.name && member.status !== 'archived').length;
-      const appointments = state.appointments.filter(appointment => {
-        return getStaffDepartment(appointment.doctorStaffId, appointment.doctor) === dept.name;
-      }).length;
+      const appointments = state.appointments.filter(
+        appointment => getStaffDepartment(appointment.doctorStaffId, appointment.doctor) === dept.name
+      );
       const surgeries = state.surgeries.filter(surgery => {
         const surgeonDepartment = getStaffDepartment(surgery.surgeonStaffId, surgery.surgeon);
         return surgeonDepartment === dept.name || (!surgeonDepartment && dept.name === 'General Surgery');
-      }).length;
+      });
+      const pharmacyOrders = state.pharmacyOrders.filter(order => getOrderDepartment(order.doctorStaffId || order.doctorId, undefined) === dept.name);
+      const dispensedPharmacyOrders = pharmacyOrders.filter(order => String(order.status || '').toLowerCase() === 'dispensed');
+      const labOrders = state.labOrders.filter(order => getOrderDepartment(order.doctorStaffId || order.doctorId, undefined) === dept.name);
+      const publishedLabOrders = labOrders.filter(order => isLabOrderPublished(order));
+      const completedAppointments = appointments.filter(appointment => ['completed', 'consulted'].includes(String(appointment.status || '').toLowerCase()));
+      const completedSurgeries = surgeries.filter(surgery => String(surgery.status || '').toLowerCase() === 'completed');
+      const inflow = appointments.length + surgeries.length + pharmacyOrders.length + labOrders.length;
+      const output = completedAppointments.length + completedSurgeries.length + dispensedPharmacyOrders.length + publishedLabOrders.length;
+      const conversion = inflow ? Math.round((output / inflow) * 100) : 0;
       const staffIds = new Set(state.staff.filter(member => canonicalDepartmentName(member.department) === dept.name).map(member => member.id));
-      const attendanceEntries = state.attendance.filter(row => staffIds.has(row.staffId));
-      const presentEntries = attendanceEntries.filter(row => ['Present', 'Late', 'Overtime', 'Half Day'].includes(row.status)).length;
-      const attendance = attendanceEntries.length ? Math.round((presentEntries / attendanceEntries.length) * 100) : 0;
+      const attendance = getAttendanceForStaffIds(staffIds);
       const revenue = clinicalRevenueByDepartment[dept.name] || 0;
       return {
         name: dept.name,
+        summary: 'Performance Summary',
         staff: String(staffCount),
-        appts: String(appointments),
-        surgeries: String(surgeries),
+        appointments: appointments.length,
+        surgeries: surgeries.length,
+        inflow,
+        output,
         attendance,
-        surgConv: appointments ? `${Math.round((surgeries / appointments) * 100)}%` : '0%',
+        surgeryConversion: appointments.length ? Math.round((surgeries.length / appointments.length) * 100) : 0,
+        pharmacyConversion: pharmacyOrders.length ? Math.round((dispensedPharmacyOrders.length / pharmacyOrders.length) * 100) : 0,
+        labConversion: labOrders.length ? Math.round((publishedLabOrders.length / labOrders.length) * 100) : 0,
+        conversionLabel: 'Ops',
+        conversionValue: `${conversion}%`,
         revenueAmount: revenue,
         revenue: `${INR_SYMBOL}${revenue.toLocaleString('en-IN')}`,
-        color: ['bg-blue-400', 'bg-emerald-400', 'bg-indigo-400', 'bg-amber-400', 'bg-rose-400'][idx % 5],
+        color: accentColors[idx % accentColors.length],
       };
     });
-    return rows.slice(0, 8);
-  }, [state.appointments, state.attendance, state.departments, state.invoices, state.staff, state.surgeries]);
+
+    return clinicalRows
+      .sort((a, b) => b.revenueAmount - a.revenueAmount || Number(b.appointments) - Number(a.appointments) || a.name.localeCompare(b.name))
+      .slice(0, 12);
+  }, [state.appointments, state.attendance, state.departments, state.invoices, state.labOrders, state.pharmacyOrders, state.staff, state.surgeries]);
 
   const dashboardDepartmentStats = {
     active: departmentRows.length,
-    appointments: departmentRows.reduce((sum, row) => sum + Number(row.appts || 0), 0),
+    appointments: departmentRows.reduce((sum, row) => sum + Number(row.appointments || 0), 0),
     surgeries: departmentRows.reduce((sum, row) => sum + Number(row.surgeries || 0), 0),
+    inflow: departmentRows.reduce((sum, row) => sum + Number(row.inflow || 0), 0),
+    output: departmentRows.reduce((sum, row) => sum + Number(row.output || 0), 0),
     revenue: departmentRows.reduce((sum, row) => sum + row.revenueAmount, 0),
   };
 
@@ -1018,8 +1068,6 @@ export default function DashboardPage() {
 
             <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-end sm:justify-between mb-6">
               <div className="min-w-0">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Revenue</p>
-                <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tighter break-words">{formatRevenueSplitTotal(revenueSplitTotal)}</h1>
                 {mobileRevenueInsight && (
                   <p className="mt-2 text-xs font-semibold text-slate-500 sm:hidden">
                     Peak bucket: <span className="text-slate-900">{mobileRevenueInsight.label}</span>
@@ -1330,7 +1378,6 @@ export default function DashboardPage() {
                       ))}
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Conversion</span>
                       <span className="text-[28px] font-black text-slate-900 tracking-tighter">
                         {Math.round(parseFloat(conversionData[1].share))}%
                       </span>
@@ -1485,76 +1532,94 @@ export default function DashboardPage() {
         {/* ========================================== */}
         {/* ROW 5: Department Performance (Data Grid)  */}
         {/* ========================================== */}
-        <div className="w-full bg-white rounded-xl border border-slate-200/60 shadow-sm p-6 flex flex-col mb-6 overflow-hidden">
+        <div className="w-full bg-white rounded-[28px] border border-slate-200/80 shadow-sm p-7 flex flex-col mb-6 overflow-hidden">
           
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
-            <div className="flex gap-3 items-center">
-              <div className="w-14 h-14 bg-teal-50 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm">
-                <Monitor size={24} className="text-teal-600" />
+          <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-7 gap-5">
+            <div className="flex gap-5 items-center">
+              <div className="w-[88px] h-[88px] bg-teal-50 rounded-[28px] flex items-center justify-center flex-shrink-0 shadow-sm border border-teal-100">
+                <Monitor size={30} className="text-emerald-600" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-slate-900 tracking-tight mb-1">Department Performance</h2>
+                <h2 className="text-[22px] font-black text-slate-900 tracking-tight mb-3 leading-none">Department Performance</h2>
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-500 rounded-md text-[8px] font-black tracking-widest uppercase shadow-sm">
-                    Dept Operations Panel
+                  <span className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-500 rounded-full text-[10px] font-black tracking-[0.18em] uppercase shadow-sm">
+                    Scalable Department Operations Panel
                   </span>
-                  <span className="w-1 h-1 rounded-full bg-teal-400 animate-pulse" />
                 </div>
               </div>
             </div>
             
-            <div className="flex gap-2.5 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0 no-scrollbar">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 w-full xl:w-auto">
               {[
-                { label: 'Active Depts', value: String(dashboardDepartmentStats.active) },
-                { label: 'Appointments', value: String(dashboardDepartmentStats.appointments) },
-                { label: 'Surgeries', value: String(dashboardDepartmentStats.surgeries) },
-                { label: 'Revenue', value: `${INR_SYMBOL}${dashboardDepartmentStats.revenue.toLocaleString('en-IN')}` },
+                { label: 'Departments', value: String(dashboardDepartmentStats.active), tone: 'bg-slate-50/80' },
+                { label: 'Appointments', value: String(dashboardDepartmentStats.appointments), tone: 'bg-emerald-50/30' },
+                { label: 'Surgeries', value: String(dashboardDepartmentStats.surgeries), tone: 'bg-orange-50/30' },
+                { label: 'Revenue', value: formatCompactCurrency(dashboardDepartmentStats.revenue), tone: 'bg-indigo-50/30' },
               ].map((stat, idx) => (
-                <div key={idx} className="bg-slate-50/50 border border-slate-100 rounded-xl p-4 lg:min-w-[130px] flex-1 shadow-sm">
-                  <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2 whitespace-nowrap">{stat.label}</div>
-                  <div className="text-2xl font-black text-slate-900">{stat.value}</div>
+                <div key={idx} className={`${stat.tone} border border-slate-100 rounded-[22px] px-5 py-4 min-w-[190px] shadow-sm`}>
+                  <div className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 whitespace-nowrap">{stat.label}</div>
+                  <div className="text-[22px] font-black text-slate-900 leading-none">{stat.value}</div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar -mx-4 px-4">
-            <div className="min-w-[760px]">
-              <div className="grid grid-cols-10 gap-4 px-6 py-4 bg-[#F8FAFC] rounded-xl mb-2 border border-slate-100 shadow-sm">
-                <div className="col-span-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Clinical Dept</div>
-                <div className="col-span-1 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Staff</div>
-                <div className="col-span-1 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Appts</div>
-                <div className="col-span-1 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Surg</div>
-                <div className="col-span-2 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Attendance</div>
-                <div className="col-span-1 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Surg Cnv</div>
-                <div className="col-span-1 text-right text-[10px] font-black text-slate-400 uppercase tracking-widest mr-2">Revenue</div>
+          <div className="overflow-x-auto no-scrollbar">
+            <div className="min-w-[1220px] rounded-[24px] border border-slate-100 overflow-hidden">
+              <div className="grid grid-cols-12 gap-4 px-5 py-6 bg-[#F8FAFC] rounded-[24px] border border-slate-100 shadow-sm">
+                <div className="col-span-3 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Dept</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Staff</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Appts</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Surgeries</div>
+                <div className="col-span-2 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Attendance</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Surg Conv</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Pharm Conv</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em]">Lab Conv</div>
+                <div className="col-span-1 text-[12px] font-black text-slate-500 uppercase tracking-[0.14em] text-right">Revenue</div>
               </div>
 
-              <div className="flex flex-col space-y-1">
+              <div className="flex flex-col">
                 {departmentRows.map((row, idx) => (
-                  <div key={idx} className="group grid grid-cols-10 gap-4 px-6 py-4 hover:bg-slate-50 transition-colors items-center rounded-xl relative border border-transparent hover:border-slate-100">
+                  <div key={idx} className="group grid grid-cols-12 gap-4 px-5 py-16 hover:bg-slate-50/70 transition-colors items-center border-b border-slate-100 last:border-b-0">
                     <div className="col-span-3 flex items-center gap-3">
-                      <div className={`w-1 h-6 ${row.color} rounded-full opacity-60 group-hover:scale-y-125 transition-transform`} />
+                      <div className={`w-3.5 h-12 ${row.color} rounded-full group-hover:scale-y-110 transition-transform`} />
                       <div>
-                        <div className="text-sm font-bold text-slate-900 leading-none mb-1">{row.name}</div>
-                        <div className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Clinical Summary</div>
+                        <div className="text-[16px] font-black text-slate-900 leading-none mb-2">{row.name}</div>
+                        <div className="text-[11px] font-black text-slate-400 uppercase tracking-[0.13em]">{row.summary}</div>
                       </div>
                     </div>
-                    <div className="col-span-1 text-center text-sm font-bold text-slate-700">{row.staff}</div>
-                    <div className="col-span-1 text-center text-sm font-bold text-slate-700">{row.appts}</div>
-                    <div className="col-span-1 text-center text-sm font-bold text-slate-700">{row.surgeries}</div>
-                    <div className="col-span-2 flex items-center justify-center gap-2.5">
-                      <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden shadow-inner flex-shrink-0">
+                    <div className="col-span-1 text-[16px] font-black text-slate-700">{row.staff}</div>
+                    <div className="col-span-1 text-[16px] font-black text-slate-700">{row.appointments}</div>
+                    <div className="col-span-1 text-[16px] font-black text-slate-700">{row.surgeries}</div>
+                    <div className="col-span-2 flex items-center gap-6">
+                      <div className="w-14 h-3 bg-slate-100 rounded-full overflow-hidden shadow-inner flex-shrink-0">
                         <div className="h-full bg-slate-300 rounded-full" style={{ width: `${row.attendance}%` }} />
                       </div>
-                      <span className="text-[10px] font-black text-slate-800 w-8">{row.attendance}%</span>
+                      <span className="text-[13px] font-black text-slate-800 w-10">{row.attendance}%</span>
                     </div>
-                    <div className="col-span-1 text-center">
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded-md text-[9px] font-black shadow-sm border border-emerald-100/50">{row.surgConv}</span>
+                    <div className="col-span-1">
+                      <span className="inline-flex px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-full text-[13px] font-black">
+                        {row.surgeryConversion}%
+                      </span>
                     </div>
-                    <div className="col-span-1 text-right text-sm font-black text-slate-900 pr-2">{row.revenue}</div>
+                    <div className="col-span-1">
+                      <span className="inline-flex px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-full text-[13px] font-black">
+                        {row.pharmacyConversion}%
+                      </span>
+                    </div>
+                    <div className="col-span-1">
+                      <span className="inline-flex px-3 py-1.5 bg-violet-50 text-violet-600 rounded-full text-[13px] font-black">
+                        {row.labConversion}%
+                      </span>
+                    </div>
+                    <div className="col-span-1 text-right text-[16px] font-black text-slate-800">{row.revenue}</div>
                   </div>
                 ))}
+                {departmentRows.length === 0 && (
+                  <div className="px-5 py-16 text-center text-xs font-bold text-slate-400 uppercase tracking-[0.14em]">
+                    No active clinical departments yet
+                  </div>
+                )}
               </div>
             </div>
           </div>

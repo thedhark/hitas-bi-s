@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { useDataStore, genId, type TariffItem, type Ward } from '../../context/dataStore';
+import { resolveHospitalConfig, useDataStore, genId, type TariffItem, type Ward } from '../../context/dataStore';
 import Modal from '../ui/Modal';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import Pagination from '../ui/Pagination';
@@ -8,6 +8,7 @@ import EmptyState from '../ui/EmptyState';
 import { FormField, FormInput, FormRow, FormSelect } from '../ui/form';
 import { useToast } from '../ui/Toast';
 import { deleteTariffItem, saveTariffItem } from '../../utils/api';
+import { resolveServiceLabels } from '../../utils/serviceLabels';
 
 const CATEGORY_OPTIONS: Array<{ value: TariffItem['category']; label: string }> = [
     { value: 'consultation', label: 'Consultation' },
@@ -24,44 +25,6 @@ const BILLING_LINK_OPTIONS: Array<{ value: NonNullable<TariffItem['billingLink']
     { value: 'surgery', label: 'Surgery Billing' },
     { value: 'pharmacy', label: 'Pharmacy Billing' },
     { value: 'other', label: 'Other Billing' }
-];
-
-const CHARGE_UNIT_OPTIONS: Array<{ value: NonNullable<TariffItem['chargeUnit']>; label: string }> = [
-    { value: 'per_service', label: 'Per Service' },
-    { value: 'per_day', label: 'Per Day' },
-    { value: 'per_hour', label: 'Per Hour' },
-    { value: 'per_km', label: 'Per KM (Ambulance)' },
-    { value: 'package', label: 'Package' }
-];
-
-const SERVICE_SCOPE_OPTIONS: Array<{ value: NonNullable<TariffItem['serviceScope']>; label: string }> = [
-    { value: 'All', label: 'All' },
-    { value: 'IPD', label: 'IPD' },
-    { value: 'OPD', label: 'OPD' },
-    { value: 'Emergency', label: 'Emergency' }
-];
-
-const RESOURCE_SCOPE_OPTIONS: Array<{ value: NonNullable<TariffItem['resourceScope']>; label: string }> = [
-    { value: 'global', label: 'Global Service' },
-    { value: 'department', label: 'Department Level' },
-    { value: 'ward', label: 'Ward Level' },
-    { value: 'bed', label: 'Specific Bed' }
-];
-
-const GENDER_SCOPE_OPTIONS: Array<{ value: NonNullable<TariffItem['genderScope']>; label: string }> = [
-    { value: 'All', label: 'All' },
-    { value: 'Male', label: 'Male' },
-    { value: 'Female', label: 'Female' },
-    { value: 'Pediatric', label: 'Pediatric' },
-    { value: 'Neonate', label: 'Neonate' }
-];
-
-const TAX_SLAB_OPTIONS: Array<{ value: NonNullable<TariffItem['taxSlab']>; label: string }> = [
-    { value: '0', label: '0%' },
-    { value: '5', label: '5%' },
-    { value: '12', label: '12%' },
-    { value: '18', label: '18%' },
-    { value: '28', label: '28%' }
 ];
 
 const categoryDefaults: Record<TariffItem['category'], Pick<TariffItem, 'billingLink' | 'chargeUnit' | 'serviceScope' | 'resourceScope'>> = {
@@ -88,6 +51,12 @@ const defaultFormState: Partial<TariffItem> = {
     discountPercent: 0,
     markupPercent: 0,
     genderScope: 'All'
+};
+
+const getTaxSplit = (taxSlab: TariffItem['taxSlab'], taxPercent: number) => {
+    const gstRate = Number(taxSlab ?? taxPercent ?? 0);
+    const splitRate = Number((gstRate / 2).toFixed(2));
+    return { cgstRate: splitRate, sgstRate: splitRate };
 };
 
 type TariffSuggestion = {
@@ -168,7 +137,24 @@ const getWardById = (wards: Ward[], id?: string) => wards.find(ward => ward.id =
 
 export default function TariffMasterPanel() {
     const { state, dispatch } = useDataStore();
-    const { tariffMaster, departments, wards, currentUser, hospitalConfig } = state;
+    const { tariffMaster, wards, currentUser } = state;
+    const hospitalConfig = resolveHospitalConfig(state.hospitalConfig, currentUser);
+    const serviceLabels = resolveServiceLabels(hospitalConfig);
+    const categoryOptions = useMemo<Array<{ value: TariffItem['category']; label: string }>>(() => [
+        { value: 'consultation', label: serviceLabels.consultation },
+        { value: 'room', label: 'Room / Bed' },
+        { value: 'lab', label: serviceLabels.labs },
+        { value: 'surgery', label: 'Surgery / Procedure' },
+        { value: 'other', label: 'Other Services' }
+    ], [serviceLabels.consultation, serviceLabels.labs]);
+    const billingLinkOptions = useMemo<Array<{ value: NonNullable<TariffItem['billingLink']>; label: string }>>(() => [
+        { value: 'consultation', label: `${serviceLabels.consultation} Billing` },
+        { value: 'room', label: 'Room Billing' },
+        { value: 'lab', label: `${serviceLabels.labs} Billing` },
+        { value: 'surgery', label: 'Surgery Billing' },
+        { value: 'pharmacy', label: `${serviceLabels.pharmacy} Billing` },
+        { value: 'other', label: 'Other Billing' }
+    ], [serviceLabels.consultation, serviceLabels.labs, serviceLabels.pharmacy]);
     const { addToast } = useToast();
 
     const [search, setSearch] = useState('');
@@ -214,20 +200,6 @@ export default function TariffMasterPanel() {
         });
     }, [tariffMaster, wards, dispatch]);
 
-    const selectedWard = useMemo(
-        () => getWardById(wards, form.linkedWardId),
-        [wards, form.linkedWardId]
-    );
-
-    const wardOptions = useMemo(
-        () => wards.map(ward => ({ value: ward.id, label: `${ward.name} (${ward.floor})` })),
-        [wards]
-    );
-
-    const bedOptions = useMemo(
-        () => (selectedWard?.beds || []).map(bed => ({ value: bed.id, label: `Bed ${bed.number}` })),
-        [selectedWard]
-    );
     const effectiveRate = (item: TariffItem) => {
         const profileRate = Number(item.priceCash ?? item.basePrice ?? 0);
         const markupMultiplier = 1 + (Number(item.markupPercent || 0) / 100);
@@ -414,9 +386,10 @@ export default function TariffMasterPanel() {
 
         const linkedWard = getWardById(wards, form.linkedWardId);
         const linkedBed = linkedWard?.beds.find(bed => bed.id === form.linkedBedId);
+        const taxSplit = getTaxSplit(form.taxSlab, taxPercent);
 
         const payload: TariffItem = {
-            id: editing?.id || genId('TRF', state.hospitalConfig.hospitalCode),
+            id: editing?.id || '',
             name,
             category,
             type: (form.type || 'fixed') as TariffItem['type'],
@@ -440,6 +413,8 @@ export default function TariffMasterPanel() {
             discountPercent: Number(form.discountPercent || 0),
             markupPercent: Number(form.markupPercent || 0),
             taxSlab: form.taxSlab || '0',
+            cgstRate: taxSplit.cgstRate,
+            sgstRate: taxSplit.sgstRate,
             genderScope: form.genderScope || 'All',
             ageMinYears: form.ageMinYears,
             ageMaxYears: form.ageMaxYears,
@@ -505,10 +480,6 @@ export default function TariffMasterPanel() {
         setPendingDelete(null);
     };
 
-    const isRoomCategory = form.category === 'room';
-    const isWardScope = form.resourceScope === 'ward' || form.resourceScope === 'bed';
-    const isBedScope = form.resourceScope === 'bed';
-
     useEffect(() => {
         setPage(1);
     }, [search, categoryFilter, statusFilter]);
@@ -561,7 +532,7 @@ export default function TariffMasterPanel() {
                         <FormSelect
                             value={categoryFilter}
                             onChange={e => setCategoryFilter(e.target.value as 'all' | TariffItem['category'])}
-                            options={[{ value: 'all', label: 'All Categories' }, ...CATEGORY_OPTIONS]}
+                            options={[{ value: 'all', label: 'All Categories' }, ...categoryOptions]}
                         />
                     </FormField>
                     <FormField label="Status">
@@ -753,10 +724,10 @@ export default function TariffMasterPanel() {
                         </FormRow>
                         <FormRow cols={3}>
                             <FormField label="Category">
-                                <FormSelect value={form.category || 'other'} onChange={e => applyCategoryDefaults(e.target.value as TariffItem['category'])} options={CATEGORY_OPTIONS} />
+                                <FormSelect value={form.category || 'other'} onChange={e => applyCategoryDefaults(e.target.value as TariffItem['category'])} options={categoryOptions} />
                             </FormField>
                             <FormField label="Billing Link">
-                                <FormSelect value={form.billingLink || 'other'} onChange={e => setForm(f => ({ ...f, billingLink: e.target.value as NonNullable<TariffItem['billingLink']> }))} options={BILLING_LINK_OPTIONS} />
+                                <FormSelect value={form.billingLink || 'other'} onChange={e => setForm(f => ({ ...f, billingLink: e.target.value as NonNullable<TariffItem['billingLink']> }))} options={billingLinkOptions} />
                             </FormField>
                             <FormField label="Status">
                                 <FormSelect value={form.status || 'active'} onChange={e => setForm(f => ({ ...f, status: e.target.value as TariffItem['status'] }))} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />

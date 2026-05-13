@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDataStore, skipNextBackendStateSync, type UnbilledCharge, type Surgery as StoreSurgery } from '../context/dataStore';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
@@ -8,7 +9,10 @@ import { useToast } from '../components/ui/Toast';
 import { usePermissions } from '../context/permissions';
 import { calculateDispenseQty } from '../utils/pharmacy';
 import { useBackendPreference } from '../hooks/useBackendPreference';
-import { createPharmacyOrder, createSurgery, createUnbilledCharge, deleteUnbilledChargeBySource, updateSurgery as updateSurgeryRequest } from '../utils/api';
+import { createPharmacyOrder, createSurgery, createUnbilledCharge, deleteUnbilledChargeBySource, getNextGeneratedId, updateSurgery as updateSurgeryRequest } from '../utils/api';
+import { isDoctorRosterMember } from '../utils/roles';
+import { isSurgeryHistoryItem, isSurgeryTodayItem, isSurgeryUpcomingItem } from '../utils/surgeryWorkflow';
+import { buildDefaultTemplates, type SurgeryTemplate } from '../data/surgeryTemplateCatalog';
 
 // Local display type that the table uses
 interface SurgeryDisplay {
@@ -40,6 +44,8 @@ const surgeryTypes = [
     'Myomectomy'
 ];
 
+const DEFAULT_OT_OPTIONS = Array.from({ length: 10 }, (_, index) => `OT-${index + 1}`);
+
 const statusConfig: Record<string, { label: string; color: string; step: number }> = {
     scheduled: { label: 'Scheduled', color: 'bg-blue-100 text-blue-700', step: 1 },
     'pre-op': { label: 'Pre-Op', color: 'bg-amber-100 text-amber-700', step: 2 },
@@ -51,43 +57,12 @@ const statusConfig: Record<string, { label: string; color: string; step: number 
 
 type SurgTab = 'today' | 'queue' | 'history';
 const PER_PAGE = 10;
-const asIsoDateKey = (value?: string) => {
-    if (!value) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-    const parsed = new Date(value);
-    if (!Number.isFinite(parsed.getTime())) return '';
-    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-};
-
-type HeroIconPlacement = {
-    icon: string;
-    x: string;
-    y: string;
-    size: number;
-    rotation: number;
-    color: string;
-    opacity: number;
-    depth: 'foreground' | 'mid' | 'far';
-    hideOnMobile?: boolean;
-};
-
-const SURGERY_HERO_ICONS: HeroIconPlacement[] = [
-    { icon: 'biotech', x: '8%', y: '20%', size: 27, rotation: -12, color: 'text-cyan-500', opacity: 0.82, depth: 'mid' },
-    { icon: 'vaccines', x: '15%', y: '73%', size: 24, rotation: 7, color: 'text-emerald-500', opacity: 0.84, depth: 'foreground' },
-    { icon: 'monitor_heart', x: '25%', y: '14%', size: 21, rotation: 20, color: 'text-sky-500', opacity: 0.76, depth: 'far', hideOnMobile: true },
-    { icon: 'health_and_safety', x: '32%', y: '74%', size: 25, rotation: -9, color: 'text-teal-500', opacity: 0.77, depth: 'mid', hideOnMobile: true },
-    { icon: 'anesthesia', x: '42%', y: '10%', size: 19, rotation: 9, color: 'text-cyan-600', opacity: 0.62, depth: 'far', hideOnMobile: true },
-    { icon: 'surgical', x: '91%', y: '22%', size: 28, rotation: 13, color: 'text-violet-500', opacity: 0.84, depth: 'mid' },
-    { icon: 'healing', x: '85%', y: '72%', size: 24, rotation: -16, color: 'text-fuchsia-500', opacity: 0.82, depth: 'foreground' },
-    { icon: 'ecg_heart', x: '75%', y: '13%', size: 21, rotation: -7, color: 'text-indigo-500', opacity: 0.74, depth: 'far', hideOnMobile: true },
-    { icon: 'medication', x: '68%', y: '75%', size: 25, rotation: 12, color: 'text-rose-500', opacity: 0.75, depth: 'mid', hideOnMobile: true },
-    { icon: 'emergency', x: '58%', y: '86%', size: 19, rotation: -11, color: 'text-emerald-600', opacity: 0.62, depth: 'far', hideOnMobile: true },
-];
-
+const normalizeSurgeryText = (value: string) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 export default function SurgeriesPage() {
     const { state, dispatch } = useDataStore();
+    const navigate = useNavigate();
     const { create: canCreate, update: canUpdate } = usePermissions('surgeries');
-    const doctors = state.staff.filter(s => s.role.toLowerCase().includes('doctor') || s.role.toLowerCase().includes('surgeon') || s.role.toLowerCase().includes('pediatrician') || s.role.toLowerCase().includes('gynecologist') || s.name.startsWith('Dr.'));
+    const doctors = state.staff.filter(isDoctorRosterMember);
 
     const [activeTab, setActiveTab] = useState<SurgTab>('today');
     const [selectedSurgery, setSelectedSurgery] = useState<SurgeryDisplay | null>(null);
@@ -96,8 +71,7 @@ export default function SurgeriesPage() {
     const [queuePage, setQueuePage] = useState(1);
     const [historyPage, setHistoryPage] = useState(1);
     const [tableSearch, setTableSearch] = useState('');
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
+    const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
     // Prescription Shortcut State
     const { addToast } = useToast();
@@ -109,6 +83,39 @@ export default function SurgeriesPage() {
     const [rxDuration, setRxDuration] = useState('');
     const [rxInstr, setRxInstr] = useState('');
     const [targetSurgery, setTargetSurgery] = useState<SurgeryDisplay | null>(null);
+
+    const surgeryTemplateLibrary = useMemo(
+        () => state.surgeryTemplates?.length ? state.surgeryTemplates : buildDefaultTemplates(),
+        [state.surgeryTemplates]
+    );
+    const findTemplateForSurgery = (surgery: SurgeryDisplay): SurgeryTemplate | null => {
+        const procedure = normalizeSurgeryText(surgery.name);
+        return surgeryTemplateLibrary.find(template => {
+            const templateProcedure = normalizeSurgeryText(template.procedure);
+            const aliases = (template.aliases || []).map(normalizeSurgeryText);
+            return templateProcedure === procedure ||
+                procedure.includes(templateProcedure) ||
+                templateProcedure.includes(procedure) ||
+                aliases.some(alias => alias === procedure || procedure.includes(alias));
+        }) || null;
+    };
+    const openSurgeryTemplate = (surgery: SurgeryDisplay) => {
+        const template = findTemplateForSurgery(surgery);
+        navigate('/surgeries/templates', {
+            state: {
+                surgeryId: surgery.id,
+                patientUhid: surgery.uhid,
+                templateId: template?.id || '',
+                procedure: surgery.name
+            }
+        });
+        addToast(template ? `Opening ${template.procedure} in OT Templates` : 'Opening OT Templates so you can select or create one.', template ? 'success' : 'info');
+    };
+
+    const openSurgeryDetails = (surgery: SurgeryDisplay) => {
+        setSelectedSurgery(selectedSurgery?.id === surgery.id ? null : surgery);
+        window.setTimeout(() => detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    };
 
     const handleAddRx = () => {
         const drug = state.drugs.find(d => d.id === rxDrug);
@@ -135,7 +142,7 @@ export default function SurgeriesPage() {
     const submitPrescription = async () => {
         if (!targetSurgery || prescriptions.length === 0) return;
         const linkedPatient = state.patients.find(p => p.uhid === targetSurgery.uhid);
-        const linkedDoctor = state.staff.find(member => member.role === 'Doctor' && member.name === targetSurgery.surgeon);
+        const linkedDoctor = state.staff.find(member => isDoctorRosterMember(member) && member.name === targetSurgery.surgeon);
 
         const orderId = `PHR-${Date.now()}`;
         const pricedItems = prescriptions.map((prescription) => {
@@ -205,13 +212,14 @@ export default function SurgeriesPage() {
     const [surgFormCost, setSurgFormCost] = useState(0);
     const [surgFormWard, setSurgFormWard] = useState('');
     const [surgFormBed, setSurgFormBed] = useState('');
+    const [nextSurgeryPreview, setNextSurgeryPreview] = useState('');
 
     const otOptions = useMemo(() => {
         const activeOts = (state.operationTheatres || [])
             .filter(ot => ot.status !== 'inactive')
             .map(ot => ot.name?.trim())
             .filter(Boolean) as string[];
-        const base = activeOts.length ? activeOts : ['OT-1', 'OT-2', 'OT-3'];
+        const base = activeOts.length ? activeOts : DEFAULT_OT_OPTIONS;
         return Array.from(new Set(base)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
     }, [state.operationTheatres]);
 
@@ -220,6 +228,17 @@ export default function SurgeriesPage() {
         const merged = Array.from(new Set([...surgeryTypes, ...existingProcedures]));
         return merged.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
     }, [state.surgeries]);
+
+    const refreshSurgeryPreview = async () => {
+        try {
+            const nextId = await getNextGeneratedId('surgery');
+            setNextSurgeryPreview(nextId);
+            return nextId;
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to generate surgery id.', 'error');
+            return '';
+        }
+    };
 
     // When patient changes, auto-populate name
     const handlePatientSelect = (value: string) => {
@@ -241,8 +260,11 @@ export default function SurgeriesPage() {
 
         // Map input string to the precise StoreSurgery['status'] type
         let storeStatus: StoreSurgery['status'] = 'Scheduled';
-        if (newStatus === 'In-Progress' || newStatus.toLowerCase() === 'in-progress') storeStatus = 'In-Progress';
+        if (newStatus === 'Pre-Op' || newStatus.toLowerCase() === 'pre-op') storeStatus = 'Pre-Op';
+        else if (newStatus === 'In-Progress' || newStatus.toLowerCase() === 'in-progress') storeStatus = 'In-Progress';
+        else if (newStatus === 'Post-Op' || newStatus.toLowerCase() === 'post-op') storeStatus = 'Post-Op';
         else if (newStatus === 'Completed' || newStatus.toLowerCase() === 'completed') storeStatus = 'Completed';
+        else if (newStatus === 'Cancelled' || newStatus.toLowerCase() === 'cancelled') storeStatus = 'Cancelled';
 
         // Find original in store
         const originalSurgery = state.surgeries.find(s => s.id === surgeryId);
@@ -257,6 +279,7 @@ export default function SurgeriesPage() {
                         payload: savedSurgery
                     });
                     dispatch({ type: 'REMOVE_UNBILLED_CHARGE', payload: { sourceId: surgeryId } });
+                    setSelectedSurgery(prev => prev?.id === surgeryId ? { ...prev, status: 'cancelled' } : prev);
                     addToast('Surgery cancelled and charge removed', 'info');
                 } else {
                     skipNextBackendStateSync();
@@ -264,6 +287,7 @@ export default function SurgeriesPage() {
                         type: 'UPDATE_SURGERY',
                         payload: savedSurgery
                     });
+                    setSelectedSurgery(prev => prev?.id === surgeryId ? { ...prev, status: storeStatus.toLowerCase() as SurgeryDisplay['status'] } : prev);
                     addToast(`Surgery marked as ${newStatus}`, 'success');
                 }
             } catch (error) {
@@ -271,6 +295,30 @@ export default function SurgeriesPage() {
             }
         } else if (newStatus === 'Cancelled') {
             addToast('Surgery not found in live records', 'error');
+        }
+    };
+
+    const updateSelectedSurgeryField = async (updates: Partial<Pick<StoreSurgery, 'ot' | 'startTime' | 'notes' | 'anesthetist'>>) => {
+        if (!selectedSurgery) return;
+        const originalSurgery = state.surgeries.find(s => s.id === selectedSurgery.id);
+        if (!originalSurgery) {
+            addToast('Surgery not found in live records', 'error');
+            return;
+        }
+        try {
+            const savedSurgery = await updateSurgeryRequest(originalSurgery.id, { ...originalSurgery, ...updates });
+            skipNextBackendStateSync();
+            dispatch({ type: 'UPDATE_SURGERY', payload: savedSurgery });
+            setSelectedSurgery(prev => prev?.id === originalSurgery.id ? {
+                ...prev,
+                ot: savedSurgery.ot || prev.ot,
+                time: savedSurgery.startTime || prev.time,
+                notes: savedSurgery.notes ?? prev.notes,
+                anesthetist: savedSurgery.anesthetist || prev.anesthetist
+            } : prev);
+            addToast('Surgery details updated', 'success');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : 'Unable to update surgery details.', 'error');
         }
     };
 
@@ -344,6 +392,7 @@ export default function SurgeriesPage() {
             });
             dispatch({ type: 'ADD_UNBILLED_CHARGE', payload: savedCharge });
             addToast('Surgery scheduled successfully', 'success');
+            void refreshSurgeryPreview();
             setShowSchedule(false);
             setSurgFormProcedure(''); setSurgFormPatient(''); setSurgFormPatientName('');
             setSurgFormSurgeon(''); setSurgFormAnesthetist(''); setSurgFormDate(new Date().toISOString().split('T')[0]); setSurgFormTime('');
@@ -360,6 +409,11 @@ export default function SurgeriesPage() {
             setSurgFormOT(otOptions[0] || 'OT-1');
         }
     }, [otOptions, surgFormOT]);
+
+    useEffect(() => {
+        if (!showSchedule) return;
+        void refreshSurgeryPreview();
+    }, [showSchedule]);
 
     // Build display list from live state.surgeries only
     const allSurgeries: SurgeryDisplay[] = useMemo(() => {
@@ -386,9 +440,7 @@ export default function SurgeriesPage() {
     }, [state.surgeries, state.patients]);
 
     // ─── Developer Layout Controls ──────────────────────────────────
-    const filteredHistorySurgeries = useMemo(() => {
-        return allSurgeries.filter(s => s.status === 'completed' || s.status === 'cancelled');
-    }, [allSurgeries]);
+    const filteredHistorySurgeries = useMemo(() => allSurgeries.filter(isSurgeryHistoryItem), [allSurgeries]);
 
     const isDevMode = false;
     const { value: columnWidths, setValue: setColumnWidths } = useBackendPreference<number[]>('tableWidths_Surgeries', [60, 200, 250, 180, 150, 100, 110, 80]);
@@ -424,22 +476,7 @@ export default function SurgeriesPage() {
         document.removeEventListener('mouseup', onMouseUp);
     };
 
-    const todaySurgeries = useMemo(() => {
-        const todayStr = new Date().toISOString().split('T')[0];
-        return allSurgeries.filter(s => {
-            // Ensure s.date is compared in YYYY-MM-DD format
-            let surgeryDateStr = s.date;
-            try {
-                // If it's already ISO format, use as is. If it's a date string like "Oct 27, 2023", convert it.
-                if (!s.date.includes('-') && s.date.includes(',')) {
-                    surgeryDateStr = new Date(s.date).toISOString().split('T')[0];
-                }
-            } catch (e) {
-                console.error("Date parse error", e);
-            }
-            return surgeryDateStr === todayStr && s.status !== 'scheduled' && s.status !== 'completed' && s.status !== 'cancelled';
-        });
-    }, [allSurgeries]);
+    const todaySurgeries = useMemo(() => allSurgeries.filter(isSurgeryTodayItem), [allSurgeries]);
 
     const searchTerm = tableSearch.trim().toLowerCase();
     const matchesSearch = (surgery: SurgeryDisplay) => {
@@ -464,7 +501,7 @@ export default function SurgeriesPage() {
     const todaySlice = filteredTodaySurgeries.slice((todayPage - 1) * PER_PAGE, todayPage * PER_PAGE);
     const queueSurgeries = useMemo(() => {
         return allSurgeries
-            .filter(s => s.status === 'scheduled')
+            .filter(isSurgeryUpcomingItem)
             .sort((a, b) => {
                 const aTs = new Date(`${a.date} ${a.time || '00:00'}`).getTime();
                 const bTs = new Date(`${b.date} ${b.time || '00:00'}`).getTime();
@@ -480,88 +517,38 @@ export default function SurgeriesPage() {
         setHistoryPage(1);
     }, [tableSearch]);
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
-    const buildSurgeryEventsForDate = (dateKey: string) => allSurgeries
-        .filter(s => asIsoDateKey(s.date) === dateKey)
-        .map(s => ({
-            id: s.id,
-            title: s.name,
-            type: s.type,
-            status: s.status,
-            time: s.time || '09:00',
-        }))
-        .sort((a, b) => String(a.time).localeCompare(String(b.time)));
-    const selectedDateEvents = buildSurgeryEventsForDate(selectedCalendarDate);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const appointmentIndicator = selectedDateEvents.length;
-    const followupIndicator = selectedDateEvents.filter(e => e.status === 'post-op' || e.status === 'pre-op').length;
-    const maintenanceIndicator = selectedDateEvents.filter(e => e.status === 'cancelled').length;
-    const eventDotKindsForDate = (dateKey: string) => {
-        const events = buildSurgeryEventsForDate(dateKey);
-        return {
-            elective: events.some(e => e.type === 'elective'),
-            emergency: events.some(e => e.type === 'emergency'),
-            progress: events.some(e => e.status === 'in-progress' || e.status === 'post-op'),
-        };
-    };
-
     return (
         <div className="space-y-4 h-full flex flex-col pb-24">
             <div className="space-y-4 w-full">
-                <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 border border-slate-200/60 shadow-[0_18px_48px_-35px_rgba(15,23,42,0.65)]">
-                    <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500 opacity-[0.08] rounded-full blur-3xl pointer-events-none"></div>
-                    <div className="relative z-10 h-[180px] md:h-[220px] flex items-center justify-center py-5 md:py-6 px-4">
-                        {SURGERY_HERO_ICONS.map(({ icon, x, y, size, rotation, color, opacity, depth, hideOnMobile }) => {
-                            const depthClass = depth === 'foreground'
-                                ? 'drop-shadow-[0_8px_12px_rgba(8,145,178,0.15)]'
-                                : depth === 'mid'
-                                    ? 'drop-shadow-[0_5px_8px_rgba(15,23,42,0.12)]'
-                                    : 'drop-shadow-[0_2px_4px_rgba(15,23,42,0.08)]';
-                            return (
-                                <span
-                                    key={icon}
-                                    className={`absolute material-icons-outlined pointer-events-none ${color} ${depthClass} ${hideOnMobile ? 'hidden sm:block' : ''}`}
-                                    style={{
-                                        left: x,
-                                        top: y,
-                                        fontSize: `${size}px`,
-                                        opacity,
-                                        transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
-                                    }}
-                                    aria-hidden="true"
-                                >
-                                    {icon}
-                                </span>
-                            );
-                        })}
-                        <img
-                            src="/surgeries-banner.svg"
-                            alt="Surgeries visual"
-                            className="h-[112%] md:h-[118%] w-auto max-w-full object-contain mx-auto"
-                            loading="lazy"
-                        />
-                    </div>
-                </section>
                 <section>
                 {/* Tabs */}
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="overflow-x-auto no-scrollbar xl:flex-1">
+                        <div className="ui-segmented-control min-w-max">
+                            {([
+                                { key: 'today' as SurgTab, label: "Today's Procedures", icon: 'today' },
+                                { key: 'queue' as SurgTab, label: 'Upcoming Procedures', icon: 'pending_actions' },
+                                { key: 'history' as SurgTab, label: 'Surgery History', icon: 'history' },
+                            ]).map(t => (
+                                <button key={t.key} onClick={() => setActiveTab(t.key)}
+                                    data-active={activeTab === t.key}
+                                    className="ui-segmented-button group">
+                                    <span className="material-icons-outlined text-[18px] transition-colors">{t.icon}</span>{t.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-start gap-2 xl:justify-end xl:pl-4">
+                        <button
+                            onClick={() => navigate('/surgeries/templates')}
+                            type="button"
+                            className="ui-btn ui-btn-secondary h-10 px-4 whitespace-nowrap"
+                        >
+                            <span className="material-icons-outlined text-lg">article</span>
+                            <span className="text-sm font-semibold">Surgery Templates</span>
+                        </button>
                     {canCreate && (
-                        <div className="flex justify-start sm:justify-end">
+                        <div className="flex justify-start">
                             <button
                                 onClick={() => setShowSchedule(true)}
                                 type="button"
@@ -574,30 +561,16 @@ export default function SurgeriesPage() {
                             </button>
                         </div>
                     )}
-                    <div className="overflow-x-auto no-scrollbar lg:flex-1">
-                        <div className="ui-segmented-control min-w-max">
-                            {([
-                                { key: 'today' as SurgTab, label: "Today's Schedule", icon: 'today' },
-                                { key: 'queue' as SurgTab, label: `Surgery Queue (${queueSurgeries.length})`, icon: 'pending_actions' },
-                                { key: 'history' as SurgTab, label: 'Surgery History', icon: 'history' },
-                            ]).map(t => (
-                                <button key={t.key} onClick={() => setActiveTab(t.key)}
-                                    data-active={activeTab === t.key}
-                                    className="ui-segmented-button group">
-                                    <span className="material-icons-outlined text-[18px] transition-colors">{t.icon}</span>{t.label}
-                                </button>
-                            ))}
-                        </div>
                     </div>
                 </div>
 
-                {/* ═══ TAB: Today's Schedule ═══ */}
+                {/* ═══ TAB: Today's Procedures ═══ */}
                 {activeTab === 'today' && (
                     <div className="bg-surface-light rounded-xl shadow-sm border border-border-light overflow-hidden flex flex-col mt-4">
                         <div className="min-h-[64px] px-5 py-3 border-b border-border-light flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <h3 className="font-bold text-text-main text-lg flex items-center gap-2">
                                 <span className="material-icons-outlined text-primary">healing</span>
-                                Surgery Schedule
+                                Today's Procedures
                             </h3>
                             <div className="relative w-full sm:w-[320px]">
                                 <span className="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
@@ -673,19 +646,34 @@ export default function SurgeriesPage() {
                                                 </button>
                                                 <div className="absolute right-6 top-6 mt-1 w-48 bg-white rounded-lg shadow-lg border border-border-light z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
                                                     <div className="py-1">
-                                                        <button onClick={() => setSelectedSurgery(selectedSurgery?.id === s.id ? null : s)} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2">
+                                                        <button onClick={() => openSurgeryDetails(s)} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2">
                                                             <span className="material-icons-outlined text-[18px] text-gray-500">visibility</span> View Details
+                                                        </button>
+                                                        <button onClick={() => openSurgeryTemplate(s)} className="w-full text-left px-4 py-2 text-sm text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 border-t border-border-light">
+                                                            <span className="material-icons-outlined text-[18px] text-emerald-600">note_alt</span> Open OT Template
                                                         </button>
 
                                                         {canUpdate && (
                                                             <>
                                                                 {(s.status === 'scheduled' || s.status.toLowerCase() === 'scheduled') && (
+                                                                    <button onClick={() => handleStatusChange(s.id, 'Pre-Op')} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2 border-t border-border-light">
+                                                                        <span className="material-icons-outlined text-[18px] text-blue-500">checklist</span> Move to Pre-Op
+                                                                    </button>
+                                                                )}
+
+                                                                {(s.status === 'pre-op' || s.status.toLowerCase() === 'pre-op') && (
                                                                     <button onClick={() => handleStatusChange(s.id, 'In-Progress')} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2 border-t border-border-light">
                                                                         <span className="material-icons-outlined text-[18px] text-amber-500">play_circle</span> Start Surgery
                                                                     </button>
                                                                 )}
 
-                                                                {(s.status === 'in-progress' || s.status.toLowerCase() === 'in-progress' || s.status === 'pre-op' || s.status === 'post-op') && (
+                                                                {(s.status === 'in-progress' || s.status.toLowerCase() === 'in-progress') && (
+                                                                    <button onClick={() => handleStatusChange(s.id, 'Post-Op')} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2 border-t border-border-light">
+                                                                        <span className="material-icons-outlined text-[18px] text-purple-500">local_hospital</span> Move to Post-Op
+                                                                    </button>
+                                                                )}
+
+                                                                {(s.status === 'post-op' || s.status.toLowerCase() === 'post-op') && (
                                                                     <button onClick={() => handleStatusChange(s.id, 'Completed')} className="w-full text-left px-4 py-2 text-sm text-text-main hover:bg-gray-50 flex items-center gap-2 border-t border-border-light">
                                                                         <span className="material-icons-outlined text-[18px] text-green-500">done_all</span> Mark Completed
                                                                     </button>
@@ -714,8 +702,8 @@ export default function SurgeriesPage() {
                                                 <EmptyState
                                                     variant="table"
                                                     icon="event_available"
-                                                    title="No Surgeries Scheduled"
-                                                    description="There are no surgeries in the schedule at this moment."
+                                                    title="No Procedures For Today"
+                                                    description="There are no active surgeries or procedures scheduled for today."
                                                 />
                                             </td>
                                         </tr>
@@ -735,8 +723,8 @@ export default function SurgeriesPage() {
                         <div className="min-h-[64px] px-5 py-3 border-b border-border-light flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                             <h3 className="font-bold text-text-main text-lg flex items-center gap-2">
                                 <span className="material-icons-outlined text-primary">pending_actions</span>
-                                Surgery Queue
-                                <span className="text-xs bg-amber-50 text-amber-700 font-medium px-2.5 py-1 rounded-full ml-2">{queueSurgeries.length} queued</span>
+                                Upcoming Procedures
+                                <span className="text-xs bg-amber-50 text-amber-700 font-medium px-2.5 py-1 rounded-full ml-2">{queueSurgeries.length} scheduled</span>
                             </h3>
                             <div className="relative w-full sm:w-[320px]">
                                 <span className="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
@@ -784,19 +772,26 @@ export default function SurgeriesPage() {
                                             <td className="px-5 py-3 text-center truncate max-w-0">
                                                 <div className="flex items-center justify-center gap-2">
                                                     <button
-                                                        onClick={() => setSelectedSurgery(selectedSurgery?.id === s.id ? null : s)}
+                                                        onClick={() => openSurgeryDetails(s)}
                                                         className="p-1.5 rounded hover:bg-gray-100 text-text-muted hover:text-primary transition-colors"
                                                         title="View details"
                                                     >
                                                         <span className="material-icons-outlined text-base">visibility</span>
                                                     </button>
+                                                    <button
+                                                        onClick={() => openSurgeryTemplate(s)}
+                                                        className="p-1.5 rounded hover:bg-emerald-50 text-emerald-600 transition-colors"
+                                                        title="Open OT template"
+                                                    >
+                                                        <span className="material-icons-outlined text-base">note_alt</span>
+                                                    </button>
                                                     {canUpdate && (
                                                         <button
-                                                            onClick={() => handleStatusChange(s.id, 'In-Progress')}
+                                                            onClick={() => handleStatusChange(s.id, 'Pre-Op')}
                                                             className="p-1.5 rounded hover:bg-amber-50 text-amber-600 transition-colors"
-                                                            title="Start surgery"
+                                                            title="Move to pre-op"
                                                         >
-                                                            <span className="material-icons-outlined text-base">play_circle</span>
+                                                            <span className="material-icons-outlined text-base">checklist</span>
                                                         </button>
                                                     )}
                                                 </div>
@@ -810,8 +805,8 @@ export default function SurgeriesPage() {
                                                 <EmptyState
                                                     variant="table"
                                                     icon="queue"
-                                                    title="No Surgeries In Queue"
-                                                    description="There are no scheduled or pre-op surgeries waiting in queue."
+                                                    title="No Upcoming Procedures"
+                                                    description="There are no upcoming scheduled surgeries or procedures right now."
                                                 />
                                             </td>
                                         </tr>
@@ -909,7 +904,7 @@ export default function SurgeriesPage() {
 
                 {/* Surgery Detail Detail Panel */}
                 {selectedSurgery && (
-                    <div className="bg-surface-light rounded-xl shadow-lg border border-border-light p-6 relative">
+                    <div ref={detailPanelRef} className="bg-surface-light rounded-xl shadow-lg border border-border-light p-6 relative">
                         <button onClick={() => setSelectedSurgery(null)} className="absolute top-4 right-4 p-1 rounded-full hover:bg-gray-100 text-text-muted"><span className="material-icons-outlined">close</span></button>
                         <h3 className="text-lg font-bold text-text-main mb-1">{selectedSurgery.name}</h3>
                         <p className="text-xs text-text-muted mb-4 truncate">{selectedSurgery.id}</p>
@@ -930,6 +925,33 @@ export default function SurgeriesPage() {
                                 );
                             })}
                         </div>
+                        {canUpdate && selectedSurgery.status !== 'cancelled' && selectedSurgery.status !== 'completed' && (
+                            <div className="mb-5 flex flex-wrap items-center gap-2">
+                                {selectedSurgery.status === 'scheduled' && (
+                                    <button onClick={() => handleStatusChange(selectedSurgery.id, 'Pre-Op')} className="ui-btn ui-btn-secondary h-9 px-3 text-xs">
+                                        <span className="material-icons-outlined text-base">checklist</span>Pre-Op
+                                    </button>
+                                )}
+                                {selectedSurgery.status === 'pre-op' && (
+                                    <button onClick={() => handleStatusChange(selectedSurgery.id, 'In-Progress')} className="ui-btn ui-btn-accent h-9 px-3 text-xs">
+                                        <span className="material-icons-outlined text-base">play_circle</span>Start
+                                    </button>
+                                )}
+                                {selectedSurgery.status === 'in-progress' && (
+                                    <button onClick={() => handleStatusChange(selectedSurgery.id, 'Post-Op')} className="ui-btn ui-btn-secondary h-9 px-3 text-xs">
+                                        <span className="material-icons-outlined text-base">local_hospital</span>Post-Op
+                                    </button>
+                                )}
+                                {selectedSurgery.status === 'post-op' && (
+                                    <button onClick={() => handleStatusChange(selectedSurgery.id, 'Completed')} className="ui-btn ui-btn-accent h-9 px-3 text-xs">
+                                        <span className="material-icons-outlined text-base">done_all</span>Complete
+                                    </button>
+                                )}
+                                <button onClick={() => openSurgeryTemplate(selectedSurgery)} className="ui-btn ui-btn-secondary h-9 px-3 text-xs">
+                                    <span className="material-icons-outlined text-base">note_alt</span>OT Template
+                                </button>
+                            </div>
+                        )}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                             {[
                                 { label: 'Patient', value: selectedSurgery.patient },
@@ -939,6 +961,33 @@ export default function SurgeriesPage() {
                             ].map(r => (
                                 <div key={r.label} className="bg-gray-50 rounded-lg p-3 truncate"><p className="text-xs text-text-muted truncate">{r.label}</p><p className="text-sm font-semibold text-text-main truncate">{r.value}</p></div>
                             ))}
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                            <FormField label="Edit OT">
+                                <FormSelect
+                                    value={selectedSurgery.ot}
+                                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSelectedSurgeryField({ ot: e.target.value })}
+                                    options={otOptions.map(ot => ({ value: ot, label: ot }))}
+                                />
+                            </FormField>
+                            <FormField label="Edit Time">
+                                <FormInput
+                                    type="time"
+                                    defaultValue={selectedSurgery.time}
+                                    onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
+                                        if (e.target.value && e.target.value !== selectedSurgery.time) updateSelectedSurgeryField({ startTime: e.target.value });
+                                    }}
+                                />
+                            </FormField>
+                            <FormField label="Edit Anesthetist">
+                                <FormSearchSelect
+                                    placeholder="Type or select anesthetist..."
+                                    value={selectedSurgery.anesthetist}
+                                    onSelectValue={(value) => updateSelectedSurgeryField({ anesthetist: value })}
+                                    options={doctors.map(d => ({ value: d.name, label: d.name }))}
+                                    icon="air"
+                                />
+                            </FormField>
                         </div>
 
                         {/* Pre-Op Checklist */}
@@ -961,7 +1010,14 @@ export default function SurgeriesPage() {
 
                         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                             <p className="text-xs text-blue-700 font-medium mb-1">Surgery Notes</p>
-                            <p className="text-sm text-blue-800 truncate">{selectedSurgery.notes}</p>
+                            <FormTextarea
+                                rows={3}
+                                defaultValue={selectedSurgery.notes}
+                                onBlur={(e: React.FocusEvent<HTMLTextAreaElement>) => {
+                                    if (e.target.value !== selectedSurgery.notes) updateSelectedSurgeryField({ notes: e.target.value });
+                                }}
+                                className="bg-white/80"
+                            />
                         </div>
                     </div>
                 )}
@@ -971,6 +1027,20 @@ export default function SurgeriesPage() {
             <Modal open={showSchedule} onClose={() => setShowSchedule(false)} title="Schedule New Surgery" size="lg"
                 footer={<><button onClick={() => setShowSchedule(false)} className="px-5 py-2.5 rounded-lg border border-border-light text-sm font-medium text-text-muted hover:bg-gray-50 transition-colors">Cancel</button><button onClick={handleScheduleSurgery} className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark flex items-center gap-2 transition-colors"><span className="material-icons-outlined text-lg">check</span>Schedule</button></>}>
                 <div className="space-y-6">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50 px-4 py-3">
+                        <div>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-violet-700">Next surgery ID</p>
+                            <p className="text-sm font-mono font-semibold text-violet-950">{nextSurgeryPreview || 'Loading...'}</p>
+                            <p className="text-[11px] text-violet-800/80">Generated by the backend as a compact 8-character surgery ID.</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => void refreshSurgeryPreview()}
+                            className="rounded-md border border-violet-200 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-violet-700 transition-colors hover:bg-violet-100"
+                        >
+                            Refresh ID
+                        </button>
+                    </div>
                     <FormSection title="Procedure & Patient" icon="medical_services">
                         <FormRow cols={2}>
                             <FormField label="Procedure Name" helperText="Leave blank to save as Procedure Pending">

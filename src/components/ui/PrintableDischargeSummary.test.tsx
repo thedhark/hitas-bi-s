@@ -2,8 +2,10 @@ import { render, screen } from '@testing-library/react';
 import PrintableDischargeSummary from './PrintableDischargeSummary';
 
 vi.mock('../../context/dataStore', () => ({
+  resolveHospitalConfig: (hospitalConfig: unknown) => hospitalConfig,
   useDataStore: () => ({
     state: {
+      currentUser: { tenantId: 'TNT-TEST' },
       hospitalConfig: {
         name: 'Test Hospital',
         subtitle: 'Discharge Summary',
@@ -46,6 +48,8 @@ describe('PrintableDischargeSummary', () => {
     expect(screen.getByText('Ananya Test')).toBeInTheDocument();
     expect(screen.getByText('Ward A / Bed 4')).toBeInTheDocument();
     expect(screen.getByText('Viral fever')).toBeInTheDocument();
+    expect(screen.queryByText('Clinical Document')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Discharge Summary' })).not.toBeInTheDocument();
     expect(window.print).not.toHaveBeenCalled();
     expect(window.close).not.toHaveBeenCalled();
   });

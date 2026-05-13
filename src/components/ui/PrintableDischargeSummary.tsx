@@ -1,5 +1,6 @@
 import React from 'react';
-import { useDataStore, type HospitalConfig } from '../../context/dataStore';
+import { resolveHospitalConfig, useDataStore } from '../../context/dataStore';
+import PrintableDocument from './PrintableDocument';
 
 export interface DischargeData {
     patientName: string;
@@ -30,14 +31,8 @@ interface Props {
 
 export default function PrintableDischargeSummary({ data, autoClose = true }: Props) {
     const { state } = useDataStore();
-    const cfg = state.hospitalConfig as HospitalConfig;
-    const facilityName = cfg.name || 'Healthcare Facility';
-    const facilitySubtitle = cfg.subtitle || 'Discharge Summary';
-    const facilityAddress = cfg.address || '';
-    const facilityPhone = cfg.phone || '';
-    const facilityEmail = cfg.email || '';
+    const cfg = resolveHospitalConfig(state.hospitalConfig, state.currentUser);
     const primary = cfg.primaryColor || '#10B981';
-    const headerContact = [facilityPhone, facilityEmail].filter(Boolean).join(' | ');
 
     React.useEffect(() => {
         if (autoClose) {
@@ -49,46 +44,41 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
     }, [autoClose]);
 
     return (
-        <div data-orientation="portrait" className="print-page bg-white p-8 font-sans text-sm text-black shadow-lg">
-            <div className="flex justify-between items-start pb-6 mb-6" style={{ borderBottom: `2px solid ${primary}` }}>
-                <div>
-                    <h1 className="text-3xl font-bold font-display flex items-center gap-2" style={{ color: primary }}>
-                        <span className="material-icons-outlined text-4xl">local_hospital</span>
-                        {facilityName}
-                    </h1>
-                    <p className="text-gray-500 font-medium text-lg mt-1 tracking-wide">{facilitySubtitle}</p>
-                    {(facilityAddress || headerContact) && (
-                        <p className="text-xs text-gray-500 mt-2 max-w-sm whitespace-pre-line">
-                            {facilityAddress}
-                            {facilityAddress && headerContact ? <><br /></> : null}
-                            {headerContact}
-                        </p>
-                    )}
-                </div>
-                <div className="text-right">
-                    <h2 className="text-2xl font-bold text-gray-800 uppercase tracking-widest bg-gray-100 px-4 py-2 rounded">Discharge Summary</h2>
-                    <p className="text-gray-500 mt-3 font-medium">Date: <span className="text-gray-800">{data.dischargeDate}</span></p>
-                </div>
-            </div>
+        <PrintableDocument
+            cfg={cfg}
+            title="Discharge Summary"
+            label="Clinical Document"
+            kind="discharge"
+            meta={[
+                ['Date', data.dischargeDate],
+                ['UHID', data.uhid],
+            ]}
+            hideTitleBlock
+            className="text-sm text-black"
+        >
 
-            <div className="print-avoid-break mb-8 grid grid-cols-2 gap-6 rounded-xl border border-blue-100 bg-blue-50/50 p-5">
-                <div>
-                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Patient Name</p>
-                    <p className="font-bold text-lg text-gray-900">{data.patientName}</p>
-                    <p className="text-sm text-gray-600 mt-0.5">UHID: {data.uhid}</p>
-                </div>
-                <div>
-                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Admission Details</p>
-                    <div className="space-y-1 text-sm text-gray-800">
-                        <p><span className="font-medium">Admitted:</span> {data.admitDate}</p>
-                        <p><span className="font-medium">Ward/Bed:</span> {data.wardBed || 'N/A'}</p>
+            <section className="print-avoid-break mb-5 rounded-2xl border border-slate-200 bg-white p-5">
+                <div className="grid grid-cols-3 gap-6 text-[13px]">
+                    <div className="space-y-3">
+                        <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">Patient</p>
+                        <p className="text-slate-700">Name: <span className="font-semibold text-slate-900">{data.patientName}</span></p>
+                        <p className="text-slate-700">UHID: <span className="font-semibold text-slate-900">{data.uhid}</span></p>
+                        <p className="text-slate-700">Ward/Bed: <span className="font-semibold text-slate-900">{data.wardBed || 'N/A'}</span></p>
+                    </div>
+                    <div className="space-y-3">
+                        <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">Visit</p>
+                        <p className="text-slate-700">Doctor: <span className="font-semibold text-slate-900">{data.doctor || 'N/A'}</span></p>
+                        <p className="text-slate-700">Admit Date: <span className="font-semibold text-slate-900">{data.admitDate || 'N/A'}</span></p>
+                        <p className="text-slate-700">Type: <span className="font-semibold text-slate-900">IP</span></p>
+                    </div>
+                    <div className="space-y-3">
+                        <p className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">Discharge Summary</p>
+                        <p className="text-slate-700">Date: <span className="font-semibold text-slate-900">{data.dischargeDate || 'N/A'}</span></p>
+                        <p className="text-slate-700">Status: <span className="font-semibold text-slate-900 uppercase">Discharged</span></p>
+                        <p className="text-slate-700">Document: <span className="font-semibold text-slate-900">Clinical Summary</span></p>
                     </div>
                 </div>
-                <div className="col-span-2 border-t border-blue-100 pt-4 mt-2">
-                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Consulting Doctor</p>
-                    <p className="font-bold text-gray-800">{data.doctor}</p>
-                </div>
-            </div>
+            </section>
 
             <div className="space-y-6">
                 <div className="print-avoid-break overflow-hidden rounded-xl border border-gray-200">
@@ -227,6 +217,6 @@ export default function PrintableDischargeSummary({ data, autoClose = true }: Pr
             <div className="mt-8 text-center text-xs text-gray-400 print:text-gray-300">
                 <p>This is a computer-generated document. Printed on: {new Date().toLocaleString()}</p>
             </div>
-        </div>
+        </PrintableDocument>
     );
 }

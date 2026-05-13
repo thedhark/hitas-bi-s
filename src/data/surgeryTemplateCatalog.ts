@@ -717,10 +717,25 @@ export const SURGERY_TEMPLATE_STATUS_OPTIONS: Array<{ value: SurgeryTemplate['st
     { value: 'retired', label: 'Retired' }
 ];
 
+const templateIdFor = (procedure: string, index: number) => {
+    const slug = procedure
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 42);
+    return `TPL-CAT-${String(index + 1).padStart(2, '0')}-${slug || 'SURGERY'}`;
+};
+
+const stableUsageCount = (procedure: string, index: number) => {
+    const seed = procedure.split('').reduce((sum, char) => sum + char.charCodeAt(0), index + 1);
+    return (seed % 25) + 1;
+};
+
 export const buildDefaultTemplates = (): SurgeryTemplate[] => {
     const now = new Date().toISOString();
     return SURGERY_TEMPLATE_CATALOG.map((item, index) => ({
-        id: `TPL-${index + 1}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        id: templateIdFor(item.procedure, index),
         procedure: item.procedure,
         category: item.category,
         aliases: [],
@@ -743,7 +758,7 @@ export const buildDefaultTemplates = (): SurgeryTemplate[] => {
         version: 1,
         updatedAt: now,
         updatedBy: 'catalog',
-        usageCount: Math.floor(Math.random() * 25) + 1,
+        usageCount: stableUsageCount(item.procedure, index),
         lastUsed: item.lastUsed,
         source: 'catalog'
     }));

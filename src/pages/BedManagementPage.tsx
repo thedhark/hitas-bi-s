@@ -21,79 +21,18 @@ export default function BedManagementPage() {
     const { create: canCreate } = usePermissions('beds');
     const { addToast } = useToast();
     const wards = state.wards;
+    const totalBeds = wards.reduce((total, ward) => total + ward.beds.length, 0);
+    const bedLimit = Math.max(1, Number(state.subscription?.bedCount || 5));
+    const isBedLimitReached = totalBeds >= bedLimit;
 
     const [selectedWard, setSelectedWard] = useState<string | null>(null);
     const [showWardForm, setShowWardForm] = useState(false);
     const [showBedForm, setShowBedForm] = useState(false);
-    const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-    const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [wardForm, setWardForm] = useState({ name: '', icon: 'hotel', floor: '' });
     const [bedForm, setBedForm] = useState({ number: '', wardId: '' });
     const [deleteWardId, setDeleteWardId] = useState<string | null>(null);
 
     const filteredWards = selectedWard ? wards.filter(w => w.id === selectedWard) : wards;
-    const allBeds = wards.flatMap(w => w.beds.map(b => ({ ...b, wardName: w.name, wardId: w.id })));
-    const totalBeds = allBeds.length;
-    const availableBeds = allBeds.filter(b => b.status === 'available').length;
-    const occupiedBeds = allBeds.filter(b => b.status === 'occupied').length;
-    const reservedBeds = allBeds.filter(b => b.status === 'reserved').length;
-    const maintenanceBeds = allBeds.filter(b => b.status === 'maintenance').length;
-    const todayIso = new Date().toISOString().split('T')[0];
-    const todayAdmissions = state.patients.filter((p: any) => p.admitDate === todayIso && ['admitted', 'critical', 'ot'].includes(p.status));
-    const todayDischargeReady = state.patients.filter((p: any) => p.status === 'discharged' && p.admitDate === todayIso).length;
-    const throughputPercent = totalBeds ? Math.round((occupiedBeds / totalBeds) * 100) : 0;
-    const pulseTrend = totalBeds ? Math.round(((occupiedBeds - Math.max(1, reservedBeds)) / totalBeds) * 100) : 0;
-    const avgWaitMinutes = Math.max(0, Math.round((reservedBeds * 20) / Math.max(1, totalBeds)));
-    const nextEtaHours = Math.max(0.5, Number((Math.max(15, avgWaitMinutes) / 60).toFixed(1)));
-    const analysingCount = occupiedBeds + reservedBeds + maintenanceBeds;
-    const icuBeds = wards.filter(w => /icu/i.test(w.name)).flatMap(w => w.beds).length;
-    const generalBeds = wards.filter(w => !/icu/i.test(w.name)).flatMap(w => w.beds).length;
-    const occupancyTarget = 85;
-    const staffOnDutyTotal = Math.max(1, state.staff.filter((s: any) => /nurse|duty|ward|doctor/i.test(`${s.role || ''} ${s.department || ''}`)).length);
-    const staffOnDutyActive = Math.max(1, Math.min(staffOnDutyTotal, staffOnDutyTotal - Math.floor(Math.max(0, reservedBeds - 1) / 4)));
-    const capacityPercent = Math.max(0, Math.min(100, Math.round((occupiedBeds / Math.max(1, totalBeds)) * 100)));
-    const unbilledCompletedCount = state.unbilledCharges.filter(c => c.sourceType === 'room' && c.status === 'pending').length;
-
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const calendarHeaderLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const firstWeekday = monthStart.getDay();
-    const monthGridStart = new Date(monthStart);
-    monthGridStart.setDate(1 - firstWeekday);
-    const monthGrid = Array.from({ length: 42 }, (_, idx) => {
-        const d = new Date(monthGridStart);
-        d.setDate(monthGridStart.getDate() + idx);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        return { day: d.getDate(), dateKey, inCurrentMonth: d.getMonth() === monthStart.getMonth() };
-    });
-    const buildBedEventsForDate = (dateKey: string) => [
-        ...state.patients
-            .filter((p: any) => p.admitDate === dateKey)
-            .map((p: any) => ({ id: `adm-${p.id}`, kind: 'appointment', title: `${p.name} admitted` })),
-        ...allBeds
-            .filter(b => b.reservationExpiresAt && new Date(b.reservationExpiresAt).toISOString().split('T')[0] === dateKey)
-            .map(b => ({ id: `res-${b.id}`, kind: 'followup', title: `${b.number} reservation` })),
-        ...allBeds
-            .filter(b => b.status === 'maintenance' && dateKey === todayIso)
-            .map(b => ({ id: `mnt-${b.id}`, kind: 'maintenance', title: `${b.number} maintenance` })),
-    ];
-    const selectedDateEvents = buildBedEventsForDate(selectedCalendarDate);
-    const selectedDateLabel = (() => {
-        const parsed = new Date(selectedCalendarDate);
-        if (!Number.isFinite(parsed.getTime())) return selectedCalendarDate;
-        return parsed.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-    })();
-    const appointmentIndicator = selectedDateEvents.filter(e => e.kind === 'appointment').length;
-    const followupIndicator = selectedDateEvents.filter(e => e.kind === 'followup').length;
-    const maintenanceIndicator = selectedDateEvents.filter(e => e.kind === 'maintenance').length;
-    const eventDotKindsForDate = (dateKey: string) => {
-        const events = buildBedEventsForDate(dateKey);
-        return {
-            admit: events.some(e => e.kind === 'appointment'),
-            reserve: events.some(e => e.kind === 'followup'),
-            maintenance: events.some(e => e.kind === 'maintenance'),
-        };
-    };
     useEffect(() => {
         dispatch({ type: 'CLEAR_EXPIRED_BED_RESERVATIONS' });
     }, [dispatch]);
@@ -150,6 +89,10 @@ export default function BedManagementPage() {
     };
 
     const handleAddBed = async () => {
+        if (isBedLimitReached) {
+            addToast(`Bed limit reached (${totalBeds}/${bedLimit}). Contact SuperApp admin to increase the bed limit.`, 'error');
+            return;
+        }
         let resolvedWardId = bedForm.wardId || selectedWard || wards[0]?.id || '';
         if (!resolvedWardId && wards.length === 0) {
             try {
@@ -200,18 +143,6 @@ export default function BedManagementPage() {
     return (
         <div className="space-y-4 h-full flex flex-col pb-24">
             <div className="space-y-4 w-full">
-                <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-white via-slate-50 to-emerald-50/60 border border-slate-200/60 shadow-[0_18px_48px_-35px_rgba(15,23,42,0.65)]">
-                    <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500 opacity-[0.08] rounded-full blur-3xl pointer-events-none"></div>
-                    <div className="relative z-10 h-[180px] md:h-[220px] flex items-center justify-center py-5 md:py-6 px-4">
-                        <img
-                            src="/bed-management-banner.svg"
-          alt="Bed management insights visual"
-                            className="h-[112%] md:h-[118%] w-auto max-w-full object-contain mx-auto"
-                            loading="lazy"
-                        />
-                    </div>
-                </section>
-
                 <div className="flex flex-wrap items-center gap-3 justify-between">
                     <div className="flex flex-wrap items-center gap-3">
                         <span className="text-sm font-semibold text-text-main mr-2">Filter by Ward:</span>
@@ -247,13 +178,18 @@ export default function BedManagementPage() {
                             </button>
                             <button
                                 onClick={() => {
+                                    if (isBedLimitReached) {
+                                        addToast(`Bed limit reached (${totalBeds}/${bedLimit}). Contact SuperApp admin to increase the bed limit.`, 'error');
+                                        return;
+                                    }
                                     setBedForm({ number: '', wardId: wards[0]?.id || '' });
                                     setShowBedForm(true);
                                 }}
                                 type="button"
                                 aria-label="Add Bed"
-                                title="Add Bed"
-                                className="h-10 px-4 rounded-lg bg-white text-primary border border-primary inline-flex items-center justify-center gap-2 hover:bg-primary-light whitespace-nowrap"
+                                title={isBedLimitReached ? `Bed limit reached (${totalBeds}/${bedLimit})` : 'Add Bed'}
+                                disabled={isBedLimitReached}
+                                className={`h-10 px-4 rounded-lg border inline-flex items-center justify-center gap-2 whitespace-nowrap ${isBedLimitReached ? 'bg-gray-200 text-gray-500 border-gray-200 cursor-not-allowed' : 'bg-white text-primary border-primary hover:bg-primary-light'}`}
                             >
                                 <span className="material-icons-outlined text-lg">add</span>
                                 <span className="text-sm font-semibold">Add Bed</span>
@@ -262,6 +198,13 @@ export default function BedManagementPage() {
                         )}
                     </div>
                 </div>
+
+                {canCreate && isBedLimitReached && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                        <p className="text-xs font-black uppercase tracking-wide text-amber-700">Bed Capacity Block</p>
+                        <p className="mt-1 text-sm text-amber-700">Beds are at plan limit ({totalBeds}/{bedLimit}). Ask SuperApp admin to increase the bed limit before adding more.</p>
+                    </div>
+                )}
 
                 {filteredWards.map(ward => {
                     const wardStats = {
